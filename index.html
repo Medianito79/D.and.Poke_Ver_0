@@ -4138,7 +4138,7 @@ body.sin-anim #pestanas button{transition:none}
     <h2><i aria-hidden="true">🤝</i>Partida coop</h2>
     <p class="nota" id="redMsg" role="status"></p>
     <div id="redInicio">
-      <div class="fila" role="group" aria-label="Tipo de coop"><button type="button" data-red-modo="local">Red local</button><button type="button" data-red-modo="mismo">Mismo equipo</button></div>
+      <div class="fila" role="group" aria-label="Tipo de coop"><button type="button" data-red-modo="local">Red local</button><button type="button" data-red-modo="online">Online</button><button type="button" data-red-modo="mismo">Mismo equipo</button></div>
       <p class="nota" id="redModoNota"></p>
       <details id="redTurn">
         <summary>Servidor de retransmisión (TURN)</summary>
@@ -21293,11 +21293,11 @@ function opcionesPeer() {
   return { config: { iceServers } };
 }
 function pintarModoRed() {
-  if (ajRed.modo !== "mismo") ajRed.modo = "local";
+  if (ajRed.modo !== "mismo" && ajRed.modo !== "online") ajRed.modo = "local";
   const mismo = ajRed.modo === "mismo";
-  $("redHost").hidden = mismo; $("mismoBox").hidden = !mismo; $("redTurn").hidden = true;
+  $("redHost").hidden = mismo; $("mismoBox").hidden = !mismo; $("redTurn").hidden = ajRed.modo !== "online";
   document.querySelectorAll("[data-red-modo]").forEach(b => { const on = b.dataset.redModo === ajRed.modo; b.setAttribute("aria-pressed", on); b.style.outline = on ? "2px solid var(--laton)" : ""; b.style.fontWeight = on ? "700" : ""; });
-  $("redModoNota").textContent = mismo ? "Todos en este dispositivo, cada jugador con su mando. El master usa ratón y teclado."
+  $("redModoNota").textContent = ajRed.modo === "online" ? "Cada uno desde su casa: el master crea la partida y pasa el código. Si no conecta, rellenad el servidor de retransmisión (TURN)." : mismo ? "Todos en este dispositivo, cada jugador con su mando. El master usa ratón y teclado."
     : "Todos en la misma red Wi-Fi. Hace falta internet para encontrar la partida con el código.";
   if (mismo) pintarMandos();
 }
