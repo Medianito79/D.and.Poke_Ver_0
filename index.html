@@ -16228,7 +16228,7 @@ function resolverBase(att, m, objetivos, nota) {
       log(`🛡 ${habPre(t)}: es inmune a este ataque.`, true); return;
     }
     if (!golpeados.includes(t)) golpeados.push(t);
-    if (muro) { t.muroTurno = t.nTurnos || 0; log(`🧱 ${habPre(t)}: defiende este ataque especial con su defensa física.`, true); }
+    if (muro && t.espejo) { delete t.espejo; log(`🪞 El espejo mágico de ${esc(t.nombre)} defiende este ataque especial con su defensa física y se rompe.`, true); } else if (muro) { t.muroTurno = t.nTurnos || 0; log(`🧱 ${habPre(t)}: defiende este ataque especial con su defensa física.`, true); }
     if (m.el === "Luz" && t.est && t.est.cargando && ["Cuchilla solar", "Rayo solar"].includes(t.est.cargando.mov)) {
       t.est.cargando.instantanea = true;
       log(`☀️ ${esc(t.nombre)} recibe un ataque de Luz: su siguiente <b>${esc(t.est.cargando.mov)}</b> será instantáneo.`, true);
@@ -23312,7 +23312,7 @@ const objPrecBata = att => att.vida <= att.vidaMax * 0.25 ? 2 * objCuenta(att, "
 
 const objPrecFija = att => 2 * objCuenta(att, "lupa", "telescopio");          // +2 a la precisión siempre
 // Evasión que cuenta contra este ataque: algunos movimientos la ignoran, y Ojo mental ignora las subidas
-const evaContra = (att, t, E, de) => E.ignoraEvasion ? 0 : habAct(att) === "ojo mental" ? Math.min(0, de(t)) : de(t);
+const evaContra = (att, t, E, de) => (t.guardiaOf && t.guardiaOf.obj === att.id && (estado.ronda || 1) <= t.guardiaOf.hasta ? 6 : 0) + (E.ignoraEvasion ? 0 : habAct(att) === "ojo mental" ? Math.min(0, de(t)) : de(t));
 const noEsquiva = t => tiene(t, "profecia") || tiene(t, "sinesquiva");   // Profecía y Asalto espadón: no puede esquivar
 const evaDe = t => noEsquiva(t) ? Math.min(0, t.eva || 0) : t.eva || 0;  // la evasión bajada se mantiene
 const objEvasion = t => tiene(t, "profecia") ? 0 : tiene(t, "sinesquiva") ? Math.min(0, t.eva || 0) : objCuenta(t, "incienso suave", "polvo brillo") +
@@ -32746,25 +32746,27 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 
   const copia = o => JSON.parse(JSON.stringify(o));
   // Polo y Corilar (aliados) y sus hojas (Pol IA, Corilar PJ) son el mismo personaje: ataques y PM de la hoja, estadísticas del aliado
-  const VINCULO = [["Polo", /^pol ia/i], ["Corilar", /^corilar/i]];
+  const VINCULO = [["Polo", /^pol ia/i], ["Corilar", /^corilar/i], ["Jovanni", /^jovanni jost$/i]];
   const aliadoDe = c => { const v = c && VINCULO.find(([a, re]) => c.g === "Aliado" ? c.n === a : c.g === "Pathfinder" && !c.propia && re.test(c.n)); return v && CRIT.find(x => x.g === "Aliado" && x.n === v[0]); };
   // Las fichas Pathfinder usan las estadísticas de su aliado (Polo, Jovanni, Corilar); ataques, PM y hoja siguen siendo suyos
   const STATS_PF = { "Jovanni Jost": "Jovanni", "Polo (PF)": "Polo", "Corilar (PF)": "Corilar" };
   const statsDe = c => c && c.propia && CRIT.find(x => x.g === "Aliado" && x.n === STATS_PF[c.n]);
   const esPF = t => !!(t && CRIT[t.ci] && (CRIT[t.ci].g === "Pathfinder" || aliadoDe(CRIT[t.ci])));
   const entradaDe = t => { if (!CREA) return; const c = CRIT[t.ci]; if (c.g === "Pathfinder") return CREA.ent[c.cid];
-    const v = VINCULO.find(([a]) => a === c.n); return v && CREA.ent.find(x => x.g === "Pathfinder" && !x.propia && v[1].test(x.n)); };
+    const v = VINCULO.find(([a]) => a === c.n); return v && CREA.ent.find(x => x.g === "Pathfinder" && (!x.propia || v[0] === "Jovanni") && v[1].test(x.n)); };
   const CAMPOS_F = ["pf", "base", "iv", "ev", "nivel", "nat", "nat2", "tam", "gen", "hab", "obj", "obj2", "obj3", "mv", "emb", "color", "tm", "pe", "anc", "baseHoja", "deHoja", "quitados"];
 
   function completar(t) {                                // primera vez que la criatura aparece: hereda la ficha guardada del personaje
     if (!esPF(t) || !t.f || t.f.pf) return;
     const e = entradaDe(t);
-    if (e && e.ficha) { Object.assign(t.f, copia(e.ficha)); }
-    else t.f.pf = copia((e && e.pf) || nueva());
+    const prestada = e && e.propia && CRIT[t.ci].g === "Aliado";   // ficha compartida: el aliado solo toma la hoja, no el token
+    if (e && e.ficha && !prestada) { Object.assign(t.f, copia(e.ficha)); }
+    else t.f.pf = copia((e && ((prestada && e.ficha && e.ficha.pf) || e.pf)) || nueva());
   }
   function memorizar(t) {                                // lo editado en la ficha se conserva en la lista de personajes
     const e = esPF(t) && t.f.pf && entradaDe(t);
     if (!e) return;
+    if (e.propia && CRIT[t.ci].g === "Aliado") { (e.ficha || e).pf = copia(t.f.pf); registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones(); return; }
     e.ficha = copia(Object.fromEntries(CAMPOS_F.filter(k => t.f[k] !== undefined).map(k => [k, t.f[k]])));
     if (CRIT[t.ci].g === "Pathfinder") { e.n = t.nombre; e.t = t.tipos.slice(); }
     registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones();
@@ -32792,6 +32794,12 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     HABS.forEach(([n, a, arm, entr]) => { const h = p.hab[n] || { rangos: 0, misc: 0 }, r = num(h.rangos);
       const bardo = n.startsWith("Saber (") && /bardic knowledge|conocimiento de bardo/i.test(p.rasgosClase || "") ? Math.floor(nivel / 2) : 0;
       hab[n] = entr && r < 1 && !bardo ? null : r + bardo + mod[a] + (h.clase && r > 0 ? 3 : 0) + num(h.misc) + (arm ? -Math.abs(num(c.penal)) : 0) + ef("hab"); });
+    const rasgos = p.rasgosClase || "";
+    if (/versatile performance/i.test(rasgos)) {                       // la interpretación sustituye a sus dos habilidades asociadas
+      const esp = (p.hab.Interpretar && p.hab.Interpretar.esp || "").toLowerCase(), v = hab.Interpretar;
+      [["danza", ["Acrobacias", "Volar"]], ["canto", ["Engañar", "Averiguar intenciones"]]].forEach(([e, l]) => { if (esp.includes(e)) l.forEach(n => hab[n] = Math.max(hab[n] ?? v, v)); });
+    }
+    if (/no trace/i.test(rasgos) && hab.Disfrazarse != null) hab.Disfrazarse += 2;
     const armas = p.armas.map(w => {
       const a = w.acar ? mod[w.acar] : w.tipo === "cc" ? mod.fue : mod.des, total = bab + a + tam + num(w.atq) + ef("atq");
       const dmg = (w.dcar ? mod[w.dcar] || 0 : 0) + num(w.dmisc) + ef("dano");
@@ -32910,7 +32918,11 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       const v = r.startsWith("hab.") ? k.hab[r.slice(4)] : r.startsWith("atq.") ? k.armas[+r.slice(4)].total : lee(k, r);
       const nombre = r.startsWith("atq.") ? "Ataque con " + (p.armas[+r.slice(4)].n || "arma") : b.getAttribute("aria-label").replace("Tirar ", "");
       if (v == null) $("fichaCuerpo").querySelector(".pf-dado").textContent = `${nombre} necesita al menos 1 rango.`;
-      else tirada(nombre, `1d20${v >= 0 ? "+" : "-"}${Math.abs(v)}`);
+      else if (r.startsWith("hab.Saber") && /lore master/i.test(p.rasgosClase || "") && !num((p.usados ||= {}).lore)) {
+        p.usados.lore = 1; guardarCambio(t);
+        const texto = `${nombre}: ${20 + v} (Lore Master: toma 20, una vez al día)`;
+        $("fichaCuerpo").querySelector(".pf-dado").textContent = "📚 " + texto; log(`📚 <b>${esc(t.nombre)}</b> · ${esc(texto)}`, true);
+      } else tirada(nombre, `1d20${v >= 0 ? "+" : "-"}${Math.abs(v)}`);
     } else if (d.pfDano != null) {
       const w = p.armas[+d.pfDano], m = k.armas[+d.pfDano].dmg;
       tirada("Daño de " + (w.n || "arma"), String(w.dado || "").trim() + (m ? (m > 0 ? "+" : "") + m : ""));
@@ -33189,15 +33201,13 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       t.f.baseHoja = hoja;
     }
   }
-  // Ataques = los de la hoja (menos los quitados a mano) + los añadidos a mano. Siempre queda un hueco libre.
+  // Ataques = los de la hoja (siempre, aunque se quiten a mano) + los añadidos a mano. Siempre queda un hueco libre.
   function mezclarAtaques(f, hoja) {
-    const actuales = (f.mv || []).filter(Boolean), antes = f.deHoja || [], quitados = new Set(f.quitados || []);
-    if (f.deHoja) antes.forEach(n => { if (hoja.includes(n) && !actuales.includes(n)) quitados.add(n); });
-    actuales.forEach(n => quitados.delete(n));
-    const extra = actuales.filter(n => !hoja.includes(n) && !antes.includes(n));
-    f.mv = [...hoja.filter(n => !quitados.has(n)), ...extra, ""];
+    const antes = f.deHoja || [];
+    const extra = (f.mv || []).filter(n => n && !hoja.includes(n) && !antes.includes(n));
+    f.mv = [...hoja, ...extra, ""];
     while (f.mv.length < 6) f.mv.push("");
-    f.deHoja = hoja; f.quitados = [...quitados];
+    f.deHoja = hoja; f.quitados = [];
   }
   // PG de la hoja: primer nivel al máximo y después la media del dado, más Constitución (el Excel da 55 a Bardo 8)
   function pgDe(p) {
@@ -33289,6 +33299,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       { n: "Arco largo compuesto", tipo: "dist", atq: 2, dado: "1d8", dmisc: 1, crit: "20", mult: "x3", alc: "110", dcar: "fue" },
       { n: "Espada bastarda mágica", tipo: "cc", atq: 3, dado: "2d8", dmisc: 7, crit: "13-20", mult: "x2", alc: "5", dcar: "fue" }];
     p.pm = { max: 150, gasto: 0 }; p.lanz = { car: "fue", nivel: 8 };
+    p.aptSort = "1/día: Salto (duración 1 asalto)";
     Object.assign(p.conjuros[1], { lista: "Robar vida (10)\nPacto de sangre (5)\nMeditar (15)\nElectrico (10)\nEspejo magico (10)" });
     p.efectos = [{ on: false, n: "Power Attack", atq: -3, dano: 6 }, { on: false, n: "Combat Expertise", atq: -3, ca: 3 }];
     p.auto = { combate: true, curas: false, pm: false, dano: false, alcance: false };
@@ -33344,6 +33355,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     p.pm = { max: 240, gasto: 0 }; p.lanz = { car: "des", nivel: 8 };
     p.conjuros[0].lista = "Poison use\nLight steps\nPicos de oscuridad (20)\nInvisivilidad (20)\nDanza del león (15)\nRojo (10)\nDormir (15)";
     p.aptSort = "11/día: Kii pool";
+    p.conjuros[0].lista += "\nOcultarse a plena vista";
     p.dinero.po = 10175; p.heroe = { act: 0, max: 3 };
     p.rasgosClase = "Sneak attack 6d6\nPoison use\nKii pool\nNinja tricks x3\nNo trace +2\nImproved Uncanny Dodge\nLight steps\nRogue talents\nOffensive defense\nHide in plain sight";
     p.dotes = "Sutileza con las armas, Improved Critical (espada), Accomplished Sneak Attacker, Sap master, Combat Reflexes, Shatter Defenses, Improved Feint";
@@ -33357,9 +33369,10 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }
   function fichaPoloPF() {
     const p = ejemplo(); p.pg = 55; p.pmFijo = true; p.auto = { ...AUTO_BASE };
-    p.pactos = [["1", "Magia sagrada", "Ataque que daña enemigos o cura aliados (20 PM)"], ["2", "Curas 50% más efectivas", "Casilla «Pacto 2»"], ["3", "Proficiencia curar", "Incluido en Curar"], ["4", "Anular bonificación de daño", "Lo resuelve el máster"],
+    p.pactos = [["1", "Magia sagrada", "Ataque que daña enemigos o cura aliados (20 PM)"], ["2", "Curas 50% más efectivas", "Casilla «Pacto 2»"], ["3", "Proficiencia curar", "Incluido en Curar"], ["4", "Anular bonificación de daño", "«Anular bonificación»: quita las mejoras de daño de un enemigo"],
       ["5", "Controla 1 enemigo", "«Controlar» (20 PM)"], ["6", "+50 PM máximos", "Incluido: 350 PM máximos"], ["7", "+3 daño de hechizos", "Casilla «Pacto 7»"], ["8", "+30 pies de alcance de hechizos", "Casilla «Pacto 8»"],
-      ["m1", "Ataque mental", "Lo resuelve el máster"], ["m2", "Cartas", "«Cartas»: tarot (10 PM)"], ["m3", "+2 stats mentales, −2 físicos", "Incluido en las características de la hoja"], ["m4", "Blanco", "Ataque de área (20 PM)"], ["m5", "Negro", "Ataque de área (20 PM)"], ["m6", "Danza conjunta", "Turno extra a un aliado (10 PM)"]];
+      ["m1", "Ataque mental", "«Ataque mental»: daño psíquico (20 PM)"], ["m2", "Cartas", "«Cartas»: tarot (10 PM)"], ["m3", "+2 stats mentales, −2 físicos", "Incluido en las características de la hoja"], ["m4", "Blanco", "Ataque de área (20 PM)"], ["m5", "Negro", "Ataque de área (20 PM)"], ["m6", "Danza conjunta", "Turno extra a un aliado (10 PM)"]];
+    p.conjuros[0].lista += "\nAtaque mental (20)\nAnular bonificación";
     return p;
   }
   function fichaCorilarPF() {
@@ -33436,7 +33449,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   const HAB_PF = { "Jovanni Jost": "Francotirador", "Polo (PF)": "Insonorizar", "Corilar (PF)": "Muro especial" };
   const NO_SON_HAB = /^(sap master|power attack)$/i;
   Object.assign(PASIVAS, {
-    "Jovanni Jost": ["sap master"],
+    "Jovanni Jost": ["sap master"], "Jovanni": ["sap master"],
     "Polo": ["insonorizar"], "Polo (PF)": ["insonorizar"],
     "Corilar": ["muro especial", "resistencia siniestro y veneno"], "Corilar (PF)": ["muro especial", "resistencia siniestro y veneno"]
   });
@@ -33476,7 +33489,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     return r;
   };
   const habPrecBase = habPrec;
-  habPrec = function (att, m) { const w = armaDe(att, m), pa = w && powerAttack(att.f.pf); return habPrecBase.apply(this, arguments) - (pa && pa.on && w.tipo === "cc" ? 15 : 0); };
+  habPrec = function (att, m) { const w = armaDe(att, m), pa = w && powerAttack(att.f.pf); return habPrecBase.apply(this, arguments) - (pa && pa.on && w.tipo === "cc" ? 3 : 0); };
   const registrarBase = registrar;
   registrar = function (p, x) {
     const j = registrarBase.apply(this, arguments), r = ESP["pf:" + clave(x.n)];
@@ -33490,8 +33503,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   const sincronizarBase = sincronizar;
   sincronizar = function (t) {
     const c = CRIT[t.ci], p = t.f.pf;
-    if (c && c.propia) {
-      if (c.n === "Jovanni Jost") { p.sneak = true; p.armas = p.armas.filter(w => w.n !== "Sneak attack"); if (p.pactos) p.pactos[0][2] = "Se suma solo a tus ataques si flanqueas, eres invisible o el objetivo está indefenso (+6d6)"; }
+    if (c && (c.propia || c.g === "Aliado")) {
+      if (c.n === "Jovanni Jost" || c.n === "Jovanni") { p.sneak = true; p.armas = p.armas.filter(w => w.n !== "Sneak attack"); if (p.pactos) p.pactos[0][2] = "Se suma solo a tus ataques si flanqueas, eres invisible o el objetivo está indefenso (+6d6)"; }
       if (HAB_PF[c.n] && (!t.f.hab || NO_SON_HAB.test(t.f.hab))) t.f.hab = HAB_PF[c.n];
     }
     return sincronizarBase.apply(this, arguments);
@@ -33504,7 +33517,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const marca = (dato, on, texto, ayuda) => `<label title="${ayuda}"><input type="checkbox" ${dato} ${on ? "checked" : ""}> ${texto}</label>`;
     const pa = powerAttack(t.f.pf);
     if (t.f.pf.sneak) menu.insertAdjacentHTML("beforeend", marca("data-pf-sneak", t.f.pf.sneakOn, "🗡 Forzar Sneak attack", "Se aplica solo si flanqueas, eres invisible o el objetivo está indefenso. Márcalo para los demás casos (por ejemplo, desprevenido)."));
-    if (pa) menu.insertAdjacentHTML("beforeend", marca("data-pf-power", pa.on, "💪 Power Attack", "Armas cuerpo a cuerpo: −15 de precisión y +6 de daño"));
+    if (pa) menu.insertAdjacentHTML("beforeend", marca("data-pf-power", pa.on, "💪 Power Attack", "Armas cuerpo a cuerpo: −3 de precisión y +6 de daño"));
     const pas = (PASIVAS[CRIT[t.ci].n] || []).concat(t.f.pf.sneak ? ["sneak attack"] : []);
     if (pas.length) menu.insertAdjacentHTML("beforeend", `<small>Pasivas: ${pas.map(x => esc(x[0].toUpperCase() + x.slice(1))).join(" · ")}</small>`);
   };
@@ -33518,6 +33531,234 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     c.h = [h, h, h]; if (c.ficha && NO_SON_HAB.test(c.ficha.hab || "")) delete c.ficha.hab;
   });
   if (CREA) registrarCreaciones(CREA);
+  /* #endregion */
+
+  /* #region PATHFINDER · ataques por defecto de cada personaje y efectos que faltaban */
+  Object.assign(CONJUROS, {
+    "ataque mental": D("Psiquico", "ESP", 70, "1 Enemigo", 30, "Golpea la mente del enemigo.", { o: "Magi" }),
+    "anular bonificacion": E("Normal", "1 Enemigo", 30, "Anula las bonificaciones de daño del enemigo (Ataque, At. esp., Eléctrico y Power Attack).", (a, m, o) => {
+      const t = rival(a, o); if (!t) return;
+      [1, 3].forEach(i => { if (t.f.mej[i] > 0) t.f.mej[i] = 0; });
+      t.temporales = (t.temporales || []).map(x => { const dif = { ...x.dif }; [1, 3].forEach(i => { if (dif[i] > 0) delete dif[i]; }); return { ...x, dif }; }).filter(x => Object.keys(x.dif).length);
+      delete t.electrico; delete t.sneakTirada;
+      const pa = t.f.pf && powerAttack(t.f.pf); if (pa) pa.on = false;
+      recalcular(t); log(`🚫 ${esc(t.nombre)} pierde sus bonificaciones de daño.`, true); }),
+    "dancing lights": E("Luz", "Usuario", 0, "Luces que delatan: los enemigos invisibles a 30 pies dejan de serlo.", a => {
+      const vistos = enemigosDe(a).filter(t => tiene(t, "invisible") && distPies(a, t) <= 30);
+      vistos.forEach(t => delete t.est.invisible);
+      log(vistos.length ? `💡 Las luces delatan a ${vistos.map(t => esc(t.nombre)).join(", ")}.` : `💡 ${esc(a.nombre)} ilumina la zona; no hay invisibles cerca.`, true); }),
+    "read magic": E("Psiquico", "Usuario", 0, "Lee la magia activa: muestra mejoras, escudos, protecciones y PM de los enemigos.", a => {
+      const lineas = enemigosDe(a).map(t => {
+        const x = [...new Set((t.temporales || []).map(y => y.mov))];
+        if ((t.capas || []).some(c => c.k === "escudo")) x.push("escudo");
+        if (t.est && t.est.protegido) x.push("protección");
+        if (t.espejo) x.push("espejo mágico");
+        if (t.electrico) x.push("ataque cargado");
+        if (t.f.pf) x.push(`PM ${num(t.f.pf.pm.max) - num(t.f.pf.pm.gasto)}/${t.f.pf.pm.max}`);
+        return `${esc(t.nombre)}: ${x.length ? x.map(esc).join(", ") : "sin magia activa"}`;
+      });
+      log(`📖 ${esc(a.nombre)} lee la magia — ${lineas.join(" · ") || "no hay enemigos"}.`, true); }),
+    "inspire competence": E("Normal", "1 Aliado", 30, "+3 a las habilidades de un aliado con hoja; sin hoja, +1 Precisión (3 turnos).", (a, m, o) => {
+      const t = amigo(a, o); if (!t) return;
+      if (!t.f.pf) return cambia(m, [t], [6], 1);
+      t.f.pf.efectos.push({ on: true, n: "Inspire Competence", hab: 3 });
+      log(`📣 ${esc(t.nombre)} recibe +3 a las habilidades.`, true); })
+  });
+
+  // Ataques por defecto: si a una hoja guardada le falta alguno de los suyos, se le vuelve a poner
+  const DEFECTO = { Polo: fichaPoloPF(), Corilar: fichaCorilarPF(), Jovanni: fichaJovanni() };
+  const defectoDe = c => {
+    if (!c) return null;
+    if (c.g === "Aliado") return DEFECTO[c.n];
+    const n = c.propia ? STATS_PF[c.n] : /^pol ia/i.test(c.n) ? "Polo" : /^corilar/i.test(c.n) ? "Corilar" : "";
+    return DEFECTO[n];
+  };
+  function ponerDefecto(p, d) {
+    const armas = new Set(p.armas.map(w => clave(w.n)));
+    d.armas.forEach(w => { if (w.n !== "Sneak attack" && !armas.has(clave(w.n))) p.armas.push(copia(w)); });
+    const hay = new Set(ataquesDe(p).map(x => clave(x.n)));
+    ataquesDe(d).filter(x => !x.arma && !hay.has(clave(x.n))).forEach(x => {
+      if (x.porDia) p.aptSort = [p.aptSort, `${x.porDia}/día: ${x.n}`].filter(Boolean).join("\n");
+      else p.conjuros[x.nivel].lista = [p.conjuros[x.nivel].lista, `${x.n} (${x.coste})`].filter(Boolean).join("\n");
+    });
+    if (d.pactos) p.pactos = copia(d.pactos);
+    if (!num(p.pm.max)) p.pm = copia(d.pm);
+    if (d.critDoble) p.critDoble = true;                                  // pacto «Doble margen de crítico»
+    if (d.pmFijo && !p.pmFijo) { p.pmFijo = true; p.pm.max = d.pm.max; }   // los PM máximos son los de la hoja
+  }
+  const sincronizarDefectoBase = sincronizar;
+  sincronizar = function (t) {
+    const d = defectoDe(CRIT[t.ci]); if (d) ponerDefecto(t.f.pf, d);
+    return sincronizarDefectoBase.apply(this, arguments);
+  };
+  /* #endregion */
+
+  /* #region PATHFINDER · dotes, rasgos y recuperación de magia */
+  const dote = (t, re) => !!(t && t.f && t.f.pf && esPF(t) && re.test(`${t.f.pf.dotes || ""}\n${t.f.pf.rasgosClase || ""}`));
+  const nombreArma = (att, m) => { const w = armaDe(att, m); return w ? clave(w.n) : ""; };
+  CONJUROS["ocultarse a plena vista"] = E("Siniestro", "Usuario", 0, "Hide in Plain Sight: quedas invisible aunque te estén mirando.", a => estadoA(a, [a], "invisible", true));
+
+  // Shield Focus, Armor Focus, Improved Initiative y la guardia baja de Cleave
+  const recalcularDotesBase = recalcular;
+  recalcular = function (t) {
+    const r = recalcularDotesBase.apply(this, arguments);
+    if (t && t.f && t.f.pf && esPF(t)) {
+      t.ca += (dote(t, /shield focus/i) ? 1 : 0) + (dote(t, /armor focus/i) ? 1 : 0) - (t.guardiaBaja ? 2 : 0);
+      if (dote(t, /improved initiative/i)) t.bIni += 4;
+    }
+    return r;
+  };
+
+  // Weapon Focus, Weapon Training y Weapon Specialization
+  const habPrecDotes = habPrec;
+  habPrec = function (att, m) {
+    let v = habPrecDotes.apply(this, arguments);
+    const w = nombreArma(att, m);
+    if (w && /espada|arco/.test(w) && dote(att, /weapon focus/i)) v += 1;
+    if (/espada/.test(w) && dote(att, /weapon training/i)) v += 1;
+    return v;
+  };
+  const habMultDotes = habMult;
+  habMult = function (att, m, t, mt) {
+    const r = habMultDotes.apply(this, arguments);
+    if (r.txt.some(x => x.includes("Sneak attack +"))) att.sneakAplicado = true;
+    const w = armaDe(att, m); if (!w || !/espada/i.test(w.n)) return r;
+    const extra = (dote(att, /weapon training/i) ? 1 : 0) + (dote(att, /weapon specialization/i) ? 2 : 0);
+    if (extra) {
+      const base = Math.max(1, media(w.dado) + calculo(att.f.pf).armas[att.f.pf.armas.indexOf(w)].dmg), f = (base + extra) / base;
+      r.f *= f; r.txt.push(`${+f.toFixed(2)} (dotes de arma +${extra})`);
+    }
+    return r;
+  };
+
+  // Improved Uncanny Dodge y Shatter Defenses
+  const motivoSneakBase = motivoSneak;
+  motivoSneak = function (att, t) {
+    let v = motivoSneakBase.apply(this, arguments);
+    if ((v === "flanqueado" || v === "desde la invisibilidad") && dote(t, /uncanny dodge/i)) v = "";
+    if (!v && t.roto && t.roto.de === att.id && vigente(t.roto) && distPies(att, t) <= 30) v = "defensas rotas";
+    return v;
+  };
+  // Offensive Defense: tras un Sneak attack, +1 CA por dado contra ese objetivo (lo resta «evaContra»)
+
+  const registrarDotes = registrar;
+  registrar = function (p, x) {
+    const j = registrarDotes.apply(this, arguments), r = ESP["pf:" + clave(x.n)];
+    if (!x.arma || !r) return j;
+    if (/improved critical \(espada\)/i.test(p.dotes || "") && /katana|espada/.test(clave(x.n))) MOV[j].cp = 15;   // 15-20
+    const pre = r.pre, post = r.post;
+    r.pre = att => { delete att.sneakAplicado; pre(att); };
+    r.post = (att, m, res) => {
+      const golpeados = res.golpeados || [], hechos = golpeados.map(t => [t, ((att.vidaAntes || {})[t.id] ?? t.vida) - t.vida]).filter(([, d]) => d > 0);
+      const sneak = att.sneakAplicado; delete att.sneakAplicado;
+      if (post) post(att, m, res);
+      if (!hechos.length) return;
+      const [primero, dano] = hechos[0], ronda = estado.ronda || 1;
+      if (sneak && dote(att, /offensive defense/i)) { att.guardiaOf = { obj: primero.id, hasta: ronda + 1 }; log(`🛡 Offensive Defense: ${esc(att.nombre)} gana +6 CA contra ${esc(primero.nombre)}.`, true); }
+      if (dote(att, /shatter defenses/i)) hechos.forEach(([t]) => { if (tiene(t, "amedrentado")) { t.roto = { de: att.id, hasta: ronda + 1 }; log(`💥 Shatter Defenses: ${esc(t.nombre)} queda desprevenido ante ${esc(att.nombre)}.`, true); } });
+      if (att.f.pf.cleaveOn && x.arma.tipo === "cc" && dote(att, /cleave/i)) {
+        const otro = vivos().find(o => o.id !== att.id && !mismoBando(o, att) && !golpeados.includes(o) && distPies(att, o) <= 5 && o.x <= primero.x + primero.anc && primero.x <= o.x + o.anc && o.y <= primero.y + primero.anc && primero.y <= o.y + o.anc);   // pegados, también en diagonal
+        if (!otro) return;
+        const d20 = tirarDado("1d20").total, total = d20 + habPrec(att, m) + Math.round(m.pc / 10);
+        att.guardiaBaja = true; recalcular(att);
+        if (d20 === 1 || (d20 !== 20 && total < otro.ca)) log(`🪓 Cleave falla contra ${esc(otro.nombre)} (${total} contra ${otro.ca}).`, true);
+        else { log(`🪓 Cleave alcanza a ${esc(otro.nombre)} (${total} contra ${otro.ca}).`, true); perderVida(otro, dano, "Cleave", att.id); }
+      }
+    };
+    return j;
+  };
+
+  // Bravery: tirada de Voluntad para no quedar amedrentado
+  const ponerEstadoDotes = ponerEstado;
+  ponerEstado = function (t, k, origen, manual) {
+    if (k === "amedrentado" && !manual && dote(t, /bravery/i)) {
+      const d20 = tirarDado("1d20").total, total = d20 + calculo(t.f.pf).salv.vol.total + 1;
+      if (total >= 18) return `🦁 Bravery: ${esc(t.nombre)} resiste el miedo (${total} contra 18).`;
+    }
+    return ponerEstadoDotes.apply(this, arguments);
+  };
+
+  const inicioTurnoDotes = inicioTurno;
+  inicioTurno = function (t) {
+    if (t) { delete t.guardiaOf; if (t.guardiaBaja) { delete t.guardiaBaja; recalcular(t); } }
+    return inicioTurnoDotes.apply(this, arguments);
+  };
+
+  // Combat Reflexes: ataque de oportunidad cuando un enemigo se aleja de su lado (1 + mod. Des por ronda)
+  const intentarMoverDotes = intentarMover;
+  intentarMover = function (t) {
+    const cerca = enCombate() && t ? vivos().filter(a => !mismoBando(a, t) && dote(a, /combat reflexes/i) && distPies(a, t) <= 5) : [];
+    const res = intentarMoverDotes.apply(this, arguments);
+    cerca.forEach(a => {
+      if (t.vida <= 0 || distPies(a, t) <= 5 || ["dormido", "congelado", "amedrentado"].some(e => tiene(a, e))) return;
+      const w = a.f.pf.armas.find(x => x.tipo === "cc"); if (!w) return;
+      const ronda = estado.ronda || 1, k = calculo(a.f.pf);
+      if (!a.oportunidad || a.oportunidad.ronda !== ronda) a.oportunidad = { ronda, n: 0 };
+      if (a.oportunidad.n >= 1 + Math.max(0, k.mod.des)) return;
+      a.oportunidad.n++;
+      const i = indiceMov(a, w.n), m = MOV[i], d20 = tirarDado("1d20").total, total = d20 + (m ? habPrec(a, m) + Math.round(m.pc / 10) : 0);
+      if (d20 === 1 || (d20 !== 20 && total < t.ca)) return log(`⚔️ Ataque de oportunidad de ${esc(a.nombre)}: falla (${total} contra ${t.ca}).`, true);
+      const dmg = k.armas[a.f.pf.armas.indexOf(w)].dmg;
+      log(`⚔️ Ataque de oportunidad de ${esc(a.nombre)} contra ${esc(t.nombre)} (${total} contra ${t.ca}).`, true);
+      perderVida(t, aTablero(a, tirarDado(w.dado || "1d8").total + dmg), "Ataque de oportunidad", a.id);
+      dibujar();
+    });
+    return res;
+  };
+
+  // Cleave (casilla) e Improved Feint (botón) en el menú de ataques
+  const listarDotes = listarRapido;
+  listarRapido = function () {
+    listarDotes.apply(this, arguments);
+    const t = buscar(estado.sel), menu = $("ataques").querySelector(".pf-menu");
+    if (!menu || !t || !t.f.pf) return;
+    if (dote(t, /cleave/i)) menu.insertAdjacentHTML("beforeend", `<label title="Si aciertas cuerpo a cuerpo, atacas a un segundo enemigo pegado al primero; −2 CA hasta tu turno"><input type="checkbox" data-pf-cleave ${t.f.pf.cleaveOn ? "checked" : ""}> 🪓 Cleave</label>`);
+    if (dote(t, /improved feint/i)) menu.insertAdjacentHTML("beforeend", `<button type="button" data-pf-finta title="Improved Feint: Engañar contra CD 20; si sale, el siguiente golpe lleva Sneak attack. No gasta el ataque">🎭 Fintar</button>`);
+  };
+  $("ataques").addEventListener("change", e => {
+    const t = buscar(estado.sel), c = e.target.closest("[data-pf-cleave]"); if (c && t && t.f.pf) { t.f.pf.cleaveOn = c.checked; guardar(); }
+  });
+  $("ataques").addEventListener("click", e => {
+    const t = buscar(estado.sel); if (!e.target.closest("[data-pf-finta]") || !t || !t.f.pf || !puedeActuar(t)) return;
+    const turno = `${estado.ronda || 1}:${t.nTurnos || 0}`;
+    if (t.finta === turno) return log(`${esc(t.nombre)} ya ha fintado este turno.`, true);
+    t.finta = turno;
+    const total = tirarDado("1d20").total + (calculo(t.f.pf).hab["Engañar"] || 0), ok = total >= 20;
+    if (ok) t.f.pf.sneakOn = true;
+    log(`🎭 ${esc(t.nombre)} finta: ${total} contra 20, ${ok ? "el siguiente golpe lleva Sneak attack" : "no engaña a nadie"}.`, true);
+    guardar(); listarRapido();
+  });
+
+  // La magia se recupera con los PS: al curar a mano, en la misma proporción; al llegar al máximo, entera (y los usos diarios)
+  function recuperarMagia(t, ganado) {
+    const p = t && t.f && t.f.pf; if (!p || ganado <= 0 && t.vida < t.vidaMax) return;
+    if (t.vida >= t.vidaMax) descansar(p);
+    else p.pm.gasto = Math.max(0, num(p.pm.gasto) - Math.round(num(p.pm.max) * ganado / t.vidaMax));
+    log(`🔮 ${esc(t.nombre)} recupera magia: ${num(p.pm.max) - num(p.pm.gasto)}/${p.pm.max} PM.`, true);
+    guardarCambio(t);
+  }
+  const aplicarDanoMagia = aplicarDano;
+  aplicarDano = function (id, n, silencio) {          // las curas de ataques y objetos van en silencio: no devuelven magia
+    const t = buscar(id), antes = t ? t.vida : 0, r = aplicarDanoMagia.apply(this, arguments);
+    if (t && n < 0 && !silencio && antes > 0) recuperarMagia(t, t.vida - antes);
+    return r;
+  };
+  let vidaPrevia = null;                              // campo «PV actuales» de la ficha
+  $("ficha").addEventListener("focusin", e => { if (e.target.dataset.k === "vida") { const t = buscar(fichaId); vidaPrevia = t ? t.vida : null; } });
+  $("ficha").addEventListener("change", e => {
+    if (e.target.dataset.k !== "vida") return;
+    const t = buscar(fichaId); if (t && vidaPrevia != null && t.vida > vidaPrevia) recuperarMagia(t, t.vida - vidaPrevia);
+    vidaPrevia = t ? t.vida : null;
+  });
+  $("btnCurarTodos").onclick = function () {
+    curarTodosAlMaximo.apply(this, arguments);
+    (estado.tokens || []).concat(estado.caja || []).forEach(t => {
+      const p = t.f && t.f.pf; if (!p || (t.bando != null && !puedeActuar(t))) return;
+      descansar(p);
+      if (estado.tokens.includes(t)) { delete t.guardiaBaja; guardarCambio(t); }
+    });
+    guardar(); dibujar();
+  };
   /* #endregion */
 
   function asegurar(t) {
