@@ -32634,44 +32634,6 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }, 10000);
 })();
 </script>
-<!-- #region HOJA ANCLADA · un Google Sheets visible dentro de la ficha -->
-<script id="hoja-anclada">
-/* El enlace se guarda en la ficha del personaje (f.hoja), así viaja con la partida. Va aparte para no mover las líneas de «app». */
-(() => {
-  const vista = url => {
-    const m = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/(e\/[\w-]+|[\w-]{20,})/.exec(url || "");
-    if (!m) return null;
-    const gid = (/[#?&]gid=(\d+)/.exec(url) || [])[1], g = gid ? `gid=${gid}` : "";
-    return `https://docs.google.com/spreadsheets/d/${m[1]}/${m[1].startsWith("e/") ? "pubhtml" : "preview"}${g ? `?${g}#${g}` : ""}`;
-  };
-  const actual = () => fichaId == null ? null : fichaId < 0 ? tokenCaja(-fichaId) : estado.tokens.find(t => t.id === fichaId);
-  const poner = () => {
-    const cuerpo = $("fichaCuerpo"), t = actual();
-    if (!t || !t.f || cuerpo.querySelector("[data-hoja]")) return;
-    const url = vista(t.f.hoja) ? t.f.hoja : "", inv = esInv();
-    if (inv && !url) return;
-    cuerpo.insertAdjacentHTML("afterbegin", `<section data-hoja style="grid-column:1/-1"><h2>Hoja de personaje</h2>
-      ${inv ? "" : `<div class="fila" style="gap:6px;flex-wrap:wrap"><input data-hoja-url aria-label="Enlace de Google Sheets" placeholder="Pega el enlace de Google Sheets" value="${esc(url)}" style="flex:1 1 220px">
-        <button type="button" data-hoja-anclar>Anclar</button>${url ? '<button type="button" data-hoja-quitar>Quitar</button>' : ""}</div>`}
-      <p data-hoja-msg class="nota" role="status"></p>
-      ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--laton)">Abrir en Google Sheets</a>
-        <iframe title="Hoja de personaje" src="${esc(vista(url))}" style="display:block;width:100%;height:65vh;margin-top:8px;border:0;border-radius:8px;background:#fff"></iframe>` : ""}</section>`);
-  };
-  const cambiar = url => {
-    const t = actual(); if (!t) return;
-    t.f.hoja = url; guardar();
-    $("fichaCuerpo").querySelector("[data-hoja]").remove(); poner();
-  };
-  $("fichaCuerpo").addEventListener("click", e => {
-    if (e.target.closest("[data-hoja-quitar]")) return cambiar("");
-    if (!e.target.closest("[data-hoja-anclar]")) return;
-    const s = e.target.closest("[data-hoja]"), url = s.querySelector("[data-hoja-url]").value.trim();
-    if (!vista(url)) { s.querySelector("[data-hoja-msg]").textContent = "Ese enlace no es de una hoja de Google Sheets."; return; }
-    cambiar(url);
-  });
-  new MutationObserver(poner).observe($("fichaCuerpo"), { childList: true });
-})();
-</script>
-<!-- #endregion -->
+
 </body>
 </html>
