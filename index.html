@@ -20196,7 +20196,7 @@ function listarCrit() {
 
 const indicesAprende = t => {                            // movimientos que puede aprender la criatura (si no es Pokémon, su catálogo)
   const c = CRIT[t.ci] || {};
-  const idx = c.g === "Pokémon" && Array.isArray(c.ap) ? c.ap.map(n => MOV_IDX.get(String(n).toLowerCase())) : [...indicesMovDe(t)];
+  const idx = c.g === "Pathfinder" ? MOV.map((m, i) => m.pf && !m.borrado && m.n.endsWith(`(${c.n})`) ? i : null) : c.g === "Pokémon" && Array.isArray(c.ap) ? c.ap.map(n => MOV_IDX.get(String(n).toLowerCase())) : [...indicesMovDe(t)];
   return [...new Set(idx.filter(i => i != null))];
 };
 function listarMov() {
@@ -22688,7 +22688,7 @@ function generoPokemonAleatorio(c) {
 //#region 20.4 Ficha base y formas disponibles
 // Ficha inicial (nivel, IV, EV) y qué formas mega o especiales tiene cada criatura.
 const fichaBase = c => ({ nivel: 50, base: c.s.slice(), iv: Array(6).fill(0), ev: Array(6).fill(0), mej: Array(6).fill(0), mul: Array(6).fill(0),
-  nat: "Fuerte", tam: "Mediano", gen: c.g === "Pokémon" ? generoPokemonAleatorio(c) : "", hab: (c.h || [])[0] || "", obj: "Nada", tera: "", teraOn: false, caAmpliada: false, sinLimite: false, mv: Array.from({ length: 6 }, (_, i) => (c.mvIni || [])[i] || ""), emb: "", color: "" });
+  nat: "Fuerte", tam: "Mediano", gen: c.g === "Pokémon" ? generoPokemonAleatorio(c) : "", hab: (c.h || [])[0] || "", obj: "Nada", tera: "", teraOn: false, caAmpliada: false, sinLimite: false, mv: Array.from({ length: Math.max(6, (c.mvIni || []).length) }, (_, i) => (c.mvIni || [])[i] || ""), emb: "", color: "" });
 const FORMAS_ESPECIALES_MEGA = {
   reimu: ["reimu es"], bandic: ["bandic.lux"], "the fool": ["the foll.r"], ddd: ["ddd mask"]
 };
@@ -24528,7 +24528,7 @@ const origenMov = m => m.org || "pokemon";
 const nombreOrigenMov = org => org === "creacion" ? "Creación" : org === "yokai" ? "Yokai" : org === "aliado" ? "Aliado" : "Pokémon";
 function movsDeFicha(t) {                               // los que puede aprender (o todo su catálogo) más los que ya lleva
   const c = CRIT[t.ci] || {};
-  const idx = c.g === "Pokémon" && Array.isArray(c.ap) ? c.ap.map(n => MOV_IDX.get(n.toLowerCase())) : [...indicesMovDe(t)];
+  const idx = c.g === "Pathfinder" ? MOV.map((m, i) => m.pf && !m.borrado && m.n.endsWith(`(${c.n})`) ? i : null) : c.g === "Pokémon" && Array.isArray(c.ap) ? c.ap.map(n => MOV_IDX.get(n.toLowerCase())) : [...indicesMovDe(t)];
   const todos = idx.concat(t.f.mv.map(n => indiceMov(t, n))).filter(i => i != null);
   return [...new Map(todos.map(i => [`${origenMov(MOV[i])}:${MOV[i].n.toLowerCase()}`, MOV[i]])).values()];
 }
@@ -32640,7 +32640,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
    Cada personaje es una entidad del Creador con g: "Pathfinder" y cada arma un ataque propio, así se guardan y viajan con la partida.
    Estadísticas: las del juego (base, IV, EV, nivel, naturaleza). De la hoja salen el nombre y las armas. */
 (() => {
-  const FILAS_HOJA = [2, ...Array.from({ length: 22 }, (_, i) => 24 + i)];   // nombre y zona de ARMAS de «Main Sheet»
+  const FILAS_HOJA = [2, ...Array.from({ length: 22 }, (_, i) => 24 + i), ...Array.from({ length: 39 }, (_, i) => 68 + i)];   // nombre y zona de ARMAS de «Main Sheet»
   const limpio = v => String(v ?? "").trim();
   const num = (v, d) => { const n = parseFloat(limpio(v).replace(",", ".")); return Number.isFinite(n) ? n : d; };
   const a5 = v => Math.round(v / 5) * 5, entre = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -32700,7 +32700,33 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       const x = tipo === "s" ? textos[+val] : tipo === "inlineStr" ? todos(c, "t")[0]?.textContent : val;
       if (x != null && x !== "") celdas[ref] = x;
     });
+    const ruta = "xl/" + rel.getAttribute("Target").replace(/^\/?(xl\/)?/, "");
+    const nota = todos(await xml(ruta.replace(/([^/]+)$/, "_rels/$1.rels")), "Relationship").find(r => /\/comments$/.test(r.getAttribute("Type")));
+    if (nota) todos(await xml("xl/" + nota.getAttribute("Target").replace(/^(\.\.\/|\/?xl\/)/, "")), "comment").forEach(k => {
+      celdas["#" + k.getAttribute("ref")] = todos(k, "t").map(x => x.textContent).join("").replace(/^\[Threaded comment\][\s\S]*?Comment:\s*/, "").trim();
+    });
     return celdas;
+  }
+
+  /* ---- Habilidades: rasgos (C), rasgos de clase (O), dotes (AA) y pactos ---- */
+  const ACTIVA = /acci[oó]n especial|power attack|cleave|feint|kii pool|canalizar|^curas\b/i;
+  function habilidades(c) {
+    const filas = Array.from({ length: 39 }, (_, i) => 68 + i);
+    const cab = filas.find(f => /^dotes$/i.test(limpio(c["Z" + f])));
+    if (!cab) return [];
+    const pactos = filas.find(f => f > cab && /^pactos$/i.test(limpio(c["B" + f]))) || cab + 23;
+    const lista = [], vistas = new Set();
+    const poner = (col, f, grupo) => {
+      const nombre = limpio(c[col + f]).replace(/\s+/g, " ");
+      if (!nombre || /^rasgos/i.test(nombre) || vistas.has(nombre.toLowerCase())) return;
+      vistas.add(nombre.toLowerCase());
+      lista.push({ nombre, grupo, desc: limpio(c["#" + col + f]), activa: ACTIVA.test(nombre) });
+    };
+    for (let f = cab + 1; f < pactos; f++) poner("O", f, "Rasgo de clase");
+    for (let f = cab + 1; f < pactos; f++) poner("AA", f, "Dote");
+    for (let f = cab + 1; f < pactos; f++) poner("C", f, "Rasgo");
+    for (let f = pactos + 1; f <= pactos + 10; f++) poner("C", f, "Pacto");
+    return lista;
   }
 
   /* ---- De la hoja a las armas, y de cada arma a un movimiento ---- */
@@ -32712,7 +32738,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       armas.push({ nombre, distancia: /^ranged/i.test(ataque), bono, dano, crit: limpio(c["Y" + f]) || "20",
         mult: num(c["Z" + f], 2), alcance: num(c["AA" + f], 0) });
     }
-    return { nombre: limpio(c.B2), armas };
+    return { nombre: limpio(c.B2), armas, extras: habilidades(c) };
   }
   function movimiento(arma, personaje) {
     const bonos = arma.bono.split("/").map(x => num(x, null)).filter(x => x != null);
@@ -32733,6 +32759,12 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     };
   }
 
+  function movActiva(x, personaje) {
+    return { n: `${x.nombre.slice(0, 40)} (${personaje})`, el: "Normal", c: "Estado", d: 0, g: 1, pc: 100, a1: 5, a2: null,
+      ar: "Usuario", o: "Usu", pr: 0, cp: 20, cd: 2, e: `${x.grupo}: ${x.nombre}. ${x.desc}`.trim(), borrado: !x.usar, pf: true };
+  }
+  const marcadas = e => e.pf.armas.filter(a => a.usar).length + (e.pf.extras || []).filter(x => x.usar).length;
+
   /* ---- Guardar como personaje y ataques propios ---- */
   const propios = () => CREA.ent.map((e, i) => ({ e, i })).filter(x => x.e.g === "Pathfinder" && !x.e.borrado);
   const ciDe = i => CRIT.findIndex(c => c.g === "Pathfinder" && c.cid === i);
@@ -32746,14 +32778,17 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       const m = movimiento(a, ent.n); ponerAtaque(m);
       if (a.usar) usadas.push(m.n);
     });
-    ent.mvIni = usadas.slice(0, 6);
+    (ent.pf.extras || []).forEach(x => {
+      const m = movActiva(x, ent.n);
+      if (x.activa) { ponerAtaque(m); if (x.usar) usadas.push(m.n); }
+      else ponerAtaque({ ...m, borrado: true });
+    });
+    ent.mvIni = usadas.slice(0, 30);
     registrarCreaciones(CREA);
     const ci = ciDe(CREA.ent.indexOf(ent));
     if (antes.join("|") !== ent.mvIni.join("|")) {
-      const mias = new Set(CREA.atq.filter(a => a.pf && a.n.endsWith(`(${ent.n})`)).map(a => a.n));
       [...estado.tokens, ...(estado.caja || [])].filter(t => t.ci === ci && t.f).forEach(t => {
-        const otros = t.f.mv.filter(n => n && !mias.has(n));
-        t.f.mv = Array.from({ length: 6 }, (_, i) => [...ent.mvIni, ...otros][i] || "");
+                t.f.mv = Array.from({ length: Math.max(6, ent.mvIni.length) }, (_, i) => ent.mvIni[i] || "");
       });
     }
     guardarCreaciones(); estado.creaciones = CREA; guardar(); listarCrit(); listarCaja(); dibujar(); pintar();
@@ -32772,10 +32807,18 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const viejas = new Map(ent.pf.armas.map(a => [a.nombre, a]));
     const armas = datos.armas.map((a, i) => {
       const v = viejas.get(a.nombre);
-      return { ...a, usar: v ? v.usar : i < 6, el: v ? v.el : ent.t[0] || "Normal", c: v ? v.c : "FIS" };
+      return { ...a, usar: v ? v.usar : i < 30, el: v ? v.el : ent.t[0] || "Normal", c: v ? v.c : "FIS" };
     });
     ent.pf.armas.filter(v => !armas.some(a => a.nombre === v.nombre)).forEach(v => ponerAtaque({ ...movimiento(v, ent.n), borrado: true }));
-    ent.pf.armas = armas; ent.pf.sheetId = sheetId || (entPrevia ? ent.pf.sheetId : null);
+    const antiguas = new Map((ent.pf.extras || []).map(x => [x.nombre, x]));
+    let libres = 30 - armas.filter(a => a.usar).length;
+    const extras = (datos.extras || []).map(x => {
+      const v = antiguas.get(x.nombre), usar = v ? v.usar : libres > 0;
+      if (usar) libres--;
+      return { ...x, usar, activa: v ? v.activa : x.activa, desc: x.desc || v?.desc || "" };   // Google no da los comentarios: se conservan
+    });
+    (ent.pf.extras || []).filter(v => !extras.some(x => x.nombre === v.nombre)).forEach(v => ponerAtaque({ ...movActiva(v, ent.n), borrado: true }));
+    ent.pf.extras = extras; ent.pf.armas = armas; ent.pf.sheetId = sheetId || (entPrevia ? ent.pf.sheetId : null);
     aplicar(ent);
     return ent;
   }
@@ -32801,7 +32844,10 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
         <select data-c="el" aria-label="Tipo de ${esc(a.nombre)}">${tipos.map(t => `<option${t === a.el ? " selected" : ""}>${t}</option>`).join("")}</select>
         <select data-c="c" aria-label="Categoría de ${esc(a.nombre)}"><option value="FIS"${a.c === "FIS" ? " selected" : ""}>Físico</option><option value="ESP"${a.c === "ESP" ? " selected" : ""}>Especial</option></select></div>`; }).join("")
         || '<p class="vacio">La hoja no tiene armas con nombre y bono de ataque.</p>'}
-      ${e.pf.armas.filter(a => a.usar).length > 6 ? '<p class="nota">Solo entran las 6 primeras armas marcadas.</p>' : ""}</section>`).join("");
+      <h3 style="margin:12px 0 4px">Habilidades y dotes · ${marcadas(e)}/30 marcados (con las armas)</h3>
+      ${(e.pf.extras || []).map((x, k) => `<div class="fila" data-extra="${k}" style="gap:6px;align-items:start;margin-top:4px">
+        <label style="flex:1"><input type="checkbox" data-c="usar"${x.usar ? " checked" : ""}> <b>${esc(x.nombre)}</b> <small>(${esc(x.grupo)})</small><br><small style="white-space:pre-line">${esc(x.desc)}</small></label>
+        <select data-c="activa" aria-label="Uso de ${esc(x.nombre)}"><option value="">Pasiva</option><option value="1"${x.activa ? " selected" : ""}>Activa (ataque)</option></select></div>`).join("") || '<p class="vacio">No se han encontrado. Vuelve a importar la ficha.</p>'}</section>`).join("");
   }
   const abrir = () => {
     if (esInv()) return log("Solo el master puede importar fichas.", true);
@@ -32839,9 +32885,11 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   });
   d.addEventListener("change", e => {
     const c = e.target.dataset.c; if (!c) return;
-    const ent = CREA.ent[+e.target.closest("[data-ent]").dataset.ent], a = ent.pf.armas[+e.target.closest("[data-arma]").dataset.arma];
-    a[c] = c === "usar" ? e.target.checked : e.target.value;
-    aplicar(ent);
+    const ent = CREA.ent[+e.target.closest("[data-ent]").dataset.ent], fila = e.target.closest("[data-arma],[data-extra]");
+    const a = "arma" in fila.dataset ? ent.pf.armas[+fila.dataset.arma] : ent.pf.extras[+fila.dataset.extra];
+    if (c === "usar" && e.target.checked && marcadas(ent) >= 30) { e.target.checked = false; return aviso("Máximo 30 ataques y habilidades. Desmarca otro primero."); }
+    a[c] = c === "usar" ? e.target.checked : c === "activa" ? !!e.target.value : e.target.value;
+    aplicar(ent); pintar();
   });
   ["tipoCrear", "tipoCaja"].forEach(id => {
     const grupo = document.querySelector(`[data-seg="${id}"]`).parentNode;
@@ -32849,6 +32897,19 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const b = document.createElement("button"); b.type = "button"; b.textContent = "🎲 Fichas Pathfinder"; b.onclick = abrir;
     $(id).after(b);
   });
+  // Las pasivas se leen como texto dentro de la ventana de ficha del personaje.
+  const enFicha = () => {
+    const cuerpo = $("fichaCuerpo");
+    if (fichaId == null || cuerpo.querySelector("[data-pf-hab]")) return;
+    const tk = fichaId < 0 ? tokenCaja(-fichaId) : estado.tokens.find(x => x.id === fichaId);
+    const c = tk && CRIT[tk.ci];
+    if (!c || c.g !== "Pathfinder") return;
+    const pasivas = (CREA.ent[c.cid]?.pf.extras || []).filter(x => x.usar && !x.activa);
+    if (pasivas.length) cuerpo.insertAdjacentHTML("beforeend", `<section data-pf-hab style="grid-column:1/-1"><h2>Habilidades pasivas</h2>${pasivas.map(x =>
+      `<p style="margin:6px 0"><b>${esc(x.nombre)}</b> <small>(${esc(x.grupo)})</small>${x.desc ? `<br><span style="white-space:pre-line">${esc(x.desc)}</span>` : ""}</p>`).join("")}</section>`);
+  };
+  new MutationObserver(enFicha).observe($("fichaCuerpo"), { childList: true });
+
   // Al abrir el archivo, las fichas con enlace se ponen al día solas.
   setTimeout(async () => {
     if (esInv()) return;
