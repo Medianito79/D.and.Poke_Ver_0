@@ -21886,7 +21886,7 @@ if (!location.hash.startsWith("#vista")) requestAnimationFrame(bucleMandos);
 pintarModoRed();
 const cargarPeer = () => window.Peer ? Promise.resolve() : new Promise((ok, mal) => {
   const s = document.createElement("script"); s.src = PEERJS; s.onload = ok;
-  s.onerror = () => mal(new Error("No se pudo cargar PeerJS: hace falta conexión a internet.")); document.head.appendChild(s);
+  s.onerror = () => mal(new Error("No se pudo cargar PeerJS: hace falta conexión a internet.")); document.head.appendChild(s); setTimeout(() => mal(new Error("No se ha podido descargar PeerJS (unpkg.com no responde). Revisa la conexión o el bloqueador de anuncios.")), 10000);
 });
 /* Lo que se comparte por la red es «canónico»: TODOS los tableros con sus datos (ninguno es el activo) y, en tabAct, el tablero del master.
    Cada dispositivo lo orienta al tablero que ve: el master el suyo y cada invitado aquel donde están sus criaturas (vista individual). */
@@ -22325,7 +22325,7 @@ function limpiarHtml(h) {                                    // lo que llega por
   });
   return t.innerHTML;
 }
-function redMensaje(t, mal) { const e = $("redMsg"); e.textContent = t || ""; e.style.color = mal ? "#e07a77" : ""; }
+function redMensaje(t, mal) { const e = $("redMsg"); e.textContent = t || ""; e.style.color = mal ? "#e07a77" : ""; if (t) e.scrollIntoView({ block: "nearest" }); }
 
 async function redAlojar(intento = 0) {
   redMensaje("Creando la partida…");
@@ -22371,7 +22371,7 @@ setInterval(() => {                                          // el master manda 
 }, 5000);
 
 async function redUnirse(auto) {
-  if (red.rol) return;
+  if (red.rol) return redMensaje("Ya hay una conexión en marcha. Espera unos segundos.");
   if (auto !== true) redOlvidar();
   const codigo = $("redCodigo").value.trim().toUpperCase();
   if (!codigo) return redMensaje("Escribe el código de la partida.", true);
