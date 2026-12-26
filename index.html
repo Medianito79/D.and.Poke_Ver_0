@@ -32783,7 +32783,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       if (x.activa) { ponerAtaque(m); if (x.usar) usadas.push(m.n); }
       else ponerAtaque({ ...m, borrado: true });
     });
-    ent.mvIni = usadas.slice(0, 30);
+    ent.mvIni = usadas.slice(0, 100);
     registrarCreaciones(CREA);
     const ci = ciDe(CREA.ent.indexOf(ent));
     if (antes.join("|") !== ent.mvIni.join("|")) {
@@ -32807,11 +32807,11 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const viejas = new Map(ent.pf.armas.map(a => [a.nombre, a]));
     const armas = datos.armas.map((a, i) => {
       const v = viejas.get(a.nombre);
-      return { ...a, usar: v ? v.usar : i < 30, el: v ? v.el : ent.t[0] || "Normal", c: v ? v.c : "FIS" };
+      return { ...a, usar: v ? v.usar : i < 100, el: v ? v.el : ent.t[0] || "Normal", c: v ? v.c : "FIS" };
     });
     ent.pf.armas.filter(v => !armas.some(a => a.nombre === v.nombre)).forEach(v => ponerAtaque({ ...movimiento(v, ent.n), borrado: true }));
     const antiguas = new Map((ent.pf.extras || []).map(x => [x.nombre, x]));
-    let libres = 30 - armas.filter(a => a.usar).length;
+    let libres = 100 - armas.filter(a => a.usar).length;
     const extras = (datos.extras || []).map(x => {
       const v = antiguas.get(x.nombre), usar = v ? v.usar : libres > 0;
       if (usar) libres--;
@@ -32844,7 +32844,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
         <select data-c="el" aria-label="Tipo de ${esc(a.nombre)}">${tipos.map(t => `<option${t === a.el ? " selected" : ""}>${t}</option>`).join("")}</select>
         <select data-c="c" aria-label="Categoría de ${esc(a.nombre)}"><option value="FIS"${a.c === "FIS" ? " selected" : ""}>Físico</option><option value="ESP"${a.c === "ESP" ? " selected" : ""}>Especial</option></select></div>`; }).join("")
         || '<p class="vacio">La hoja no tiene armas con nombre y bono de ataque.</p>'}
-      <h3 style="margin:12px 0 4px">Habilidades y dotes · ${marcadas(e)}/30 marcados (con las armas)</h3>
+      <h3 style="margin:12px 0 4px">Habilidades y dotes · ${marcadas(e)}/100 marcados (con las armas)</h3>
       ${(e.pf.extras || []).map((x, k) => `<div class="fila" data-extra="${k}" style="gap:6px;align-items:start;margin-top:4px">
         <label style="flex:1"><input type="checkbox" data-c="usar"${x.usar ? " checked" : ""}> <b>${esc(x.nombre)}</b> <small>(${esc(x.grupo)})</small><br><small style="white-space:pre-line">${esc(x.desc)}</small></label>
         <select data-c="activa" aria-label="Uso de ${esc(x.nombre)}"><option value="">Pasiva</option><option value="1"${x.activa ? " selected" : ""}>Activa (ataque)</option></select></div>`).join("") || '<p class="vacio">No se han encontrado. Vuelve a importar la ficha.</p>'}</section>`).join("");
@@ -32887,7 +32887,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const c = e.target.dataset.c; if (!c) return;
     const ent = CREA.ent[+e.target.closest("[data-ent]").dataset.ent], fila = e.target.closest("[data-arma],[data-extra]");
     const a = "arma" in fila.dataset ? ent.pf.armas[+fila.dataset.arma] : ent.pf.extras[+fila.dataset.extra];
-    if (c === "usar" && e.target.checked && marcadas(ent) >= 30) { e.target.checked = false; return aviso("Máximo 30 ataques y habilidades. Desmarca otro primero."); }
+    if (c === "usar" && e.target.checked && marcadas(ent) >= 100) { e.target.checked = false; return aviso("Máximo 100 ataques y habilidades. Desmarca otro primero."); }
     a[c] = c === "usar" ? e.target.checked : c === "activa" ? !!e.target.value : e.target.value;
     aplicar(ent); pintar();
   });
