@@ -10582,7 +10582,7 @@ function equilibrarAlcance(activo) {
 // (ESP, ESP_YOKAI o ESP_ALIADO) que corresponde a un ataque según quien lo use.
 const esYokai = t => !!(t && CRIT[t.ci] && CRIT[t.ci].g === "Yokai");
 const esAliado = t => !!(t && CRIT[t.ci] && CRIT[t.ci].g === "Aliado");
-const esGenerico = t => !!(t && CRIT[t.ci] && (CRIT[t.ci].g === "Genérico" || CRIT[t.ci].g === "Creación"));
+const esGenerico = t => !!(t && CRIT[t.ci] && (CRIT[t.ci].g === "Genérico" || CRIT[t.ci].g === "Creación" || CRIT[t.ci].g === "Pathfinder"));
 //#region CATEGORÍAS · qué hace mejor cada criatura y cada ataque
 const CATEGORIAS = {
   atacante: ["⚔️", "Atacante", "hace mucho daño"], defensivo: ["🛡️", "Defensivo", "aguanta y se cura"], apoyo: ["🤝", "Apoyo", "mejora y protege a sus aliados"], curador: ["💚", "Curador", "cura o revive a sus aliados"], debufer: ["📉", "Debuffer", "baja estadísticas o desgasta a los rivales"],
@@ -20001,7 +20001,7 @@ const generacionDe = ci => {                               // menú al que perte
   let g = GEN_LISTAS[0]; for (const x of GEN_LISTAS) if (x.ini <= ci) g = x;
   return g.nombre;
 };
-const ORDEN_GRUPOS_CRIT = [...GENERACIONES.map(g => g[0]), "Yokai", "Aliados", "Genérico", "Creación"];
+const ORDEN_GRUPOS_CRIT = [...GENERACIONES.map(g => g[0]), "Yokai", "Aliados", "Genérico", "Creación", "Pathfinder"];
 const NOMBRE_ELEMENTO = { Dragon: "Dragón", Electrico: "Eléctrico", Psiquico: "Psíquico", Purificacion: "Purificación" };   // los datos van sin tilde; aquí se muestran bien
 const nombreElemento = el => NOMBRE_ELEMENTO[el] || el || "Sin tipo";
 const porNombre = (a, b) => a.localeCompare(b, "es");
@@ -20023,8 +20023,8 @@ function montarMenus(cont, grupos, antes = "") {
     else cont._abiertos.delete(k);
   }, true);
 }
-const entidadEsTipo = (c, tipo) => tipo === "pokemon" ? c.g === "Pokémon" : tipo === "yokai" ? c.g === "Yokai" : tipo === "aliado" ? c.g === "Aliado" : tipo === "generico" ? c.g === "Genérico" : tipo === "creacion" && c.g === "Creación" && !c.borrado;
-const detalleEntidad = c => c.g === "Creación" ? "Creación · hecha por ti" : c.g === "Yokai" ? `Yokai · Animax +${c.animax}/turno` : c.g === "Aliado" ? `Aliado · Ulti +${c.ulti}/turno` : c.g === "Genérico" ? "Genérico · todo a mano" : "Pokémon";
+const entidadEsTipo = (c, tipo) => tipo === "pokemon" ? c.g === "Pokémon" : tipo === "yokai" ? c.g === "Yokai" : tipo === "aliado" ? c.g === "Aliado" : tipo === "generico" ? c.g === "Genérico" : tipo === "pathfinder" ? c.g === "Pathfinder" && !c.borrado : tipo === "creacion" && c.g === "Creación" && !c.borrado;
+const detalleEntidad = c => c.g === "Pathfinder" ? "Pathfinder · ficha importada" : c.g === "Creación" ? "Creación · hecha por ti" : c.g === "Yokai" ? `Yokai · Animax +${c.animax}/turno` : c.g === "Aliado" ? `Aliado · Ulti +${c.ulti}/turno` : c.g === "Genérico" ? "Genérico · todo a mano" : "Pokémon";
 //#endregion
 
 //#region 16.4 Lista de criaturas (Criaturas y Equipo): menús por generación o búsqueda
@@ -26426,7 +26426,7 @@ if (!location.hash.startsWith("#vista")) setInterval(() => { if (!document.hidde
 var MOV_C_IDX = new Map(), CREA = null;
 function registrarCreaciones(lib) {
   lib.ent.forEach((c, i) => {
-    let j = CRIT.findIndex(x => x.g === "Creación" && x.cid === i);
+    let j = CRIT.findIndex(x => (x.g === "Creación" || x.g === "Pathfinder") && x.cid === i);
     if (j < 0) CRIT.push({ ...c, cid: i }); else Object.assign(CRIT[j], c);
   });
   lib.atq.forEach((a, i) => {
@@ -32634,5 +32634,230 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }, 10000);
 })();
 </script>
+<!-- #region PATHFINDER · fichas de Google Sheets o .xlsx que se convierten en personajes con sus ataques -->
+<script id="fichas-pathfinder">
+/* Va en un script aparte (no en «datos» ni en «app») para no mover sus líneas: la versión «Solo Pokémon» las cambia por número.
+   Cada personaje es una entidad del Creador con g: "Pathfinder" y cada arma un ataque propio, así se guardan y viajan con la partida.
+   Estadísticas: las del juego (base, IV, EV, nivel, naturaleza). De la hoja salen el nombre y las armas. */
+(() => {
+  const FILAS_HOJA = [2, ...Array.from({ length: 22 }, (_, i) => 24 + i)];   // nombre y zona de ARMAS de «Main Sheet»
+  const limpio = v => String(v ?? "").trim();
+  const num = (v, d) => { const n = parseFloat(limpio(v).replace(",", ".")); return Number.isFinite(n) ? n : d; };
+  const a5 = v => Math.round(v / 5) * 5, entre = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  /* ---- Lectura: enlace de Google Sheets ---- */
+  const idDeEnlace = s => (/\/spreadsheets\/d\/([\w-]{20,})/.exec(s) || [])[1] || (/^[\w-]{30,}$/.test(s) ? s : null);
+  const colLetra = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);
+  let pedido = 0;
+  // Se pide fila a fila: así cada columna tiene una sola celda y Google no descarta los textos mezclados con números.
+  const filaGoogle = (id, fila) => new Promise((ok, mal) => {
+    const nombre = `__pf${Date.now()}_${pedido++}`, s = document.createElement("script");
+    const fin = () => { clearTimeout(reloj); delete window[nombre]; s.remove(); };
+    const reloj = setTimeout(() => { fin(); mal(new Error("Google no responde")); }, 20000);
+    window[nombre] = r => {
+      fin();
+      if (r.status === "error") return mal(new Error((r.errors || [])[0]?.detailed_message || "Google no deja leer la hoja"));
+      ok((r.table.rows[0]?.c || []).map(c => c ? (typeof c.v === "string" ? c.v : c.f ?? c.v) : null));
+    };
+    s.onerror = () => { fin(); mal(new Error("No se pudo abrir. Comparte la hoja como «Cualquier persona con el enlace · Lector» y comprueba la conexión")); };
+    s.src = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?sheet=${encodeURIComponent("Main Sheet")}&headers=0&range=A${fila}:AQ${fila}&tqx=responseHandler:${nombre}`;
+    document.head.append(s);
+  });
+  async function leerGoogle(id) {
+    const celdas = {};
+    for (let i = 0; i < FILAS_HOJA.length; i += 6) await Promise.all(FILAS_HOJA.slice(i, i + 6).map(async f =>
+      (await filaGoogle(id, f)).forEach((v, c) => { if (v != null) celdas[colLetra(c) + f] = v; })));
+    return celdas;
+  }
+
+  /* ---- Lectura: archivo .xlsx (sin librerías) ---- */
+  async function leerXlsx(archivo) {
+    const b = new Uint8Array(await archivo.arrayBuffer()), v = new DataView(b.buffer), txt = new TextDecoder();
+    let fin = b.length - 22; while (fin >= 0 && v.getUint32(fin, true) !== 0x06054b50) fin--;
+    if (fin < 0) throw new Error("El archivo no es un .xlsx");
+    const dir = new Map();
+    for (let p = v.getUint32(fin + 16, true), k = v.getUint16(fin + 10, true); k > 0; k--) {
+      const ln = v.getUint16(p + 28, true);
+      dir.set(txt.decode(b.subarray(p + 46, p + 46 + ln)), { metodo: v.getUint16(p + 10, true), tam: v.getUint32(p + 20, true), local: v.getUint32(p + 42, true) });
+      p += 46 + ln + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    const xml = async ruta => {
+      const e = dir.get(ruta); if (!e) return null;
+      const ini = e.local + 30 + v.getUint16(e.local + 26, true) + v.getUint16(e.local + 28, true);
+      let datos = b.subarray(ini, ini + e.tam);
+      if (e.metodo === 8) datos = new Uint8Array(await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+      return new DOMParser().parseFromString(txt.decode(datos), "application/xml");
+    };
+    const todos = (d, n) => d ? [...d.getElementsByTagName(n)] : [];
+    const hoja = todos(await xml("xl/workbook.xml"), "sheet").find(s => s.getAttribute("name") === "Main Sheet");
+    if (!hoja) throw new Error("No encuentro la pestaña «Main Sheet»");
+    const rel = todos(await xml("xl/_rels/workbook.xml.rels"), "Relationship").find(r => r.getAttribute("Id") === hoja.getAttribute("r:id"));
+    const textos = todos(await xml("xl/sharedStrings.xml"), "si").map(si => todos(si, "t").map(t => t.textContent).join(""));
+    const celdas = {}, filas = new Set(FILAS_HOJA);
+    todos(await xml("xl/" + rel.getAttribute("Target").replace(/^\/?(xl\/)?/, "")), "c").forEach(c => {
+      const ref = c.getAttribute("r"); if (!filas.has(+ref.replace(/\D/g, ""))) return;
+      const tipo = c.getAttribute("t"), val = todos(c, "v")[0]?.textContent;
+      const x = tipo === "s" ? textos[+val] : tipo === "inlineStr" ? todos(c, "t")[0]?.textContent : val;
+      if (x != null && x !== "") celdas[ref] = x;
+    });
+    return celdas;
+  }
+
+  /* ---- De la hoja a las armas, y de cada arma a un movimiento ---- */
+  function interpretar(c) {
+    const armas = [];
+    for (let f = 24; f <= 45; f++) {
+      const ataque = limpio(c["M" + f]), nombre = limpio(c["E" + f]), bono = limpio(c["O" + f]), dano = limpio(c["V" + f]);
+      if (!/^(melee attack|ranged attack|other)$/i.test(ataque) || !nombre || !/\d/.test(bono)) continue;
+      armas.push({ nombre, distancia: /^ranged/i.test(ataque), bono, dano, crit: limpio(c["Y" + f]) || "20",
+        mult: num(c["Z" + f], 2), alcance: num(c["AA" + f], 0) });
+    }
+    return { nombre: limpio(c.B2), armas };
+  }
+  function movimiento(arma, personaje) {
+    const bonos = arma.bono.split("/").map(x => num(x, null)).filter(x => x != null);
+    const dados = [...arma.dano.matchAll(/(\d*)d(\d+)/gi)];
+    const media = dados.reduce((s, m) => s + (+m[1] || 1) * (+m[2] + 1) / 2, 0)
+      + (arma.dano.replace(/\d*d\d+/gi, "").match(/[+-]?\s*\d+/g) || []).reduce((s, x) => s + +x.replace(/\s/g, ""), 0);
+    const golpes = entre(bonos.length, 1, 4);                       // +15 / +10 = 2 golpes
+    const total = entre(20 + 4 * media, 30, 130);                   // daño medio de la hoja → potencia como la de los demás movimientos
+    const [desde] = arma.crit.match(/\d+/) || ["20"];
+    return {
+      n: `${arma.nombre} (${personaje})`, el: arma.el || "Normal", c: arma.c || "FIS",
+      d: a5(total * 2 / (golpes + 1)), g: golpes,                   // con varios golpes baja la potencia para que el total no se dispare
+      pc: entre(a5(60 + 2.5 * (bonos[0] || 0)), 50, 110),
+      a1: arma.distancia ? entre(a5(arma.alcance || 30), 10, 60) : entre(a5(arma.alcance || 5), 5, 15), a2: null,
+      ar: "1 Enemigo", o: "CA", pr: 0, cp: entre(+desde, 2, 20), cd: entre(arma.mult, 1.5, 4),
+      e: `Arma Pathfinder: ${arma.bono} · ${arma.dano.replace(/^\s*\+/, "sin dado +") || "sin daño"} · crítico ${arma.crit} ×${arma.mult}.`,
+      borrado: !arma.usar, pf: true
+    };
+  }
+
+  /* ---- Guardar como personaje y ataques propios ---- */
+  const propios = () => CREA.ent.map((e, i) => ({ e, i })).filter(x => x.e.g === "Pathfinder" && !x.e.borrado);
+  const ciDe = i => CRIT.findIndex(c => c.g === "Pathfinder" && c.cid === i);
+  function ponerAtaque(mov, previo) {
+    const i = CREA.atq.findIndex(a => a.pf && a.n.toLowerCase() === (previo || mov.n).toLowerCase());
+    if (i < 0) CREA.atq.push(mov); else CREA.atq[i] = mov;
+  }
+  function aplicar(ent) {                                           // armas → ataques; y a las fichas ya creadas si cambia la lista
+    const antes = ent.mvIni || [], usadas = [];
+    ent.pf.armas.forEach(a => {
+      const m = movimiento(a, ent.n); ponerAtaque(m);
+      if (a.usar) usadas.push(m.n);
+    });
+    ent.mvIni = usadas.slice(0, 6);
+    registrarCreaciones(CREA);
+    const ci = ciDe(CREA.ent.indexOf(ent));
+    if (antes.join("|") !== ent.mvIni.join("|")) {
+      const mias = new Set(CREA.atq.filter(a => a.pf && a.n.endsWith(`(${ent.n})`)).map(a => a.n));
+      [...estado.tokens, ...(estado.caja || [])].filter(t => t.ci === ci && t.f).forEach(t => {
+        const otros = t.f.mv.filter(n => n && !mias.has(n));
+        t.f.mv = Array.from({ length: 6 }, (_, i) => [...ent.mvIni, ...otros][i] || "");
+      });
+    }
+    guardarCreaciones(); estado.creaciones = CREA; guardar(); listarCrit(); listarCaja(); dibujar(); pintar();
+  }
+  function importar(datos, sheetId, baseDe, entPrevia) {
+    if (!datos.nombre) throw new Error("La hoja no tiene nombre de personaje en la celda B2");
+    const nombre = entPrevia ? entPrevia.n : `${datos.nombre.slice(0, 26)} PF`;
+    let ent = entPrevia || propios().map(x => x.e).find(e => e.n.toLowerCase() === nombre.toLowerCase());
+    if (!ent) {
+      const primero = sinTilde(datos.nombre.split(/\s+/)[0]).toLowerCase();
+      const plantilla = CRIT.find(c => c.n === baseDe) || CRIT.find(c => c.g === "Aliado" && sinTilde(c.n).toLowerCase() === primero);
+      ent = { n: nombre, g: "Pathfinder", s: plantilla ? plantilla.s.slice() : [80, 80, 80, 80, 80, 80], t: plantilla ? plantilla.t.slice() : [],
+        h: ["", "", ""], tm: 1, pe: 1, anc: 1, mvIni: [], pf: { armas: [] } };
+      CREA.ent.push(ent);
+    }
+    const viejas = new Map(ent.pf.armas.map(a => [a.nombre, a]));
+    const armas = datos.armas.map((a, i) => {
+      const v = viejas.get(a.nombre);
+      return { ...a, usar: v ? v.usar : i < 6, el: v ? v.el : ent.t[0] || "Normal", c: v ? v.c : "FIS" };
+    });
+    ent.pf.armas.filter(v => !armas.some(a => a.nombre === v.nombre)).forEach(v => ponerAtaque({ ...movimiento(v, ent.n), borrado: true }));
+    ent.pf.armas = armas; ent.pf.sheetId = sheetId || (entPrevia ? ent.pf.sheetId : null);
+    aplicar(ent);
+    return ent;
+  }
+
+  /* ---- Ventana y pestaña «Pathfinder» ---- */
+  const d = document.createElement("dialog"); d.id = "pathfinder";
+  d.style.cssText = "width:min(680px,95vw);max-height:90vh;overflow:auto;background:var(--tinta);color:var(--texto);border:1px solid var(--laton);border-radius:8px;padding:16px";
+  d.innerHTML = `<div class="fila"><h2 style="flex:1;margin:0">Fichas Pathfinder</h2><button type="button" data-cerrar>Cerrar</button></div>
+    <form><label style="display:grid;gap:3px;margin-top:10px">Enlace de Google Sheets<input name="enlace" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+      <p class="nota">En la hoja: Compartir → Cualquier persona con el enlace → Lector.</p>
+      <label style="display:grid;gap:3px">…o el archivo (Archivo → Descargar → .xlsx)<input name="archivo" type="file" accept=".xlsx"></label>
+      <label style="display:grid;gap:3px;margin-top:8px">Estadísticas de partida (solo la primera vez)<select name="base"></select></label>
+      <p><button type="submit">Importar ficha</button></p></form>
+    <p data-msg role="status"></p><div data-lista></div>`;
+  document.body.append(d);
+  const q = s => d.querySelector(s), aviso = t => { q("[data-msg]").textContent = t; };
+  function pintar() {
+    const tipos = Object.keys(COLOR);
+    q("[data-lista]").innerHTML = propios().map(({ e, i }) => `<section data-ent="${i}" style="border-top:1px solid var(--laton);margin-top:10px;padding-top:8px">
+      <div class="fila"><b style="flex:1">${esc(e.n)}</b>${e.pf.sheetId ? '<button type="button" data-sync>↻ Actualizar desde Google</button>' : ""}<button type="button" data-quitar>Borrar</button></div>
+      ${e.pf.armas.map((a, k) => { const m = movimiento(a, e.n); return `<div class="fila" data-arma="${k}" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px">
+        <label style="flex:1 1 180px"><input type="checkbox" data-c="usar"${a.usar ? " checked" : ""}> <b>${esc(a.nombre)}</b><br><small>${esc(a.bono)} · ${esc(a.dano)} → potencia ${m.d}${m.g > 1 ? "×" + m.g : ""}, precisión ${sg(Math.round(m.pc / 10))}, crítico ${m.cp}+</small></label>
+        <select data-c="el" aria-label="Tipo de ${esc(a.nombre)}">${tipos.map(t => `<option${t === a.el ? " selected" : ""}>${t}</option>`).join("")}</select>
+        <select data-c="c" aria-label="Categoría de ${esc(a.nombre)}"><option value="FIS"${a.c === "FIS" ? " selected" : ""}>Físico</option><option value="ESP"${a.c === "ESP" ? " selected" : ""}>Especial</option></select></div>`; }).join("")
+        || '<p class="vacio">La hoja no tiene armas con nombre y bono de ataque.</p>'}
+      ${e.pf.armas.filter(a => a.usar).length > 6 ? '<p class="nota">Solo entran las 6 primeras armas marcadas.</p>' : ""}</section>`).join("");
+  }
+  const abrir = () => {
+    if (esInv()) return log("Solo el master puede importar fichas.", true);
+    q("select[name=base]").innerHTML = `<option value="">Automático (el aliado con el mismo nombre)</option>` + CRIT.filter(c => c.g === "Aliado").map(c => `<option>${esc(c.n)}</option>`).join("");
+    aviso(""); pintar(); d.showModal();
+  };
+  const actualizar = async ent => importar(interpretar(await leerGoogle(ent.pf.sheetId)), ent.pf.sheetId, "", ent);
+  d.addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = e.target, enlace = f.enlace.value.trim(), archivo = f.archivo.files[0], boton = f.querySelector("[type=submit]");
+    if (!enlace && !archivo) return aviso("Pega el enlace de la hoja o elige el archivo .xlsx.");
+    const id = enlace ? idDeEnlace(enlace) : null;
+    if (enlace && !id) return aviso("Ese enlace no parece de Google Sheets.");
+    boton.disabled = true; aviso("Leyendo la ficha…");
+    try {
+      const datos = interpretar(archivo ? await leerXlsx(archivo) : await leerGoogle(id));
+      const ent = importar(datos, id, f.base.value);
+      f.reset(); aviso(`«${ent.n}» listo con ${ent.mvIni.length} ataques. Añádelo desde Criaturas → Pathfinder.`);
+    } catch (err) { aviso(err.message); }
+    boton.disabled = false;
+  });
+  d.addEventListener("click", async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if ("cerrar" in b.dataset) return d.close();
+    const s = b.closest("[data-ent]"); if (!s) return;
+    const ent = CREA.ent[+s.dataset.ent];
+    if ("quitar" in b.dataset) {
+      if (!confirm(`¿Borrar «${ent.n}» de la lista? Las fichas que ya están en juego no se quitan.`)) return;
+      ent.borrado = true; guardarCreaciones(); listarCrit(); listarCaja(); pintar();
+    }
+    if ("sync" in b.dataset) {
+      b.disabled = true; aviso("Leyendo la hoja…");
+      try { await actualizar(ent); aviso(`«${ent.n}» actualizado.`); } catch (err) { aviso(err.message); b.disabled = false; }
+    }
+  });
+  d.addEventListener("change", e => {
+    const c = e.target.dataset.c; if (!c) return;
+    const ent = CREA.ent[+e.target.closest("[data-ent]").dataset.ent], a = ent.pf.armas[+e.target.closest("[data-arma]").dataset.arma];
+    a[c] = c === "usar" ? e.target.checked : e.target.value;
+    aplicar(ent);
+  });
+  ["tipoCrear", "tipoCaja"].forEach(id => {
+    const grupo = document.querySelector(`[data-seg="${id}"]`).parentNode;
+    grupo.insertAdjacentHTML("beforeend", `<button type="button" data-seg="${id}" data-v="pathfinder" aria-pressed="false">Pathfinder</button>`);
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "🎲 Fichas Pathfinder"; b.onclick = abrir;
+    $(id).after(b);
+  });
+  // Al abrir el archivo, las fichas con enlace se ponen al día solas.
+  setTimeout(async () => {
+    if (esInv()) return;
+    for (const { e } of propios()) if (e.pf.sheetId) {
+      try { await actualizar(e); } catch (err) { log(`No se pudo actualizar la ficha de ${esc(e.n)}: ${esc(err.message)}.`, true); }
+    }
+  }, 2000);
+})();
+</script>
+<!-- #endregion -->
 </body>
 </html>
