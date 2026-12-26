@@ -32905,8 +32905,15 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const c = tk && CRIT[tk.ci];
     if (!c || c.g !== "Pathfinder") return;
     const pasivas = (CREA.ent[c.cid]?.pf.extras || []).filter(x => x.usar && !x.activa);
-    if (pasivas.length) cuerpo.insertAdjacentHTML("beforeend", `<section data-pf-hab style="grid-column:1/-1"><h2>Habilidades pasivas</h2>${pasivas.map(x =>
-      `<p style="margin:6px 0"><b>${esc(x.nombre)}</b> <small>(${esc(x.grupo)})</small>${x.desc ? `<br><span style="white-space:pre-line">${esc(x.desc)}</span>` : ""}</p>`).join("")}</section>`);
+    if (!pasivas.length) return;
+    const grupos = [["Dote", "Dotes", "#e0b84a"], ["Rasgo de clase", "Habilidades de clase", "#6fa8ff"], ["Rasgo", "Rasgos raciales y otros", "#6bc894"], ["Pacto", "Pactos", "#c48be8"]];
+    cuerpo.insertAdjacentHTML("beforeend", grupos.map(([g, titulo, color]) => {
+      const lista = pasivas.filter(x => x.grupo === g);
+      return lista.length ? `<section data-pf-hab style="grid-column:1/-1"><h2 style="color:${color}">${titulo} (${lista.length})</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px;align-items:start">${lista.map(x =>
+        `<div style="border:1px solid #ffffff1a;border-left:4px solid ${color};border-radius:9px;padding:8px 10px;background:#171a20;overflow-wrap:anywhere"><b>${esc(x.nombre)}</b>${x.desc
+          ? `<div style="margin-top:4px;font-size:12px;line-height:1.45;color:#c3c7cf;white-space:pre-line">${esc(x.desc)}</div>` : ""}</div>`).join("")}</div></section>` : "";
+    }).join(""));
   };
   new MutationObserver(enFicha).observe($("fichaCuerpo"), { childList: true });
 
