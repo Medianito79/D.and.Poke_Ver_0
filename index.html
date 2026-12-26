@@ -21774,8 +21774,8 @@ var red = { rol: null, peer: null, conns: new Map(), pend: new Map(), host: null
 const PEERJS = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
 const LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const PREFIJO = window.MODO_POKEMON ? "coop-pk-" : "coop-";
-// Siempre con STUN (sin él muchos routers y móviles no logran conectar) y, si se ha configurado, un TURN propio.
-const CLAVE_RED = "coopRed";
+// STUN siempre; el TURN es el del panel o, si está vacío, TURN_FIJO (así los jugadores no tienen que escribir nada). Ej.: urls: ["turn:servidor:80", "turns:servidor:443"]
+const CLAVE_RED = "coopRed", TURN_FIJO = { urls: [], username: "", credential: "" };
 let ajRed = { modo: "local", url: "", user: "", clave: "" };
 try { Object.assign(ajRed, JSON.parse(localStorage.getItem(CLAVE_RED)) || {}); } catch (e) {}
 const turnUrls = () => ajRed.url.split(/[\s,]+/).filter(Boolean).map(u => /^turns?:/i.test(u) ? u : "turn:" + u);
@@ -21783,7 +21783,7 @@ const hayTurn = () => !!(turnUrls().length && ajRed.user && ajRed.clave);
 function opcionesPeer() {
   const iceServers = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
   if (hayTurn()) iceServers.push({ urls: turnUrls(), username: ajRed.user, credential: ajRed.clave });
-  else iceServers.push({ urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" });   // retransmisión pública de PeerJS
+  else if (TURN_FIJO.urls.length) iceServers.push(TURN_FIJO);   // los TURN públicos de PeerJS ya no responden
   return { config: { iceServers } };
 }
 function pintarModoRed() {
