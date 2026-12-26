@@ -32640,7 +32640,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
    Cada personaje es una entidad del Creador con g: "Pathfinder" y cada arma un ataque propio, así se guardan y viajan con la partida.
    Estadísticas: las del juego (base, IV, EV, nivel, naturaleza). De la hoja salen el nombre y las armas. */
 (() => {
-  const FILAS_HOJA = [2, ...Array.from({ length: 22 }, (_, i) => 24 + i), ...Array.from({ length: 39 }, (_, i) => 68 + i)];   // nombre y zona de ARMAS de «Main Sheet»
+  const FILAS_HOJA = [2, ...Array.from({ length: 22 }, (_, i) => 24 + i), ...Array.from({ length: 19 }, (_, i) => 49 + i), ...Array.from({ length: 39 }, (_, i) => 68 + i)];   // nombre y zona de ARMAS de «Main Sheet»
   const limpio = v => String(v ?? "").trim();
   const num = (v, d) => { const n = parseFloat(limpio(v).replace(",", ".")); return Number.isFinite(n) ? n : d; };
   const a5 = v => Math.round(v / 5) * 5, entre = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -32710,6 +32710,28 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 
   /* ---- Habilidades: rasgos (C), rasgos de clase (O), dotes (AA) y pactos ---- */
   const ACTIVA = /acci[oó]n especial|power attack|cleave|feint|kii pool|canalizar|^curas\b/i;
+  const conHechizos = (habs, mag) => {
+    const usados = new Set(habs.map(x => x.nombre.toLowerCase()));
+    return [...habs, ...mag.map(x => usados.has(x.nombre.toLowerCase()) ? { ...x, nombre: `${x.nombre} (hechizo)` } : x)];
+  };
+  function hechizos(c) {
+    if (!/trucos/i.test(limpio(c.I49))) return [];
+    const corte = Array.from({ length: 12 }, (_, i) => 55 + i).find(f => /^5.{0,2}nivel/i.test(limpio(c["I" + f]))) || 65;
+    const lista = [], vistos = new Set();
+    [["I", "J"], ["P", "Q"], ["W", "X"], ["AD", "AE"], ["AK", "AL"]].forEach(([coste, col], k) => {
+      [[50, corte - 1, k], [corte + 1, 64, k + 5]].forEach(([desde, hasta, nivel]) => {
+        for (let f = desde; f <= hasta; f++) {
+          const nombre = limpio(c[col + f]).replace(/\s+/g, " ");
+          if (!nombre || vistos.has(nombre.toLowerCase())) continue;
+          vistos.add(nombre.toLowerCase());
+          const pm = num(c[coste + f], 0);
+          lista.push({ nombre, grupo: nivel ? `Hechizo de nivel ${nivel}` : "Truco / oración", nivel, pm, desc: limpio(c["#" + col + f]), activa: true });
+        }
+      });
+    });
+    return lista.sort((a, b) => a.nivel - b.nivel);
+  }
+
   function habilidades(c) {
     const filas = Array.from({ length: 39 }, (_, i) => 68 + i);
     const cab = filas.find(f => /^dotes$/i.test(limpio(c["Z" + f])));
@@ -32738,7 +32760,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       armas.push({ nombre, distancia: /^ranged/i.test(ataque), bono, dano, crit: limpio(c["Y" + f]) || "20",
         mult: num(c["Z" + f], 2), alcance: num(c["AA" + f], 0) });
     }
-    return { nombre: limpio(c.B2), armas, extras: habilidades(c) };
+    return { nombre: limpio(c.B2), armas, extras: conHechizos(habilidades(c), hechizos(c)) };
   }
   function movimiento(arma, personaje) {
     const bonos = arma.bono.split("/").map(x => num(x, null)).filter(x => x != null);
@@ -32904,16 +32926,17 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const tk = fichaId < 0 ? tokenCaja(-fichaId) : estado.tokens.find(x => x.id === fichaId);
     const c = tk && CRIT[tk.ci];
     if (!c || c.g !== "Pathfinder") return;
-    const pasivas = (CREA.ent[c.cid]?.pf.extras || []).filter(x => x.usar && !x.activa);
-    if (!pasivas.length) return;
+    const suyas = (CREA.ent[c.cid]?.pf.extras || []).filter(x => x.usar);
+    const magia = suyas.filter(x => x.nivel != null), pasivas = suyas.filter(x => x.nivel == null && !x.activa);
+    const tarjeta = (x, color, extra = "") => `<div style="border:1px solid #ffffff1a;border-left:4px solid ${color};border-radius:9px;padding:8px 10px;background:#171a20;overflow-wrap:anywhere"><b>${esc(x.nombre)}</b>${extra}${x.desc
+      ? `<div style="margin-top:4px;font-size:12px;line-height:1.45;color:#c3c7cf;white-space:pre-line">${esc(x.desc)}</div>` : ""}</div>`;
+    const seccion = (titulo, color, lista, extra) => lista.length ? `<section data-pf-hab style="grid-column:1/-1"><h2 style="color:${color}">${titulo} (${lista.length})</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px;align-items:start">${lista.map(x => tarjeta(x, color, extra?.(x))).join("")}</div></section>` : "";
+    if (!magia.length && !pasivas.length) return;
     const grupos = [["Dote", "Dotes", "#e0b84a"], ["Rasgo de clase", "Habilidades de clase", "#6fa8ff"], ["Rasgo", "Rasgos raciales y otros", "#6bc894"], ["Pacto", "Pactos", "#c48be8"]];
-    cuerpo.insertAdjacentHTML("beforeend", grupos.map(([g, titulo, color]) => {
-      const lista = pasivas.filter(x => x.grupo === g);
-      return lista.length ? `<section data-pf-hab style="grid-column:1/-1"><h2 style="color:${color}">${titulo} (${lista.length})</h2>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px;align-items:start">${lista.map(x =>
-        `<div style="border:1px solid #ffffff1a;border-left:4px solid ${color};border-radius:9px;padding:8px 10px;background:#171a20;overflow-wrap:anywhere"><b>${esc(x.nombre)}</b>${x.desc
-          ? `<div style="margin-top:4px;font-size:12px;line-height:1.45;color:#c3c7cf;white-space:pre-line">${esc(x.desc)}</div>` : ""}</div>`).join("")}</div></section>` : "";
-    }).join(""));
+    const niveles = [...new Set(magia.map(x => x.grupo))];
+    cuerpo.insertAdjacentHTML("beforeend", niveles.map(g => seccion(g === "Truco / oración" ? "Trucos y oraciones" : g, "#ff9d7a", magia.filter(x => x.grupo === g), x => x.pm ? ` <small>· ${x.pm} PM</small>` : ""))
+      .concat(grupos.map(([g, titulo, color]) => seccion(titulo, color, pasivas.filter(x => x.grupo === g)))).join(""));
   };
   new MutationObserver(enFicha).observe($("fichaCuerpo"), { childList: true });
 
