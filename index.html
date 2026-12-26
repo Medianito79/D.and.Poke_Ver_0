@@ -20024,7 +20024,7 @@ function montarMenus(cont, grupos, antes = "") {
   }, true);
 }
 const entidadEsTipo = (c, tipo) => tipo === "pokemon" ? c.g === "Pokémon" : tipo === "yokai" ? c.g === "Yokai" : tipo === "aliado" ? c.g === "Aliado" : tipo === "generico" ? c.g === "Genérico" : tipo === "pathfinder" ? c.g === "Pathfinder" && !c.borrado : tipo === "creacion" && c.g === "Creación" && !c.borrado;
-const detalleEntidad = c => c.g === "Pathfinder" ? "Pathfinder · ficha importada" : c.g === "Creación" ? "Creación · hecha por ti" : c.g === "Yokai" ? `Yokai · Animax +${c.animax}/turno` : c.g === "Aliado" ? `Aliado · Ulti +${c.ulti}/turno` : c.g === "Genérico" ? "Genérico · todo a mano" : "Pokémon";
+const detalleEntidad = c => c.g === "Pathfinder" ? "Pathfinder · personaje" : c.g === "Creación" ? "Creación · hecha por ti" : c.g === "Yokai" ? `Yokai · Animax +${c.animax}/turno` : c.g === "Aliado" ? `Aliado · Ulti +${c.ulti}/turno` : c.g === "Genérico" ? "Genérico · todo a mano" : "Pokémon";
 //#endregion
 
 //#region 16.4 Lista de criaturas (Criaturas y Equipo): menús por generación o búsqueda
@@ -32635,5 +32635,317 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 })();
 </script>
 
+<!-- #region FICHA PATHFINDER · criatura con estadísticas de Pokémon y hoja de personaje de Pathfinder -->
+<style>
+#fichaCuerpo .pf{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;min-width:0}
+#fichaCuerpo .pf>details{border:1px solid #343b47;border-radius:14px;background:#1e2229;padding:0 14px}
+#fichaCuerpo .pf>details>summary{cursor:pointer;padding:12px 0;color:#e4d18e;font:700 12px/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}
+#fichaCuerpo .pf>details[open]{padding-bottom:14px}
+#fichaCuerpo .pf-rej{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+#fichaCuerpo .pf label{display:grid;gap:3px;font-size:11px;color:#aeb4bf;min-width:0;align-content:start}
+#fichaCuerpo .pf input:not([type=checkbox]),#fichaCuerpo .pf select,#fichaCuerpo .pf textarea{width:100%;min-width:0;box-sizing:border-box}
+#fichaCuerpo .pf textarea{min-height:84px;resize:vertical;background:#171a20;border:1px solid #3a414c;border-radius:8px;color:inherit;font:inherit;font-size:13px;padding:8px}
+#fichaCuerpo .pf-w{overflow-x:auto}
+#fichaCuerpo .pf table{border-collapse:collapse;width:100%;font-size:12px}
+#fichaCuerpo .pf th{color:#aeb4bf;font-weight:600;text-align:left;padding:2px 4px;white-space:nowrap}
+#fichaCuerpo .pf td{padding:2px 4px;border-top:1px solid #ffffff10;vertical-align:middle}
+#fichaCuerpo .pf td input[type=number]{width:62px}
+#fichaCuerpo .pf td input[type=text]{min-width:110px}
+#fichaCuerpo .pf td select{min-width:96px}
+#fichaCuerpo .pf input[type=checkbox]{width:18px;height:18px;min-height:18px}
+#fichaCuerpo .pf output{font-weight:700;font-size:14px;color:#fff;white-space:nowrap}
+#fichaCuerpo .pf button{min-height:32px;padding:4px 10px;cursor:pointer}
+#fichaCuerpo .pf h3{margin:14px 0 6px;font-size:12px;color:#e4d18e}
+#fichaCuerpo .pf-dado{position:sticky;top:0;z-index:2;background:#2c3448;border:1px solid #e4d18e66;border-radius:10px;padding:8px 12px;margin:0;font-weight:700}
+#fichaCuerpo .pf-dado:empty{display:none}
+.seg:has([data-v="pathfinder"]){flex-wrap:wrap}
+.pf-nuevo{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.pf-nuevo[hidden]{display:none}
+</style>
+<script>
+(() => {
+  if (window.MODO_POKEMON) return;                       // «Solo Pokémon» no lleva cosas extra
+
+  const CAR = [["fue", "Fuerza"], ["des", "Destreza"], ["con", "Constitución"], ["int", "Inteligencia"], ["sab", "Sabiduría"], ["car", "Carisma"]];
+  const ABR = { fue: "Fue", des: "Des", con: "Con", int: "Int", sab: "Sab", car: "Car" };
+  // nombre, característica, ¿penaliza la armadura?, ¿solo entrenada?
+  const HABS = [["Acrobacias","des",1],["Arte","int"],["Artesanía","int"],["Averiguar intenciones","sab"],["Conocimiento de conjuros","int",0,1],["Curar","sab"],["Diplomacia","car"],["Disfrazarse","car"],["Engañar","car"],["Escapismo","des",1],["Interpretar","car"],["Intimidar","car"],["Inutilizar mecanismo","des",1,1],["Juego de manos","des",1,1],["Lingüística","int",0,1],["Montar","des",1],["Nadar","fue",1],["Percepción","sab"],
+    ...["arcano","dungeons","geografía","historia","ingeniería","local","los planos","naturaleza","nobleza","religión"].map(s => [`Saber (${s})`,"int",0,1]),
+    ["Sigilo","des",1],["Supervivencia","sab"],["Tasación","int"],["Trato con animales","car",0,1],["Trepar","fue",1],["Usar objeto mágico","car",0,1],["Volar","des",1]];
+  const TAMPF = { "Minúsculo": 8, "Diminuto": 4, "Menudo": 2, "Pequeño": 1, "Mediano": 0, "Grande": -1, "Enorme": -2, "Gargantuesco": -4, "Colosal": -8 };
+  const PX = { "Rápido": [0,1300,3300,6000,10000,15000,23000,34000,50000,71000,105000,145000,210000,295000,425000,600000,850000,1200000,1700000,2400000],
+    "Medio": [0,2000,5000,9000,15000,23000,35000,51000,75000,105000,155000,220000,315000,445000,635000,890000,1300000,1800000,2550000,3600000],
+    "Lento": [0,3000,7500,14000,23000,35000,53000,77000,115000,160000,235000,330000,475000,665000,955000,1350000,1900000,2700000,3850000,5350000] };
+  const HUECOS = ["Cabeza","Frente","Ojos","Cuello","Hombros","Cuerpo","Torso","Brazos","Manos","Cintura","Pies","Anillo 1","Anillo 2"];
+
+  const nueva = () => ({
+    jugador: "", alineamiento: "", raza: "", deidad: "", edad: "", altura: "", peso: "", idiomas: "Común", tam: "Mediano", px: 0, crec: "Medio",
+    clases: [{ n: "", nivel: 1, dg: 8, rangos: 2, bab: "0.75", fort: "mala", ref: "mala", vol: "mala" }],
+    car: Object.fromEntries(CAR.map(([k]) => [k, { base: 10, mejora: 0, inher: 0, temp: 0, penal: 0 }])),
+    salv: Object.fromEntries(["fort","ref","vol"].map(k => [k, { resist: 0, misc: 0, temp: 0 }])),
+    ca: { armad: 0, escudo: 0, natural: 0, desvio: 0, esquiva: 0, misc: 0, temp: 0, maxDes: 99, penal: 0, fallo: 0 },
+    iniMisc: 0, bmcMisc: 0, dmcMisc: 0, armadura: "", escudo: "", rd: "", rc: "", resistencias: "",
+    mov: { base: 30, volar: 0, nadar: 0, trepar: 0, excavar: 0, maniobra: "" },
+    hab: Object.fromEntries(HABS.map(([n]) => [n, { rangos: 0, clase: false, misc: 0, esp: "" }])),
+    armas: [], efectos: [], recursos: [], objetos: {}, equipo: "", dinero: { pc: 0, pp: 0, po: 0, ppt: 0 },
+    pm: { max: 0, gasto: 0 }, lanz: { car: "car", nivel: 0 },
+    conjuros: Array.from({ length: 10 }, () => ({ dia: "", gastados: 0, conocidos: "", lista: "" })), aptSort: "",
+    dotes: "", rasgos: "", rasgosClase: "", heroe: { act: 0, max: 3 }, historia: "", notas: ""
+  });
+
+  function ejemplo() {                                   // la hoja «Polo.xlsx»
+    const p = nueva();
+    Object.assign(p, { alineamiento: "Caótico neutral", raza: "Waifu", deidad: "Agnes Tachyon", altura: "1,70 m", idiomas: "Común, sylan", px: 40500, crec: "Rápido",
+      armadura: "Logira de cuero (Studded Leather, acero)", resistencias: "Fuego 0 · Frío sí · Ácido 0 · Electricidad 0" });
+    p.clases = [{ n: "Bardo", nivel: 8, dg: 8, rangos: 6, bab: "0.75", fort: "mala", ref: "buena", vol: "buena" }];
+    [8,18,14,14,12,20].forEach((v, i) => p.car[CAR[i][0]].base = v);
+    Object.assign(p.ca, { armad: 3, maxDes: 5, penal: -1, fallo: 15 });
+    p.iniMisc = 0;
+    p.mov = { base: 30, volar: 60, nadar: 15, trepar: 10, excavar: 0, maniobra: "Media" };
+    const h = (n, rangos, clase = true, misc = 0, esp = "") => Object.assign(p.hab[n], { rangos, clase, misc, esp });
+    h("Acrobacias",10); h("Averiguar intenciones",5); h("Curar",9); h("Diplomacia",5); h("Engañar",5); h("Intimidar",5); h("Percepción",10); h("Sigilo",10); h("Trepar",5);
+    ["arcano","dungeons","geografía","historia","ingeniería","local","los planos","naturaleza"].forEach(s => h(`Saber (${s})`,0,true,3));
+    ["Conocimiento de conjuros","Disfrazarse","Escapismo","Juego de manos","Lingüística","Saber (nobleza)","Saber (religión)","Tasación","Usar objeto mágico"].forEach(n => p.hab[n].clase = true);
+    h("Arte",0,true,0,"Danza, canto"); h("Artesanía",0,true); h("Interpretar",0,true,0,"Danza");
+    p.armas = [{ n: "Rapier", tipo: "cc", atq: 0, dado: "1d6", dmisc: 0, crit: "18-20", mult: "x4", alc: "5", dcar: "fue" },
+      { n: "Guadaña normal", tipo: "cc", atq: 0, dado: "2d4", dmisc: 0, crit: "20", mult: "x4", alc: "", dcar: "fue" }];
+    p.pm = { max: 350, gasto: 105 }; p.lanz = { car: "car", nivel: 8 };
+    const c = (i, dia, conocidos, lista) => Object.assign(p.conjuros[i], { dia, conocidos, lista });
+    c(0, "∞", "6", "Inspire Courage (20 PM)\nCountersong (10)\nDistraction (10)\nFascinate (20)\nInspire Competence (10)\nSuggestion (0)\nUnwitting Ally (10)\nOath of Anonymity (10)\nHaunted Fey Aspect (10)\nDancing Lights (5)\nRead Magic (5)\nSpark (5)");
+    c(1, "6", "5", "Duelist's Parry (10 PM)\nHideous Laughter (30)\nDeja vu (15)\nDarting Duplicate (15)\nCoin Shot (15)\nMagia sagrada (20)\nControlar (20)");
+    c(2, "5", "4", "Heroism (15 PM)\nPugwampi's Grace (20)\nTactical Miscalculation (15)\nPath of Glory (15)\nCartas (10)\nBlanco (20)\nNegro (20)");
+    c(3, "3", "3", "Enticing Adulation (20 PM)\nDispel Magic (20)\nBit of Luck (20)\nDanza conjunta (10)");
+    p.aptSort = "1/día: Salto (duración 1 asalto)\n3/día:\nA voluntad:";
+    p.rasgosClase = "Bardic Knowledge\nVersatile Performance\nWell-Versed\nLore Master";
+    p.heroe = { act: 0, max: 3 };
+    p.recursos = [{ n: "Canalizar energía", usos: 0, max: 9 }];
+    p.dinero = { pc: 8, pp: 2, po: 9549, ppt: 0 };
+    p.equipo = "Cuerda x5, piedra de afilar, air bladder, cantimplora, antorchas x10, raciones x18, ticket de barco, cura total, flor x15, corona, 10 de cebo, piedra fuego, antiparálisis, medalla cascada x1, caña nueva, 12 superball, 4 superpociones, 1 poción, granada x2, 13 ultraball, MT fisura, 5 manzanas\nPokémon: togetic, ivysaur, pidgeotto, gyarados, nidorino, nidorina, omastar, kadabra, haunter, arbok, weezing, dragonair, lopunny, gardevoir, wartortle, Mewtwo, Shinji";
+    p.notas = "PACTOS\n1 Magia sagrada\n2 Curas 50% más efectivas\n3 Proficiencia curar\n4 Anular bonificación de daño\n5 Controla 1 enemigo\n6 +50 PM máximos\n7 +3 daño de hechizos\n8 +30 pies de alcance de hechizos\n\nm1 Ataque mental · m2 Cartas · m3 +2 estad. mental, −2 física · m4 Blanco · m5 Negro · m6 Danza conjunta\n\nCARTAS\n1 The fool: teletransporta al usuario\n2 The magician: ataques teledirigidos\n3 The high priestess: rayo de luz al enemigo con más vida (1d12)\n4 The empress (2, 4 turnos): +5 ataque, +4 velocidad\n5 The emperor: teletransporta un enemigo al usuario\n6 The hierophant: 20 de escudo\n7 The lovers: +40 de vida\n8 The chariot: invencibilidad y daño por contacto 1d6\n9 Justice: un enemigo recibe el mismo daño que el usuario 1 turno\n10 The hermit: quita dinero 2d100\n11 Wheel of fortune: tira 3d20 y pasarán cosas\n12 Strength (1 turno): +5 defensas\n13 The hanged man: vuelo 2 turnos\n14 Death: 2d12 a todo\n15 Temperance: quita 5 de vida, gana 20 de oro\n16 The devil: duplica ataque\n17 The tower: explosiones aleatorias 2d6\n18 The stars: teletransporta a todos los enemigos al mismo sitio\n19 The moon: confunde a todos los enemigos 1 turno\n20 The sun: regenera 20 de vida, 10 de escudo, confunde a todos los enemigos\n21 Judgement: invoca un pobre (recompensas al donar)\n22 The world: para el tiempo 12 segundos (2 turnos)";
+    return p;
+  }
+
+  const copia = o => JSON.parse(JSON.stringify(o));
+  const esPF = t => !!(t && CRIT[t.ci] && CRIT[t.ci].g === "Pathfinder");
+  const entradaDe = t => CREA && CREA.ent[CRIT[t.ci].cid];
+  const CAMPOS_F = ["pf", "base", "iv", "ev", "nivel", "nat", "nat2", "tam", "gen", "hab", "obj", "obj2", "obj3", "mv", "emb", "color", "tm", "pe", "anc"];
+
+  function completar(t) {                                // primera vez que la criatura aparece: hereda la ficha guardada del personaje
+    if (!esPF(t) || !t.f || t.f.pf) return;
+    const e = entradaDe(t);
+    if (e && e.ficha) { Object.assign(t.f, copia(e.ficha)); }
+    else t.f.pf = copia((e && e.pf) || nueva());
+  }
+  function memorizar(t) {                                // lo editado en la ficha se conserva en la lista de personajes
+    const e = esPF(t) && t.f.pf && entradaDe(t);
+    if (!e) return;
+    e.ficha = copia(Object.fromEntries(CAMPOS_F.filter(k => t.f[k] !== undefined).map(k => [k, t.f[k]])));
+    e.n = t.nombre; e.t = t.tipos.slice();
+    registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones();
+  }
+
+  /* ---------- cálculos ---------- */
+  const num = v => Number(v) || 0;
+  const signo = n => (n >= 0 ? "+" : "−") + Math.abs(n);
+  function calculo(p) {
+    const ef = k => p.efectos.filter(x => x.on).reduce((a, x) => a + num(x[k]), 0);
+    const punt = {}, mod = {};
+    CAR.forEach(([k]) => { const c = p.car[k]; punt[k] = Math.max(0, num(c.base) + num(c.mejora) + num(c.inher) + num(c.temp) + ef(k) - Math.abs(num(c.penal))); mod[k] = Math.max(-5, Math.floor((punt[k] - 10) / 2)); });
+    const nivel = p.clases.reduce((a, c) => a + num(c.nivel), 0);
+    const bab = p.clases.reduce((a, c) => a + Math.floor(num(c.nivel) * num(c.bab)), 0);
+    const base = k => p.clases.reduce((a, c) => a + (num(c.nivel) > 0 ? (c[k] === "buena" ? 2 + Math.floor(num(c.nivel) / 2) : Math.floor(num(c.nivel) / 3)) : 0), 0);
+    const salv = {}; [["fort","con"],["ref","des"],["vol","sab"]].forEach(([k, a]) => { const s = p.salv[k]; salv[k] = { base: base(k), total: base(k) + mod[a] + num(s.resist) + num(s.misc) + num(s.temp) + ef(k) }; });
+    const c = p.ca, des = Math.min(mod.des, c.maxDes === "" ? 99 : num(c.maxDes)), tam = TAMPF[p.tam] || 0;
+    const ca = 10 + num(c.armad) + num(c.escudo) + des + tam + num(c.natural) + num(c.desvio) + num(c.esquiva) + num(c.misc) + num(c.temp) + ef("ca");
+    const toque = ca - num(c.armad) - num(c.escudo) - num(c.natural);
+    const despre = ca - Math.max(0, des) - num(c.esquiva);
+    const bmc = bab + mod.fue - tam + num(p.bmcMisc) + ef("atq");
+    const dmc = 10 + bab + mod.fue + mod.des - tam + num(c.desvio) + num(c.esquiva) + num(p.dmcMisc);
+    const ini = mod.des + num(p.iniMisc) + ef("ini");
+    const hab = {};
+    HABS.forEach(([n, a, arm, entr]) => { const h = p.hab[n] || { rangos: 0, misc: 0 }, r = num(h.rangos);
+      hab[n] = entr && r < 1 ? null : r + mod[a] + (h.clase && r > 0 ? 3 : 0) + num(h.misc) + (arm ? -Math.abs(num(c.penal)) : 0) + ef("hab"); });
+    const armas = p.armas.map(w => {
+      const a = w.tipo === "cc" ? mod.fue : mod.des, total = bab + a + tam + num(w.atq) + ef("atq");
+      const dmg = (w.dcar ? mod[w.dcar] || 0 : 0) + num(w.dmisc) + ef("dano");
+      const ataques = [total]; for (let x = bab - 5, y = total - 5; x > 0; x -= 5, y -= 5) ataques.push(y);
+      return { total, ataques, dmg };
+    });
+    const tabla = PX[p.crec] || PX.Medio, sig = nivel < 20 ? tabla[Math.max(0, nivel)] : null;
+    return { punt, mod, nivel, bab, salv, ca, toque, despre, bmc, dmc, ini, hab, armas, sig,
+      rangos: p.clases.reduce((a, c2) => a + num(c2.nivel) * Math.max(1, num(c2.rangos) + mod.int), 0),
+      gastados: Object.values(p.hab).reduce((a, h) => a + num(h.rangos), 0),
+      cd: i => 10 + i + mod[p.lanz.car] };
+  }
+
+  /* ---------- pintado ---------- */
+  const lee = (o, ruta) => ruta.split(".").reduce((a, k) => a == null ? a : a[k], o);
+  const pone = (o, ruta, v) => { const ks = ruta.split("."), u = ks.pop(); ks.reduce((a, k) => a[k], o)[u] = v; };
+  const abiertos = new Set(["pers", "car", "def", "hab"]);
+  function html(p) {
+    const at = r => `data-pf="${esc(r)}"`;
+    const txt = (r, et = r) => `<input type="text" ${at(r)} value="${esc(lee(p, r) ?? "")}" aria-label="${esc(et)}">`;
+    const n = (r, et = r) => `<input type="number" ${at(r)} value="${esc(lee(p, r) ?? 0)}" aria-label="${esc(et)}">`;
+    const chk = (r, et) => `<input type="checkbox" ${at(r)} ${lee(p, r) ? "checked" : ""} aria-label="${esc(et)}">`;
+    const sel = (r, ops, et = r) => `<select ${at(r)} aria-label="${esc(et)}">${ops.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(lee(p, r)) === String(v) ? " selected" : ""}>${esc(t)}</option>`; }).join("")}</select>`;
+    const area = (r, et) => `<label>${et}<textarea ${at(r)}>${esc(lee(p, r) ?? "")}</textarea></label>`;
+    const c = (et, h) => `<label>${et}${h}</label>`;
+    const out = k => `<output data-pfo="${esc(k)}"></output>`;
+    const dado = (k, et) => `<button type="button" data-pf-tirar="${esc(k)}" aria-label="Tirar ${esc(et)}" title="Tirar 1d20">🎲</button>`;
+    const quitar = (lista, i) => `<button type="button" data-pf-quitar="${lista}.${i}" aria-label="Quitar">✕</button>`;
+    const mas = (lista, t) => `<button type="button" data-pf-mas="${lista}">＋ ${t}</button>`;
+    const tabla = (cab, filas) => `<div class="pf-w"><table><thead><tr>${cab.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${filas.join("")}</tbody></table></div>`;
+    const sec = (id, t, h) => `<details data-pf-sec="${id}" ${abiertos.has(id) ? "open" : ""}><summary>${t}</summary>${h}</details>`;
+    const bm = [["buena","Buena"],["mala","Mala"]];
+    return `<p class="pf-dado" role="status"></p>` +
+    sec("pers", "📜 Personaje y clases", `<div class="pf-rej">${[["jugador","Jugador"],["alineamiento","Alineamiento"],["raza","Raza"],["deidad","Deidad"],["edad","Edad"],["altura","Altura"],["peso","Peso"],["idiomas","Idiomas"]].map(([r, t]) => c(t, txt(r, t))).join("")}
+        ${c("Tamaño (Pathfinder)", sel("tam", Object.keys(TAMPF)))}${c("PX", n("px"))}${c("Crecimiento de PX", sel("crec", Object.keys(PX)))}${c("Siguiente nivel", out("sig"))}</div>
+      <h3>Clases</h3>${tabla(["Clase","Nivel","DG","Hab./niv.","BAB","Fort","Ref","Vol",""], p.clases.map((x, i) => `<tr><td>${txt(`clases.${i}.n`,"Clase")}</td><td>${n(`clases.${i}.nivel`,"Nivel")}</td><td>${n(`clases.${i}.dg`,"Dado de golpe")}</td><td>${n(`clases.${i}.rangos`,"Habilidad por nivel")}</td><td>${sel(`clases.${i}.bab`,[["1","Completo"],["0.75","3/4"],["0.5","1/2"]],"BAB")}</td>${["fort","ref","vol"].map(k => `<td>${sel(`clases.${i}.${k}`, bm, k)}</td>`).join("")}<td>${quitar("clases", i)}</td></tr>`))}${mas("clases","Clase")}
+      <p>Nivel total ${out("nivel")} · BAB ${out("bab")}</p>`) +
+    sec("car", "💪 Características, salvaciones y movimiento", tabla(["","Total","Mod.","Base","Mejora","Inher.","Temp.","Penal.",""], CAR.map(([k, t]) => `<tr><td>${t}</td><td>${out("punt."+k)}</td><td>${out("mod."+k)}</td>${["base","mejora","inher","temp","penal"].map(x => `<td>${n(`car.${k}.${x}`, t+" "+x)}</td>`).join("")}<td>${dado("mod."+k, t)}</td></tr>`))
+      + `<h3>Salvaciones</h3>` + tabla(["","Total","Base","Resist.","Misc.","Temp.",""], [["fort","Fortaleza"],["ref","Reflejos"],["vol","Voluntad"]].map(([k, t]) => `<tr><td>${t}</td><td>${out("salv."+k+".total")}</td><td>${out("salv."+k+".base")}</td>${["resist","misc","temp"].map(x => `<td>${n(`salv.${k}.${x}`, t+" "+x)}</td>`).join("")}<td>${dado("salv."+k+".total", t)}</td></tr>`))
+      + `<h3>Movimiento (pies)</h3><div class="pf-rej">${[["base","Base"],["volar","Volar"],["nadar","Nadar"],["trepar","Trepar"],["excavar","Excavar"]].map(([k, t]) => c(t, n("mov."+k, t))).join("")}${c("Maniobrabilidad de vuelo", txt("mov.maniobra"))}</div>`) +
+    sec("def", "🛡️ Clase de armadura y defensas", `<div class="pf-rej">${c("CA", out("ca"))}${c("Toque", out("toque"))}${c("Desprevenido", out("despre"))}${c("BMC", `<span>${out("bmc")} ${dado("bmc","BMC")}</span>`)}${c("DMC", out("dmc"))}${c("Iniciativa de Pathfinder", `<span>${out("ini")} ${dado("ini","iniciativa")}</span>`)}</div>
+      <div class="pf-rej">${c("Armadura puesta", txt("armadura"))}${c("Escudo puesto", txt("escudo"))}${[["ca.armad","Bono armadura"],["ca.escudo","Bono escudo"],["ca.natural","Natural"],["ca.desvio","Desvío"],["ca.esquiva","Esquiva"],["ca.misc","CA misc."],["ca.temp","CA temporal"],["ca.maxDes","Máx. Des"],["ca.penal","Penal. de armadura"],["ca.fallo","Fallo de conjuro %"],["iniMisc","Iniciativa misc."],["bmcMisc","BMC misc."],["dmcMisc","DMC misc."]].map(([r, t]) => c(t, n(r, t))).join("")}${c("RD", txt("rd"))}${c("RC", txt("rc"))}${c("Resistencias", txt("resistencias"))}</div>`) +
+    sec("hab", "🎯 Habilidades", `<p>Rangos usados ${out("gastados")} de ${out("rangos")}</p>` + tabla(["De clase","Habilidad","Total","","Rangos","Misc."], HABS.map(([nom, a, , entr]) => `<tr><td>${chk(`hab.${nom}.clase`, nom+" de clase")}</td><td>${nom}${entr ? "*" : ""} <small>(${ABR[a]})</small>${["Arte","Artesanía","Interpretar"].includes(nom) ? txt(`hab.${nom}.esp`, "Especialidad de "+nom) : ""}</td><td>${out("hab."+nom)}</td><td>${dado("hab."+nom, nom)}</td><td>${n(`hab.${nom}.rangos`, nom+" rangos")}</td><td>${n(`hab.${nom}.misc`, nom+" misc.")}</td></tr>`)) + `<small>* Solo entrenada.</small>`) +
+    sec("armas", "⚔️ Armas y ataques", tabla(["Arma","Tipo","Ataque","","Misc. atq.","Dado","Daño con","Misc. daño","Daño","","Crítico","Mult.","Alcance",""], p.armas.map((w, i) => `<tr><td>${txt(`armas.${i}.n`,"Arma")}</td><td>${sel(`armas.${i}.tipo`,[["cc","Cuerpo a cuerpo"],["dist","A distancia"],["sutil","Sutil (Des)"]],"Tipo")}</td><td>${out("atq."+i)}</td><td>${dado("atq."+i, w.n)}</td><td>${n(`armas.${i}.atq`,"Misc. ataque")}</td><td>${txt(`armas.${i}.dado`,"Dado de daño")}</td><td>${sel(`armas.${i}.dcar`,[["fue","Fuerza"],["des","Destreza"],["","Nada"]],"Característica al daño")}</td><td>${n(`armas.${i}.dmisc`,"Misc. daño")}</td><td>${out("dmg."+i)}</td><td><button type="button" data-pf-dano="${i}" title="Tirar daño" aria-label="Tirar daño">💥</button></td><td>${txt(`armas.${i}.crit`,"Crítico")}</td><td>${txt(`armas.${i}.mult`,"Multiplicador")}</td><td>${txt(`armas.${i}.alc`,"Alcance")}</td><td>${quitar("armas", i)}</td></tr>`)) + mas("armas","Arma")) +
+    sec("efe", "✨ Efectos y condiciones", `<p><small>Los marcados como activos se suman a la hoja de Pathfinder.</small></p>` + tabla(["Activo","Efecto","CA","Fort","Ref","Vol","Ataque","Daño","Habil.","Inic.","Fue","Des","Con","Int","Sab","Car",""], p.efectos.map((x, i) => `<tr><td>${chk(`efectos.${i}.on`,"Activo")}</td><td>${txt(`efectos.${i}.n`,"Efecto")}</td>${["ca","fort","ref","vol","atq","dano","hab","ini",...CAR.map(a => a[0])].map(k => `<td>${n(`efectos.${i}.${k}`, k)}</td>`).join("")}<td>${quitar("efectos", i)}</td></tr>`)) + mas("efectos","Efecto")) +
+    sec("conj", "🔮 Conjuros y puntos de magia", `<div class="pf-rej">${c("Característica de lanzador", sel("lanz.car", CAR))}${c("Nivel de lanzador", n("lanz.nivel"))}${c("PM máximos", n("pm.max"))}${c("PM gastados", n("pm.gasto"))}${c("PM restantes", out("pm"))}</div>
+      ${p.conjuros.map((x, i) => `<h3>${i ? "Nivel " + i : "Trucos / oraciones"} · CD ${out("cd."+i)}</h3><div class="pf-rej">${c("Por día", txt(`conjuros.${i}.dia`))}${c("Gastados", n(`conjuros.${i}.gastados`))}${c("Conocidos", txt(`conjuros.${i}.conocidos`))}</div>${area(`conjuros.${i}.lista`, "Conjuros")}`).join("")}
+      ${area("aptSort", "Aptitudes como conjuro")}`) +
+    sec("rec", "🔋 Recursos y puntos de héroe", `<div class="pf-rej">${c("Puntos de héroe", n("heroe.act"))}${c("Máximo", n("heroe.max"))}</div>` + tabla(["Recurso","Usos","Máximo",""], p.recursos.map((x, i) => `<tr><td>${txt(`recursos.${i}.n`,"Recurso")}</td><td>${n(`recursos.${i}.usos`,"Usos")}</td><td>${n(`recursos.${i}.max`,"Máximo")}</td><td>${quitar("recursos", i)}</td></tr>`)) + mas("recursos","Recurso")) +
+    sec("dot", "🏅 Dotes, rasgos y rasgos de clase", `${area("dotes","Dotes")}${area("rasgos","Rasgos y defectos")}${area("rasgosClase","Rasgos de clase")}`) +
+    sec("inv", "🎒 Objetos mágicos, equipo y dinero", `<div class="pf-rej">${HUECOS.map(h => c(h, txt("objetos."+h, h))).join("")}</div><div class="pf-rej">${[["pc","PC"],["pp","PP"],["po","PO"],["ppt","PPt"]].map(([k, t]) => c(t, n("dinero."+k, t))).join("")}</div>${area("equipo","Equipo")}`) +
+    sec("hist", "📖 Historia y notas", `${area("historia","Historia y personalidad")}${area("notas","Notas, pactos, etc.")}<p><button type="button" data-pf-borrar>Quitar este personaje de la lista Pathfinder</button></p>`);
+  }
+
+  function actualizar(cont, p) {
+    const k = calculo(p);
+    cont.querySelectorAll("[data-pfo]").forEach(o => {
+      const r = o.dataset.pfo; let v;
+      if (r.startsWith("hab.")) { const x = k.hab[r.slice(4)]; v = x == null ? "—" : signo(x); }
+      else if (r.startsWith("atq.")) v = k.armas[+r.slice(4)].ataques.map(signo).join(" / ");
+      else if (r.startsWith("dmg.")) { const i = +r.slice(4), d = k.armas[i].dmg; v = (p.armas[i].dado || "") + (d ? signo(d) : ""); }
+      else if (r.startsWith("cd.")) v = k.cd(+r.slice(3));
+      else if (r === "pm") v = num(p.pm.max) - num(p.pm.gasto);
+      else if (r === "sig") v = k.sig == null ? "Nivel máximo" : k.sig > num(p.px) ? `faltan ${(k.sig - num(p.px)).toLocaleString("es")} PX` : "¡Puede subir de nivel!";
+      else if (/^(mod\.|salv\..*|bab$|bmc$|ini$)/.test(r) || r.startsWith("salv.")) v = signo(lee(k, r));
+      else v = lee(k, r);
+      o.textContent = v;
+    });
+  }
+
+  let tempMemo = 0;
+  function guardarCambio(t) {
+    if (t.id < 0) sincCaja(t);
+    dibujarLuego();
+    clearTimeout(tempMemo); tempMemo = setTimeout(() => { memorizar(t); }, 400);
+  }
+  function montar(t) {
+    const cuerpo = $("fichaCuerpo"); completar(t);
+    let cont = cuerpo.querySelector(".pf");
+    if (!cont) { cont = document.createElement("div"); cont.className = "pf"; cuerpo.querySelector(".ficha-movs").before(cont); }
+    cont.innerHTML = html(t.f.pf);
+    actualizar(cont, t.f.pf);
+    cont.querySelectorAll("[data-pf-sec]").forEach(d => d.ontoggle = () => abiertos[d.open ? "add" : "delete"](d.dataset.pfSec));
+    if (esInv() && !puedeActuar(t)) cont.querySelectorAll("input, select, textarea, button").forEach(x => x.disabled = true);
+  }
+
+  const puede = t => esPF(t) && !fichaBloqueada(t) && !(esInv() && !puedeActuar(t));
+  function alEditar(e) {
+    const el = e.target.closest("[data-pf]"); if (!el) return;
+    const t = buscar(fichaId); if (!puede(t)) return;
+    const v = el.type === "checkbox" ? el.checked : el.type === "number" ? (el.value === "" ? "" : Number(el.value)) : el.value;
+    pone(t.f.pf, el.dataset.pf, v);
+    actualizar($("fichaCuerpo").querySelector(".pf"), t.f.pf);
+    guardarCambio(t);
+  }
+  $("ficha").addEventListener("input", alEditar);
+  $("ficha").addEventListener("change", alEditar);
+  $("ficha").addEventListener("click", e => {
+    const b = e.target.closest(".pf button"); if (!b) return;
+    const t = buscar(fichaId); if (!puede(t)) return;
+    const p = t.f.pf, d = b.dataset, k = calculo(p);
+    const tirada = (nombre, expr) => {
+      const r = tirarDado(expr), aviso = $("fichaCuerpo").querySelector(".pf-dado");
+      if (r && nombre.startsWith("Daño")) r.total = Math.max(1, r.total);   // en Pathfinder un golpe hace al menos 1
+      if (!r) { aviso.textContent = `No entiendo el dado «${expr}» (usa algo como 1d8+2).`; return; }
+      aviso.textContent = `🎲 ${nombre}: ${r.total}  (${expr} → ${r.tiradas.join(", ")})`;
+      log(`🎲 <b>${esc(t.nombre)}</b> · ${esc(nombre)}: <b>${r.total}</b> (${esc(expr)})`, true);
+    };
+    if (d.pfTirar) {
+      const r = d.pfTirar;
+      const v = r.startsWith("hab.") ? k.hab[r.slice(4)] : r.startsWith("atq.") ? k.armas[+r.slice(4)].total : lee(k, r);
+      const nombre = r.startsWith("atq.") ? "Ataque con " + (p.armas[+r.slice(4)].n || "arma") : b.getAttribute("aria-label").replace("Tirar ", "");
+      if (v == null) $("fichaCuerpo").querySelector(".pf-dado").textContent = `${nombre} necesita al menos 1 rango.`;
+      else tirada(nombre, `1d20${v >= 0 ? "+" : "-"}${Math.abs(v)}`);
+    } else if (d.pfDano != null) {
+      const w = p.armas[+d.pfDano], m = k.armas[+d.pfDano].dmg;
+      tirada("Daño de " + (w.n || "arma"), String(w.dado || "").trim() + (m ? (m > 0 ? "+" : "") + m : ""));
+    } else if (d.pfMas) {
+      p[d.pfMas].push({ clases: { n: "", nivel: 1, dg: 8, rangos: 2, bab: "0.75", fort: "mala", ref: "mala", vol: "mala" }, armas: { n: "", tipo: "cc", atq: 0, dado: "1d6", dmisc: 0, crit: "20", mult: "x2", alc: "5", dcar: "fue" }, efectos: { on: true, n: "" }, recursos: { n: "", usos: 0, max: 1 } }[d.pfMas]);
+      montar(t); guardarCambio(t);
+    } else if (d.pfQuitar) {
+      const [lista, i] = d.pfQuitar.split("."); p[lista].splice(+i, 1); montar(t); guardarCambio(t);
+    } else if ("pfBorrar" in d) {
+      if (!confirm(`¿Quitar «${t.nombre}» de la lista Pathfinder? Las fichas que ya están en juego no se tocan.`)) return;
+      memorizar(t); entradaDe(t).borrado = true; registrarCreaciones(CREA); guardarCreaciones(); listarCrit(); listarCaja();
+    }
+  });
+  $("ficha").addEventListener("close", () => { const t = fichaId != null && buscar(fichaId); if (t) memorizar(t); }, true);
+
+  // «Restablecer» devuelve las estadísticas a las de partida, pero no borra la hoja de Pathfinder
+  const restablecerBase = $("fichaReset").onclick;
+  $("fichaReset").onclick = function (e) {
+    const t = buscar(fichaId);
+    if (confirmaReset && esPF(t) && entradaDe(t)) { const x = entradaDe(t); clearTimeout(tempMemo); x.pf = copia(t.f.pf); delete x.ficha; registrarCreaciones(CREA); }
+    return restablecerBase.call(this, e);
+  };
+
+  /* ---------- enganches con el resto del juego ---------- */
+  const recalcularBase = recalcular;
+  recalcular = function (t) { completar(t); return recalcularBase.apply(this, arguments); };
+  const pintarFichaBase = pintarFicha;
+  pintarFicha = function (t) { completar(t); pintarFichaBase.apply(this, arguments); if (esPF(t)) montar(t); };
+  const resumenBase = resumenFicha;
+  resumenFicha = function (s) {
+    let h = resumenBase.apply(this, arguments);
+    if (esPF(s) && s.f.pf) { const k = calculo(s.f.pf); h += `<small>Pathfinder nv ${k.nivel} · CA ${k.ca} (toque ${k.toque}, despr. ${k.despre}) · Fort ${signo(k.salv.fort.total)} · Ref ${signo(k.salv.ref.total)} · Vol ${signo(k.salv.vol.total)}</small>`; }
+    return h;
+  };
+
+  function crear(pf, nombre, destino) {
+    let n = nombre, i = 2;
+    while (CRIT.some(c => c.n.toLowerCase() === n.toLowerCase() && !c.borrado)) n = `${nombre} ${i++}`;
+    CREA.ent.push({ n, g: "Pathfinder", s: [50, 50, 50, 50, 50, 50], t: [], h: ["", "", ""], tm: 1.7, pe: 70, anc: 1, pf });
+    registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones();
+    $(destino === "tipoCrear" ? "qCrit" : "qCaja").value = "";
+    listarCrit(); listarCaja(); guardar();
+  }
+
+  NOMBRE_TIPO.pathfinder = "personaje";
+  ["tipoCrear", "tipoCaja"].forEach(id => {
+    const seg = document.querySelector(`[data-seg="${id}"]`).parentNode;
+    seg.insertAdjacentHTML("beforeend", `<button type="button" data-seg="${id}" data-v="pathfinder" aria-pressed="false">Pathfinder</button>`);
+    const barra = document.createElement("div"); barra.className = "pf-nuevo"; barra.hidden = true;
+    barra.innerHTML = `<button type="button" data-a="nuevo">＋ Nuevo personaje Pathfinder</button><button type="button" data-a="ejemplo">＋ Pol IA (ejemplo del Excel)</button>`;
+    $(id).after(barra);
+    barra.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.a === "ejemplo") return crear(ejemplo(), "Pol IA", id);
+      const nombre = (prompt("Nombre del personaje:") || "").trim().slice(0, 30);
+      if (nombre) crear(nueva(), nombre, id);
+    };
+    // la barra solo se ve con la pestaña Pathfinder elegida
+    const ver = () => { barra.hidden = $(id).value !== "pathfinder"; };
+    document.addEventListener("click", e => { if (e.target.closest(`[data-seg="${id}"]`)) setTimeout(ver); });
+    ver();
+  });
+
+  // personajes que ya estuvieran en la partida al abrir la página
+  (estado.tokens || []).concat(estado.caja || []).forEach(completar);
+})();
+</script>
+<!-- #endregion -->
 </body>
 </html>
