@@ -24274,7 +24274,7 @@ function listarRapido() {                                 // acceso rápido a lo
     const area = m.ar && m.ar !== "1 Enemigo" ? `<span>${esc(m.ar)}</span>` : "";
     const ef = m.e && !sinEfecto(m.e) ? esc(textoEfecto(m, t)) : "";
     const acc = accionesMov(t, i, "rapido"), uso = estadoUso(t, i);
-    return `<div class="aq-card${acc.n ? " pend" : ""}${claseTera(t, MOV[i])}${uso.clase}" style="--tp:${COLOR[m.el] || "#666666"}"><button type="button" class="aq" data-i="${i}" title="${esc(m.n)}${ef ? " — " + ef : ""}">
+    if (m.pf && !(m.d > 0)) return `<div class="aq-card${uso.clase}" style="--tp:${COLOR[m.el] || "#666666"}"><button type="button" class="aq" data-i="${i}" title="${esc(m.n)}"><span class="aq-nom">${esc(m.n)}</span>${m.e ? `<span class="aq-ef">${esc(m.e)}</span>` : ""}</button>${acc.html}</div>`; return `<div class="aq-card${acc.n ? " pend" : ""}${claseTera(t, MOV[i])}${uso.clase}" style="--tp:${COLOR[m.el] || "#666666"}"><button type="button" class="aq" data-i="${i}" title="${esc(m.n)}${ef ? " — " + ef : ""}">
       <span class="aq-top"><span class="aq-nom">${esc(m.n)}</span>${rango ? `<span class="aq-dado" title="Daño mínimo / máximo con tus bonos y penalizaciones, sin contar el objetivo ni críticos (tirada ${dado})">${rango}</span>` : ""}</span>${uso.html}
       <span class="aq-tags">${m.el ? `<span class="aq-tipo">${esc(m.el)}</span>` : ""}<span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}${area}</span>
       ${pot || prec ? `<span class="aq-datos">${pot}${prec}${textoCrit(t, m)}</span>` : ""}${ef ? `<span class="aq-ef">${ef}</span>` : ""}</button>${acc.html}</div>`;
@@ -24540,7 +24540,7 @@ function pintarSelMov(t) {
     if (!n) return `<div class="sm-hueco vacio">Hueco ${i + 1}</div>`;
     const j = indiceMov(t, n), m = j == null ? null : MOV[j];
     return `<button type="button" class="sm-hueco" data-sm-quitar="${i}" style="--tp:${m ? colTipo(m.el) : "#666"}" aria-label="Quitar ${esc(n)}">
-      <span><b>${esc(n)}</b><small>${m ? esc([esGenerico(t) ? nombreOrigenMov(origenMov(m)) : "", m.el, smDado(infoMov(t, m)) || (CAT[m.c] || ["", m.c])[1]].filter(Boolean).join(", ")) : "No está en la hoja"}</small></span><span aria-hidden="true">✕</span></button>`;
+      <span><b>${esc(n)}</b><small>${m && m.pf && !(m.d > 0) ? esc(m.e || "") : m ? esc([esGenerico(t) ? nombreOrigenMov(origenMov(m)) : "", m.el, smDado(infoMov(t, m)) || (CAT[m.c] || ["", m.c])[1]].filter(Boolean).join(", ")) : "No está en la hoja"}</small></span><span aria-hidden="true">✕</span></button>`;
   }).join("");
   const todos = movsDeFicha(t);
   const tipos = [...new Set(todos.map(m => m.el).filter(Boolean))].sort();
@@ -24565,7 +24565,7 @@ function pintarSelMov(t) {
     const mi = indiceMov(t, m.n, origenMov(m)), elegido = t.f.mv.indexOf(m.n);
     const on = elegido >= 0 && indiceMov(t, m.n) === mi, cat = CAT[m.c] || ["est", m.c], origen = esGenerico(t) ? nombreOrigenMov(origenMov(m)) : "";
     const meta = [m.el, m.pc >= 999 ? "No falla" : m.pc > 0 ? `Precisión ${textoPrec(m, t)}` : "", m.alcMov ? "Alcance según movimiento" + (m.alcFactor > 1 ? " ×" + m.alcFactor : "") : m.a1 > 0 ? `${m.a1} pies` : "", m.ar].filter(Boolean).join(", ");
-    return `<button type="button" class="sm-fila" data-ficha-mov="${esc(m.n)}" data-ficha-origen="${esc(origenMov(m))}" aria-pressed="${on}" aria-disabled="${!on && lleno && !(esGenerico(t) && elegido >= 0)}" style="--tp:${colTipo(m.el)}">
+    if (m.pf && !(m.d > 0)) return `<button type="button" class="sm-fila" data-ficha-mov="${esc(m.n)}" data-ficha-origen="${esc(origenMov(m))}" aria-pressed="${on}" aria-disabled="${!on && lleno}" style="--tp:${colTipo(m.el)}"><span class="sm-marca" aria-hidden="true">${on ? "✓" : "+"}</span><span><span class="sm-n"><b>${esc(m.n)}</b></span>${m.e ? `<span class="sm-ef">${esc(m.e)}</span>` : ""}</span><span></span></button>`; return `<button type="button" class="sm-fila" data-ficha-mov="${esc(m.n)}" data-ficha-origen="${esc(origenMov(m))}" aria-pressed="${on}" aria-disabled="${!on && lleno && !(esGenerico(t) && elegido >= 0)}" style="--tp:${colTipo(m.el)}">
       <span class="sm-marca" aria-hidden="true">${on ? "✓" : "+"}</span>
       <span><span class="sm-n"><b>${esc(m.n)}</b><span class="cat ${cat[0]}">${cat[1]}</span>${origen ? `<small>${origen}</small>` : ""}${catsMovHtml(m)}</span><span class="sm-meta">${esc(meta)}</span>${sinEfecto(m.e) ? "" : `<span class="sm-ef" title="${esc(textoEfecto(m))}">${esc(textoEfecto(m))}</span>`}</span>
       <span class="sm-dado" title="Tirada de daño">${smDado(inf)}</span></button>`;
@@ -32783,7 +32783,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 
   function movActiva(x, personaje) {
     return { n: `${x.nombre.slice(0, 40)} (${personaje})`, el: "Normal", c: "Estado", d: 0, g: 1, pc: 100, a1: 5, a2: null,
-      ar: "Usuario", o: "Usu", pr: 0, cp: 20, cd: 2, e: `${x.grupo}: ${x.nombre}. ${pkDesc(x.nombre, x.desc)}`.trim(), borrado: !x.usar, pf: true };
+      ar: "Usuario", o: "Usu", pr: 0, cp: 20, cd: 2, e: pkDesc(x.nombre, x.desc), borrado: !x.usar, pf: true };
   }
   const marcadas = e => e.pf.armas.filter(a => a.usar).length + (e.pf.extras || []).filter(x => x.usar).length;
 
