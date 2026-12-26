@@ -16181,7 +16181,7 @@ function resolverBase(att, m, objetivos, nota) {
   const golpear = t => {
     if (E.curaAliado && mismoBando(t, att)) { curarVida(t, typeof E.curaAliado === "function" ? E.curaAliado(t, base) : pctPS(t, E.curaAliado), m.n); return; }   // Bola de polen: a los aliados los cura en vez de dañarlos
     const pielMilagro = habDef(t) === "piel milagro" && !HACEN_DANO.includes(m.c) && !mismoBando(att, t), pielD100 = pielMilagro ? d100() : null;
-    const muro = mag && (t.espejo || habDef(t) === "muro especial" && (t.muroTurno == null || (t.nTurnos || 0) - t.muroTurno >= 3)) && !mismoBando(att, t);   // Muro especial: defiende un especial con la física
+    const muro = mag && (t.espejo || conHabDef(t, "muro especial") && (t.muroTurno == null || (t.nTurnos || 0) - t.muroTurno >= 3)) && !mismoBando(att, t);   // Muro especial: defiende un especial con la física
     const magT = mag && !muro, nomDef = magT ? "MA" : "FA";
     const D = ignoraDef ? defensasBase(t) : t, baseDefensa = magT ? D.cam : D.ca,
       bonoCobertura = !pegadoPara(att, m, t) && terrenoEnHuella(t, t.x, t.y, "hierba") ? 2 : 0,
@@ -16404,7 +16404,7 @@ function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = n
   if (!silencio && n !== 0) reaccionar(id, 1, false, Math.abs(n), n < 0);
   if (!silencio && !(absorbido && n === 0)) log(`${esc(t.nombre)} ${n >= 0 ? "recibe " + n + " de daño" : "recupera " + (-n)} (${t.vida}/${t.vidaMax}).` + det([`Vida: ${antes} → ${t.vida}/${t.vidaMax}`]), true);
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && espT(t, "aguante") && (t.spAguante || 0) < 3) { t.spAguante = (t.spAguante || 0) + 1; t.vida = 1; log(`✨ ${esc(t.nombre)} usa Resistencia legendaria (${t.spAguante}/3).`, true); }
-  if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && (habAct(t) === "robot" || habAct(t) === "robustez") && !t.habUsada) { t.habUsada = true; t.vida = 1; log(`🔰 ${esc(t.nombre)} (${esc(habNombre(t))}) sobrevive con 1 de vida.`, true); }
+  if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && (conHab(t, "robot") || habAct(t) === "robustez") && !t.habUsada) { t.habUsada = true; t.vida = 1; log(`🔰 ${esc(t.nombre)} (${esc(habAct(t) === "robustez" ? habNombre(t) : "Robot")}) sobrevive con 1 de vida.`, true); }
   const danoReal = Math.max(0, antes - t.vida);
   if (origenId != null && origenId !== id && danoReal > 0) {
     t.danoVenganza ||= [];
@@ -18836,7 +18836,7 @@ function estimarGolpe(a, t) {
   const i = infoMov(att, m, bono);
   if (!i.da) return null;
   const hab = habDef(t), el = sinTilde(m.el), ab = HAB_ABSORBE[hab], nada = { min: 0, max: 0, ko: 0, capa: null };
-  if ((ab && ab.tipo === el) || ((hab === "insonoriar" || hab === "insonorizar") && RE_SONIDO.test(sinTilde(m.n)))
+  if ((ab && ab.tipo === el) || ((hab === "insonoriar" || hab === "insonorizar" || conHabDef(t, "insonorizar")) && RE_SONIDO.test(sinTilde(m.n)))
     || (hab === "funda" && /polvo|espora|somnifero|paralizador/.test(sinTilde(m.n)))
     || (hab === "disfraz" && !t.habUsada)
     || (hab === "cara de hielo" && !t.habUsada && sinTilde(CRIT[t.ci] && CRIT[t.ci].n || "").toLowerCase() === "eiscue")
@@ -18847,7 +18847,7 @@ function estimarGolpe(a, t) {
   const capa = capasDe(t).find(capaVisible) || null;                  // una barra extra para el golpe entero
   const aguanta = !capa && t.vida > 1 && ((habAct(t) === "endurecer" && !(t.habUm && t.habUm.endurecer)) || (tiene(t, "aguante") && vigente(t, "aguante"))
     || ["banda aguante", "cinta aguante"].includes(objActivo(t)) || (espT(t, "aguante") && (t.spAguante || 0) < 3)
-    || (["robot", "robustez"].includes(habAct(t)) && !t.habUsada));
+    || ((conHab(t, "robot") || habAct(t) === "robustez") && !t.habUsada));
   const refuerzo = tiene(att, "refuerzo") ? 1 + 0.5 * Math.min(3, att.est.refuerzo.cargas || 1) : 1;
   const letal = d => !capa && !E.noMata && !aguanta && d >= t.vida;
   if (E.danoFijo) {
@@ -18855,7 +18855,7 @@ function estimarGolpe(a, t) {
     return { min: d, max: d, ko: letal(d) ? 1 : 0, capa };
   }
   const pkm = pokemonModo(), mag = (m.o === "Magi" && !E.vsDefensa) !== (hayCampo("zona extrana"));
-  const muro = mag && hab === "muro especial" && !mismoBando(att, t) && (t.muroTurno == null || (t.nTurnos || 0) - t.muroTurno >= 3);
+  const muro = mag && conHabDef(t, "muro especial") && !mismoBando(att, t) && (t.muroTurno == null || (t.nTurnos || 0) - t.muroTurno >= 3);
   const D = (E.ignoraDef || ["directo al alma", "ignorante"].includes(habAct(att))) ? defensasBase(t) : t;
   const vsFis = muro || (m.c === "FIS" || E.vsDefensa) !== (hayCampo("zona extrana"));
   const red = pkm || habAct(att) === "perforacion" ? 0 : reduccionClima(m, t, vsFis ? D.rF : D.rE, vsFis);
@@ -23577,6 +23577,14 @@ function habAct(t) {                                   // habilidad activa ("" s
 }
 const quemaduraResta = (att, m) => m.c === "FIS" && !att.f.sinLimite && tiene(att, "quemado") && habAct(att) !== "agallas";   // Agallas: la quemadura no reduce el daño
 const habDef = t => ignorarHab ? "" : habAct(t);       // la del que recibe un ataque: algunos movimientos la ignoran
+const PASIVAS = {};                                    // nombre de la criatura → pasivas que actúan siempre, además de la habilidad
+function conHab(t, h) {                                // ¿tiene h como habilidad activa o como pasiva de su hoja?
+  if (habAct(t) === h) return true;
+  const c = t && CRIT[t.ci];
+  if (!c || !(PASIVAS[c.n] || []).includes(h) || (t.est && t.est.habanulada)) return false;
+  return !estado.tokens.some(o => o.vida > 0 && o.id !== t.id && habRaw(o) === "gas reactivo");
+}
+const conHabDef = (t, h) => !ignorarHab && conHab(t, h);
 const habNombre = t => (t.habTemp != null ? t.habTemp : t.f && t.f.hab) || "";
 const vivosHab = h => estado.tokens.filter(o => o.vida > 0 && habAct(o) === h);
 const habPre = t => `🔰 ${esc(t.nombre)} (${esc(habNombre(t))})`;
@@ -23736,7 +23744,7 @@ function atraeAtaque(att, m, objetivos, E) {           // devuelve quién se que
 }
 function habAnula(att, t, m, dano) {                   // absorbe el golpe (Absorbe agua, Electromotor...) o lo ignora (Disfraz, Cara de hielo)
   const d = habDef(t), el = sinTilde(m.el), n = habNombre(t), ab = HAB_ABSORBE[d];
-  if ((d === "insonoriar" || d === "insonorizar") && RE_SONIDO.test(sinTilde(m.n))) return { txt: `${esc(t.nombre)} (${esc(n)}) es inmune a los movimientos de sonido` };
+  if ((d === "insonoriar" || d === "insonorizar" || conHabDef(t, "insonorizar")) && RE_SONIDO.test(sinTilde(m.n))) return { txt: `${esc(t.nombre)} (Insonorizar) es inmune a los movimientos de sonido` };
   if (d === "funda" && /polvo|espora|somnifero|paralizador/.test(sinTilde(m.n))) return { txt: `${esc(t.nombre)} (${esc(n)}) no se ve afectado por polvos ni esporas` };
   if (ab && ab.tipo === el) return { txt: `${esc(t.nombre)} (${esc(n)}) absorbe el ataque de tipo ${esc(m.el)}`, tras: () => {
     if (ab.cura) { if (dano > 0) curarVida(t, dano, n); } else if (ab.st != null) log(cambiarEtapas(t, { st: [ab.st], d: ab.d }), true); } };
@@ -29319,7 +29327,7 @@ function dpCpuObjetivoValido(att, move, target) {
   if (!mismoBando(att, target)) {
     const d = habDef(target), ab = HAB_ABSORBE[d], nombre = sinTilde(efectivo.n);
     if (ab && ab.tipo === sinTilde(tipoEfectivo(att, efectivo).el)) return false;
-    if ((d === "insonoriar" || d === "insonorizar") && RE_SONIDO.test(nombre)) return false;
+    if ((d === "insonoriar" || d === "insonorizar" || conHabDef(target, "insonorizar")) && RE_SONIDO.test(nombre)) return false;
     if (d === "funda" && /polvo|espora|somnifero|paralizador/.test(nombre)) return false;
   }
   if (barreraBloqueaAtaque(att, target)) return false;
@@ -29418,7 +29426,7 @@ function dpCpuDanoEsperado(att, move, target) {
   }
   const info = infoMov(att, m, target), media = info.golpes * (info.caras + 1) / 2 + info.fijo;
   const mag = (m.o === "Magi" && !E.vsDefensa) !== hayCampo("zona extrana");
-  const muro = mag && habDef(target) === "muro especial" && !mismoBando(att, target) &&
+  const muro = mag && conHabDef(target, "muro especial") && !mismoBando(att, target) &&
     (target.muroTurno == null || (target.nTurnos || 0) - target.muroTurno >= 3);
   const defensa = E.ignoraDef || ["directo al alma", "ignorante"].includes(habAct(att)) ? defensasBase(target) : target;
   const vsFis = muro || (m.c === "FIS" || E.vsDefensa) !== hayCampo("zona extrana");
@@ -33248,7 +33256,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     if (!esPF(t) || !t.f.pf || !cont) return;
     const hoja = ataquesDe(t.f.pf), lista = t.f.mv.filter(Boolean).map(n => hoja.find(x => x.n === n) || { n, grupo: "Añadidos" });
     const grupos = [...new Set(lista.map(x => x.grupo))];
-    let g = grupoVisto.get(t.id); if (g !== "*" && !grupos.includes(g)) g = grupos[0];
+    let g = grupoVisto.get(t.id); if (g !== "*" && !grupos.includes(g)) g = "*";
     const de = new Map(lista.map(x => [indiceMov(t, x.n), x.grupo]));
     cont.querySelectorAll(".aq[data-i]").forEach(b => { const c = b.closest(".aq-card"); if (g !== "*" && de.get(+b.dataset.i) !== g && !c.classList.contains("pend")) c.style.display = "none"; });
     const op = (v, et) => `<option value="${esc(v)}"${v === g ? " selected" : ""}>${esc(et)}</option>`;
@@ -33424,32 +33432,58 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     return r;
   };
 
-  // Sap master y Power Attack son habilidades; el Sneak attack es una opción que se suma al siguiente ataque con arma
-  const HAB_PF = { "Jovanni Jost": "Sap master", "Corilar (PF)": "Power Attack" };
-  HAB.set("sap master", "Al usar Sneak attack, añade +6 de daño.");
-  HAB.set("power attack", "Ataques de arma cuerpo a cuerpo: −3 para golpear (−15 de precisión) y +6 de daño.");
-  $("dlHab").insertAdjacentHTML("beforeend", '<option value="Sap master"></option><option value="Power Attack"></option>');
+  // Sneak attack, Sap master y las demás pasivas se aplican solas; Power Attack es una opción del ataque
+  const HAB_PF = { "Jovanni Jost": "Francotirador", "Polo (PF)": "Insonorizar", "Corilar (PF)": "Muro especial" };
+  const NO_SON_HAB = /^(sap master|power attack)$/i;
+  Object.assign(PASIVAS, {
+    "Jovanni Jost": ["sap master"],
+    "Polo": ["insonorizar"], "Polo (PF)": ["insonorizar"],
+    "Corilar": ["muro especial", "resistencia siniestro y veneno"], "Corilar (PF)": ["muro especial", "resistencia siniestro y veneno"]
+  });
+  const powerAttack = pf => (pf.efectos || []).find(e => /^power attack$/i.test(e.n));
+  // ¿Por qué el objetivo no puede defenderse de un Sneak attack? ("" = sí puede)
+  function motivoSneak(att, t) {
+    if (mismoBando(att, t) || distPies(att, t) > 30) return "";
+    if (att.sneakForzado) return "marcado a mano";
+    if (tiene(att, "invisible")) return "desde la invisibilidad";
+    if (["dormido", "congelado", "amedrentado"].some(e => tiene(t, e))) return "objetivo indefenso";
+    const desde = o => [o.x + o.anc / 2 - (t.x + t.anc / 2), o.y + o.anc / 2 - (t.y + t.anc / 2)];
+    const [ax, ay] = desde(att);
+    const flanco = distPies(att, t) <= 5 && vivos().some(o => {
+      if (o.id === att.id || o.id === t.id || !mismoBando(o, att) || distPies(o, t) > 5) return false;
+      const [bx, by] = desde(o);
+      return (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1) <= -0.7;
+    });
+    return flanco ? "flanqueado" : "";
+  }
   const armaDe = (att, m) => { const a = m.ef && String(m.ef).startsWith("pf:") && delUsuario(att, m); return a && a.arma; };
   const media = d => { const r = String(d || "").match(/(\d+)d(\d+)/); return r ? r[1] * (+r[2] + 1) / 2 : 0; };
   const habMultBase = habMult;
   habMult = function (att, m, t, mt) {
-    const r = habMultBase.apply(this, arguments), w = armaDe(att, m); if (!w) return r;
+    const r = habMultBase.apply(this, arguments);
+    if (t && conHabDef(t, "resistencia siniestro y veneno") && ["siniestro", "veneno"].includes(sinTilde(m.el))) { r.f *= 0.5; r.txt.push("0.5 (resistencia a siniestro y veneno)"); }
+    const w = armaDe(att, m); if (!w) return r;
     const i = att.f.pf.armas.indexOf(w), base = Math.max(1, media(w.dado) + calculo(att.f.pf).armas[i].dmg);
     let extra = 0; const por = [];
-    if (att.sneakExtra) { extra += att.sneakExtra; por.push(`Sneak attack +${att.sneakExtra}`); if (habAct(att) === "sap master") { extra += 6; por.push("Sap master +6"); } }
-    if (habAct(att) === "power attack" && w.tipo === "cc") { extra += 6; por.push("Power Attack +6"); }
+    const motivo = att.sneakTirada && t ? motivoSneak(att, t) : "";
+    if (motivo) {
+      extra += att.sneakTirada; por.push(`Sneak attack +${att.sneakTirada}, ${motivo}`);
+      if (conHab(att, "sap master")) { extra += 6; por.push("Sap master +6"); }
+    }
+    const pa = powerAttack(att.f.pf);
+    if (pa && pa.on && w.tipo === "cc") { extra += 6; por.push("Power Attack +6"); }
     if (extra) { const f = (base + extra) / base; r.f *= f; r.txt.push(`${+f.toFixed(2)} (${por.join(", ")})`); }
     return r;
   };
   const habPrecBase = habPrec;
-  habPrec = function (att, m) { const w = armaDe(att, m); return habPrecBase.apply(this, arguments) - (w && w.tipo === "cc" && habAct(att) === "power attack" ? 15 : 0); };
+  habPrec = function (att, m) { const w = armaDe(att, m), pa = w && powerAttack(att.f.pf); return habPrecBase.apply(this, arguments) - (pa && pa.on && w.tipo === "cc" ? 15 : 0); };
   const registrarBase = registrar;
   registrar = function (p, x) {
     const j = registrarBase.apply(this, arguments), r = ESP["pf:" + clave(x.n)];
     if (x.arma && r) {
       const pre = r.pre, post = r.post;
-      r.pre = att => { pre(att); const pf = att.f.pf; delete att.sneakExtra; if (pf.sneak && pf.sneakOn) { att.sneakExtra = tirarDado("6d6").total; pf.sneakOn = false; } };
-      r.post = (att, m2, res) => { if (post) post(att, m2, res); delete att.sneakExtra; };
+      r.pre = att => { pre(att); const pf = att.f.pf; delete att.sneakTirada; delete att.sneakForzado; if (pf.sneak) { att.sneakTirada = tirarDado("6d6").total; att.sneakForzado = !!pf.sneakOn; pf.sneakOn = false; } };
+      r.post = (att, m2, res) => { if (post) post(att, m2, res); delete att.sneakTirada; delete att.sneakForzado; };
     }
     return j;
   };
@@ -33457,8 +33491,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   sincronizar = function (t) {
     const c = CRIT[t.ci], p = t.f.pf;
     if (c && c.propia) {
-      if (c.n === "Jovanni Jost") { p.sneak = true; p.armas = p.armas.filter(w => w.n !== "Sneak attack"); if (p.pactos) p.pactos[0][2] = "Opción «Sneak attack» sobre tus ataques (+6d6)"; }
-      if (HAB_PF[c.n] && !t.f.habPF) { t.f.hab = HAB_PF[c.n]; t.f.habPF = true; }
+      if (c.n === "Jovanni Jost") { p.sneak = true; p.armas = p.armas.filter(w => w.n !== "Sneak attack"); if (p.pactos) p.pactos[0][2] = "Se suma solo a tus ataques si flanqueas, eres invisible o el objetivo está indefenso (+6d6)"; }
+      if (HAB_PF[c.n] && (!t.f.hab || NO_SON_HAB.test(t.f.hab))) t.f.hab = HAB_PF[c.n];
     }
     return sincronizarBase.apply(this, arguments);
   };
@@ -33466,18 +33500,43 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   listarRapido = function () {
     listarSneakBase.apply(this, arguments);
     const t = buscar(estado.sel), menu = $("ataques").querySelector(".pf-menu");
-    if (menu && t && t.f.pf && t.f.pf.sneak) menu.insertAdjacentHTML("beforeend", `<label><input type="checkbox" data-pf-sneak ${t.f.pf.sneakOn ? "checked" : ""}> 🗡 Sneak attack (+6d6)</label>`);
+    if (!menu || !t || !t.f.pf) return;
+    const marca = (dato, on, texto, ayuda) => `<label title="${ayuda}"><input type="checkbox" ${dato} ${on ? "checked" : ""}> ${texto}</label>`;
+    const pa = powerAttack(t.f.pf);
+    if (t.f.pf.sneak) menu.insertAdjacentHTML("beforeend", marca("data-pf-sneak", t.f.pf.sneakOn, "🗡 Forzar Sneak attack", "Se aplica solo si flanqueas, eres invisible o el objetivo está indefenso. Márcalo para los demás casos (por ejemplo, desprevenido)."));
+    if (pa) menu.insertAdjacentHTML("beforeend", marca("data-pf-power", pa.on, "💪 Power Attack", "Armas cuerpo a cuerpo: −15 de precisión y +6 de daño"));
+    const pas = (PASIVAS[CRIT[t.ci].n] || []).concat(t.f.pf.sneak ? ["sneak attack"] : []);
+    if (pas.length) menu.insertAdjacentHTML("beforeend", `<small>Pasivas: ${pas.map(x => esc(x[0].toUpperCase() + x.slice(1))).join(" · ")}</small>`);
   };
   $("ataques").addEventListener("change", e => {
-    const x = e.target.closest("[data-pf-sneak]"), t = x && buscar(estado.sel); if (t) { t.f.pf.sneakOn = x.checked; guardar(); }
+    const t = buscar(estado.sel); if (!t || !t.f.pf) return;
+    const x = e.target.closest("[data-pf-sneak]"); if (x) { t.f.pf.sneakOn = x.checked; guardar(); }
+    const y = e.target.closest("[data-pf-power]"), pa = powerAttack(t.f.pf); if (y && pa) { pa.on = y.checked; guardar(); dibujar(); }
   });
-  if (CREA) CREA.ent.forEach(c => { const h = c.propia && HAB_PF[c.n]; if (h) c.h = [h, c.n === "Jovanni Jost" ? "Francotirador" : "Muro especial", h]; });
+  if (CREA) CREA.ent.forEach(c => {
+    const h = c.propia && HAB_PF[c.n]; if (!h) return;
+    c.h = [h, h, h]; if (c.ficha && NO_SON_HAB.test(c.ficha.hab || "")) delete c.ficha.hab;
+  });
   if (CREA) registrarCreaciones(CREA);
   /* #endregion */
 
+  function asegurar(t) {
+    if (!t || !t.f || !esPF(t)) return;
+    if (!t.f.pf) completar(t);
+    const p = t.f.pf; if (!p) return;
+    p.auto = { ...AUTO_BASE, ...p.auto };
+    ataquesDe(p).filter(x => MOV[MOV_C_IDX.get(x.n.toLowerCase())]?.ef !== "pf:" + clave(x.n)).forEach(x => registrar(p, x));
+    const c = CRIT[t.ci], al = aliadoDe(c);
+    if (al && !t.f.hab) t.f.hab = al.h[0];
+    if (c.propia && HAB_PF[c.n] && (!t.f.hab || NO_SON_HAB.test(t.f.hab))) t.f.hab = HAB_PF[c.n];
+  }
+  const dibujarBase = dibujar;
+  dibujar = function () { (estado.tokens || []).forEach(asegurar); return dibujarBase.apply(this, arguments); };
+  const listarSeguroBase = listarRapido;
+  listarRapido = function () { asegurar(buscar(estado.sel)); return listarSeguroBase.apply(this, arguments); };
   const preparar = t => { if (!esPF(t)) return;
     const otro = CRIT[t.ci].g === "Pathfinder" && aliadoDe(CRIT[t.ci]);     // ya no hay tipo Pathfinder: pasan a ser el aliado
-    if (otro) { completar(t); t.ci = CRIT.indexOf(otro); t.nombre = otro.n; } completar(t); if (!t.f.pf) return; const lleno = statsDe(CRIT[t.ci]) && !t.f.statsAliado && t.vida >= t.vidaMax; const al = aliadoDe(CRIT[t.ci]); if (al) { t.tipos = al.t.slice(); delete t.f.hab; } sincronizar(t); recalcular(t); if (statsDe(CRIT[t.ci])) { t.f.statsAliado = true; if (lleno) t.vida = t.vidaMax; } };
+    if (otro) { completar(t); t.ci = CRIT.indexOf(otro); t.nombre = otro.n; } completar(t); if (!t.f.pf) return; const lleno = statsDe(CRIT[t.ci]) && !t.f.statsAliado && t.vida >= t.vidaMax; const al = aliadoDe(CRIT[t.ci]); if (al) { t.tipos = al.t.slice(); if (!t.f.hab) t.f.hab = al.h[0]; } sincronizar(t); recalcular(t); if (statsDe(CRIT[t.ci])) { t.f.statsAliado = true; if (lleno) t.vida = t.vidaMax; } };
   const crearTokenBase = crearToken;
   crearToken = function () {
     const antes = new Set(estado.tokens.map(t => t.id)), res = crearTokenBase.apply(this, arguments);
