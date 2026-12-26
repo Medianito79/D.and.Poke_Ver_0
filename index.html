@@ -22688,7 +22688,7 @@ function generoPokemonAleatorio(c) {
 //#region 20.4 Ficha base y formas disponibles
 // Ficha inicial (nivel, IV, EV) y qué formas mega o especiales tiene cada criatura.
 const fichaBase = c => ({ nivel: 50, base: c.s.slice(), iv: Array(6).fill(0), ev: Array(6).fill(0), mej: Array(6).fill(0), mul: Array(6).fill(0),
-  nat: "Fuerte", tam: "Mediano", gen: c.g === "Pokémon" ? generoPokemonAleatorio(c) : "", hab: (c.h || [])[0] || "", obj: "Nada", tera: "", teraOn: false, caAmpliada: false, sinLimite: false, mv: Array.from({ length: Math.max(6, (c.mvIni || []).length) }, (_, i) => (c.mvIni || [])[i] || ""), emb: "", color: "" });
+  nat: "Fuerte", tam: "Mediano", gen: c.g === "Pokémon" ? generoPokemonAleatorio(c) : "", hab: (c.h || [])[0] || "", obj: "Nada", tera: "", teraOn: false, caAmpliada: false, sinLimite: false, mv: Array.from({ length: Math.max(c.g === "Pathfinder" ? 30 : 6, (c.mvIni || []).length) }, (_, i) => (c.mvIni || [])[i] || ""), emb: "", color: "" });
 const FORMAS_ESPECIALES_MEGA = {
   reimu: ["reimu es"], bandic: ["bandic.lux"], "the fool": ["the foll.r"], ddd: ["ddd mask"]
 };
@@ -24571,7 +24571,7 @@ function pintarSelMov(t) {
       <span class="sm-dado" title="Tirada de daño">${smDado(inf)}</span></button>`;
   }).join("") || `<p class="nota">Ningún movimiento coincide. Cambia la búsqueda o los filtros.</p>`;
   if (lista.htmlPuesto !== html) { lista.htmlPuesto = html; lista.innerHTML = html; lista.scrollTop = sitio; }
-  $("smAviso").textContent = `${elegidos.length} de 6 elegidos${lleno ? ". Quita uno para añadir otro." : ""}`;
+  $("smAviso").textContent = `${elegidos.length} de ${t.f.mv.length} elegidos${lleno ? ". Quita uno para añadir otro." : ""}`;
 }
 function smFiltrar() {
   const t = buscar(fichaId); if (!t) return;
@@ -32776,16 +32776,53 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       pc: entre(a5(60 + 2.5 * (bonos[0] || 0)), 50, 110),
       a1: arma.distancia ? entre(a5(arma.alcance || 30), 10, 60) : entre(a5(arma.alcance || 5), 5, 15), a2: null,
       ar: "1 Enemigo", o: "CA", pr: 0, cp: entre(+desde, 2, 20), cd: entre(arma.mult, 1.5, 4),
-      e: `Arma Pathfinder: ${arma.bono} · ${arma.dano.replace(/^\s*\+/, "sin dado +") || "sin daño"} · crítico ${arma.crit} ×${arma.mult}.`,
+      e: `Golpea con ${arma.nombre}: movimiento ${arma.c === "ESP" ? "especial" : "físico"} de tipo ${arma.el || "Normal"}${golpes > 1 ? `, ${golpes} golpes` : ""}${entre(+desde, 2, 20) < 20 || arma.mult > 2 ? ", con alta probabilidad o daño de crítico" : ""}.`,
       borrado: !arma.usar, pf: true
     };
   }
 
   function movActiva(x, personaje) {
     return { n: `${x.nombre.slice(0, 40)} (${personaje})`, el: "Normal", c: "Estado", d: 0, g: 1, pc: 100, a1: 5, a2: null,
-      ar: "Usuario", o: "Usu", pr: 0, cp: 20, cd: 2, e: `${x.grupo}: ${x.nombre}. ${x.desc}`.trim(), borrado: !x.usar, pf: true };
+      ar: "Usuario", o: "Usu", pr: 0, cp: 20, cd: 2, e: `${x.grupo}: ${x.nombre}. ${pkDesc(x.nombre, x.desc)}`.trim(), borrado: !x.usar, pf: true };
   }
   const marcadas = e => e.pf.armas.filter(a => a.usar).length + (e.pf.extras || []).filter(x => x.usar).length;
+
+  /* ---- Textos adaptados a las reglas Pokémon. Orden: la primera que coincide manda. Añade líneas aquí. ---- */
+  const PK = [
+    [/thought?ness|thoughness/, "Sube los PS máximos un 10%."],
+    [/weapon focus/, "Los ataques con esa arma ganan +5 de precisión."], [/weapon specialization/, "Los ataques con esa arma ganan +10 de potencia."],
+    [/weapon training/, "Sus armas de ese grupo ganan +5 de precisión y +5 de potencia."], [/armor training|armor focus/, "Sube su Defensa un 10%."],
+    [/shield focus/, "Con escudo, sube su Defensa un 10%."], [/improved initiative/, "Actúa antes: +20% de Velocidad al calcular el orden de turnos."],
+    [/power attack/, "Sus ataques físicos ganan +20 de potencia y pierden 10 de precisión este turno."], [/^cleave|great cleave/, "Golpea también a un segundo enemigo adyacente con un 50% de potencia."],
+    [/combat reflexes/, "Puede contraatacar más de una vez por ronda."], [/improved critical/, "Sube 1 nivel la probabilidad de crítico con esa arma."],
+    [/sneak attack(er)?|sap master/, "Si el objetivo está desprevenido, el golpe gana potencia extra (cuenta como crítico de Siniestro)."],
+    [/shatter defenses/, "Un enemigo asustado o amedrentado queda desprevenido hasta el final de tu siguiente turno."], [/feint/, "Finta: el objetivo queda desprevenido frente a tu siguiente ataque."],
+    [/sutileza/, "Usa la Velocidad en lugar del Ataque para acertar con armas ligeras."], [/poison use/, "Su arma puede envenenar al objetivo (30%)."],
+    [/kii pool/, "Gasta 1 punto de Ki: un ataque extra, o +1 Velocidad, o +1 Evasión este turno."], [/light steps/, "Dobla su movimiento e ignora los efectos del terreno."],
+    [/surprise attack/, "Si ataca por sorpresa, todos los enemigos quedan desprevenidos."], [/uncanny|unncany/, "No puede quedar desprevenido ni flanqueado."],
+    [/offensive defense/, "Cada golpe furtivo le da +1 Defensa frente a ese rival."], [/espejo m/, "Los ataques especiales que recibe usan su Defensa en vez de la Defensa Especial. 10 PM."],
+    [/meditar/, "+2 Ataque y +20 de potencia durante 2 turnos. Gasta 2 acciones, no se acumula. 15 PM."], [/el[eé]ctrico/, "Su siguiente ataque hace el doble de daño y sufre la mitad como retroceso. 10 PM."],
+    [/pacto de sangre/, "Cada 2 PS que sacrifica dan +1 Ataque para el siguiente golpe."], [/margen a cr/, "Sube 2 niveles la probabilidad de crítico (no se acumula)."],
+    [/inspire courage/, "Él y sus aliados: +1 Ataque y +1 Defensa Especial."], [/inspire competence/, "Un aliado gana +1 Precisión durante 3 turnos."],
+    [/countersong|distraction/, "Protege a los aliados cercanos de movimientos de sonido o de efectos visuales."], [/fascinate/, "Distrae a 3 enemigos: pierden su turno si no son atacados."],
+    [/hideous laughter/, "El objetivo retrocede: pierde un turno."], [/deja vu/, "El objetivo repite su último movimiento."], [/darting duplicate/, "Sube 2 niveles su Evasión (Doble Equipo)."],
+    [/heroism/, "+1 Ataque, Ataque Especial, Defensa Especial y Precisión."], [/pugwampi/, "El objetivo tira dos veces y se queda con el peor resultado."],
+    [/bardic knowledge|lore master/, "Fuera de combate: sabe mucho; bonificación en pruebas de conocimiento."], [/well-versed/, "Sube su Defensa Especial frente a movimientos de sonido."],
+    [/duelist's parry/, "Protección: bloquea el siguiente golpe físico."], [/path of glory/, "Zona que cura un 5% de PS por turno durante 5 turnos."]
+  ];
+  // Para textos que no están en la tabla: cambia los términos de Pathfinder por los del juego.
+  const TERMINOS = [[/(\d+) ?(pies|ft)\b/gi, (m, n) => `${Math.max(1, Math.round(n / 5))} casilla(s)`], [/\bCA\b/g, "Defensa"], [/salvaciones/gi, "Defensa Especial"],
+    [/flat footed|flat-footed/gi, "desprevenido"], [/\bskills\b/gi, "habilidades"], [/\bhp\b/gi, "PS"], [/\bstads?\b/gi, "estadísticas"]];
+  function pkDesc(nombre, desc) {
+    const clave = nombre.toLowerCase().replace(" (hechizo)", ""), fila = PK.find(([re]) => re.test(clave));
+    return fila ? fila[1] : TERMINOS.reduce((t, [re, por]) => t.replace(re, por), desc || "");
+  }
+  const TIPO_ARMA = [[/hielo|ice|frost/i, "Hielo", "ESP"], [/fuego|fire/i, "Fuego", "ESP"], [/el[eé]ctric|shock/i, "Eléctrico", "ESP"], [/arco|bow|ballesta|shuriken/i, "Volador"],
+    [/guadaña|scythe|sneak/i, "Siniestro"], [/maza|martillo|mace|hammer|pu[ñn]|unarmed/i, "Lucha"], [/espada|sword|katana|daga|dagger|rapier|hacha|axe|lanza/i, "Acero"]];
+  function estiloArma(a, defecto) {
+    const f = TIPO_ARMA.find(([re]) => re.test(a.nombre));
+    return f && COLOR[f[1]] ? { el: f[1], c: f[2] || "FIS" } : { el: defecto, c: "FIS" };
+  }
 
   /* ---- Guardar como personaje y ataques propios ---- */
   const propios = () => CREA.ent.map((e, i) => ({ e, i })).filter(x => x.e.g === "Pathfinder" && !x.e.borrado);
@@ -32808,9 +32845,9 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     ent.mvIni = usadas.slice(0, 100);
     registrarCreaciones(CREA);
     const ci = ciDe(CREA.ent.indexOf(ent));
-    if (antes.join("|") !== ent.mvIni.join("|")) {
+    if (antes.join("|") !== ent.mvIni.join("|") || [...estado.tokens, ...(estado.caja || [])].some(t => t.ci === ci && t.f && t.f.mv.length < 30)) {
       [...estado.tokens, ...(estado.caja || [])].filter(t => t.ci === ci && t.f).forEach(t => {
-                t.f.mv = Array.from({ length: Math.max(6, ent.mvIni.length) }, (_, i) => ent.mvIni[i] || "");
+                t.f.mv = Array.from({ length: Math.max(30, ent.mvIni.length) }, (_, i) => ent.mvIni[i] || "");
       });
     }
     guardarCreaciones(); estado.creaciones = CREA; guardar(); listarCrit(); listarCaja(); dibujar(); pintar();
@@ -32829,7 +32866,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const viejas = new Map(ent.pf.armas.map(a => [a.nombre, a]));
     const armas = datos.armas.map((a, i) => {
       const v = viejas.get(a.nombre);
-      return { ...a, usar: v ? v.usar : i < 100, el: v ? v.el : ent.t[0] || "Normal", c: v ? v.c : "FIS" };
+      const base = ent.t[0] || "Normal", tocada = v && (v.pk || v.el !== base || v.c !== "FIS");   // respeta lo que hayas cambiado a mano
+      return { ...a, usar: v ? v.usar : i < 100, ...(tocada ? { el: v.el, c: v.c } : estiloArma(a, base)), pk: true };
     });
     ent.pf.armas.filter(v => !armas.some(a => a.nombre === v.nombre)).forEach(v => ponerAtaque({ ...movimiento(v, ent.n), borrado: true }));
     const antiguas = new Map((ent.pf.extras || []).map(x => [x.nombre, x]));
@@ -32868,7 +32906,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
         || '<p class="vacio">La hoja no tiene armas con nombre y bono de ataque.</p>'}
       <h3 style="margin:12px 0 4px">Habilidades y dotes · ${marcadas(e)}/100 marcados (con las armas)</h3>
       ${(e.pf.extras || []).map((x, k) => `<div class="fila" data-extra="${k}" style="gap:6px;align-items:start;margin-top:4px">
-        <label style="flex:1"><input type="checkbox" data-c="usar"${x.usar ? " checked" : ""}> <b>${esc(x.nombre)}</b> <small>(${esc(x.grupo)})</small><br><small style="white-space:pre-line">${esc(x.desc)}</small></label>
+        <label style="flex:1"><input type="checkbox" data-c="usar"${x.usar ? " checked" : ""}> <b>${esc(x.nombre)}</b> <small>(${esc(x.grupo)})</small><br><small style="white-space:pre-line">${esc(pkDesc(x.nombre, x.desc))}</small></label>
         <select data-c="activa" aria-label="Uso de ${esc(x.nombre)}"><option value="">Pasiva</option><option value="1"${x.activa ? " selected" : ""}>Activa (ataque)</option></select></div>`).join("") || '<p class="vacio">No se han encontrado. Vuelve a importar la ficha.</p>'}</section>`).join("");
   }
   const abrir = () => {
@@ -32919,6 +32957,10 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const b = document.createElement("button"); b.type = "button"; b.textContent = "🎲 Fichas Pathfinder"; b.onclick = abrir;
     $(id).after(b);
   });
+  // Con 30 huecos o más, los huecos y la barra de ataques se desplazan con una barra visible.
+  document.head.insertAdjacentHTML("beforeend", `<style>#smHuecos{max-height:260px;overflow-y:auto;padding-right:4px}
+#smHuecos,#ataques .aq-lista{scrollbar-width:thin!important;scrollbar-color:var(--laton) #ffffff14!important}</style>`);
+
   // Las pasivas se leen como texto dentro de la ventana de ficha del personaje.
   const enFicha = () => {
     const cuerpo = $("fichaCuerpo");
@@ -32928,8 +32970,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     if (!c || c.g !== "Pathfinder") return;
     const suyas = (CREA.ent[c.cid]?.pf.extras || []).filter(x => x.usar);
     const magia = suyas.filter(x => x.nivel != null), pasivas = suyas.filter(x => x.nivel == null && !x.activa);
-    const tarjeta = (x, color, extra = "") => `<div style="border:1px solid #ffffff1a;border-left:4px solid ${color};border-radius:9px;padding:8px 10px;background:#171a20;overflow-wrap:anywhere"><b>${esc(x.nombre)}</b>${extra}${x.desc
-      ? `<div style="margin-top:4px;font-size:12px;line-height:1.45;color:#c3c7cf;white-space:pre-line">${esc(x.desc)}</div>` : ""}</div>`;
+    const tarjeta = (x, color, extra = "") => `<div title="Pathfinder: ${esc(x.desc || "sin descripción")}" style="border:1px solid #ffffff1a;border-left:4px solid ${color};border-radius:9px;padding:8px 10px;background:#171a20;overflow-wrap:anywhere"><b>${esc(x.nombre)}</b>${extra}${pkDesc(x.nombre, x.desc)
+      ? `<div style="margin-top:4px;font-size:12px;line-height:1.45;color:#c3c7cf;white-space:pre-line">${esc(pkDesc(x.nombre, x.desc))}</div>` : ""}</div>`;
     const seccion = (titulo, color, lista, extra) => lista.length ? `<section data-pf-hab style="grid-column:1/-1"><h2 style="color:${color}">${titulo} (${lista.length})</h2>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px;align-items:start">${lista.map(x => tarjeta(x, color, extra?.(x))).join("")}</div></section>` : "";
     if (!magia.length && !pasivas.length) return;
