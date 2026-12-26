@@ -1040,7 +1040,7 @@ button.rc-add:hover{background:linear-gradient(#f0cc62,#d1a63c);border-color:#f0
 @keyframes barraVida{from{width:var(--de)}}
 /* barra ampliada (sin texto) mientras baja la vida */
 .token.bajando-vida{z-index:7}
-.vida-grande{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);width:176px;height:30px;box-sizing:border-box;overflow:hidden;border-radius:999px;border:2px solid #fff;background:#0b0d10ee;box-shadow:0 0 0 1px #000,0 2px 6px #0008;pointer-events:none;z-index:6}
+body.sin-barras .barra-pm{display:none}.token .barra-pm{position:absolute;left:8%;width:84%;bottom:-3px;z-index:2}#listaCaja .rc-del{display:none}.barra-pm{display:block;height:5px;background:#000a;border-radius:4px;overflow:hidden}.barra-pm i{display:block;height:100%;background:#3d8bff}.ini .barra-pm{grid-area:vida;align-self:end;transform:translateY(6px)}.vida-grande{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);width:176px;height:30px;box-sizing:border-box;overflow:hidden;border-radius:999px;border:2px solid #fff;background:#0b0d10ee;box-shadow:0 0 0 1px #000,0 2px 6px #0008;pointer-events:none;z-index:6}
 .vida-grande i{display:block;height:100%}
 @keyframes vidaGrande{0%{opacity:0}6%,88%{opacity:1}100%{opacity:0}}
 body.sin-anim .vida-grande,body.sin-barras .vida-grande{display:none}
@@ -4182,7 +4182,7 @@ body.sin-anim #pestanas button{transition:none}
     <div class="fila">Añadir al equipo <select id="equipoDestino" style="flex:1" aria-label="Equipo al que se añade"></select></div>
     <label class="fila" id="filaSalida" title="Al pulsar una criatura, el siguiente toque en el mapa decide en qué casilla sale"><input id="elegirSalida" type="checkbox" checked> Elegir en el mapa la casilla donde salen</label>
     <div class="fila" id="avisoSalida" hidden><span id="txtSalida" style="flex:1"></span><button type="button" id="btnCancelarSalida">Cancelar</button></div>
-    <div class="seg" role="group" aria-label="Tipo de criatura"><button type="button" data-seg="tipoCrear" data-v="pokemon" aria-pressed="true">Pokémon</button><button type="button" data-seg="tipoCrear" data-v="yokai" aria-pressed="false">Yokai</button><button type="button" data-seg="tipoCrear" data-v="aliado" aria-pressed="false">Aliado</button><button type="button" data-seg="tipoCrear" data-v="generico" aria-pressed="false">Genérico</button><button type="button" data-seg="tipoCrear" data-v="creacion" aria-pressed="false">Creación</button></div>
+    <div class="seg" role="group" aria-label="Tipo de criatura"><button type="button" data-seg="tipoCrear" data-v="pokemon" aria-pressed="true">Pokémon</button><button type="button" data-seg="tipoCrear" data-v="yokai" aria-pressed="false">Yokai</button><button type="button" data-seg="tipoCrear" data-v="aliado" aria-pressed="false">Aliado</button><button type="button" data-seg="tipoCrear" data-v="generico" aria-pressed="false">Genérico</button><button type="button" data-seg="tipoCrear" data-v="creacion" aria-pressed="false">Creación</button><button type="button" data-seg="tipoCrear" data-v="pathfinder" aria-pressed="false">Pathfinder</button></div>
     <input type="hidden" id="tipoCrear" value="pokemon">
     <select id="rolCrit" class="sel-rol" aria-label="Categoría de criatura"></select>
     <div class="fila busca"><input id="qCrit" type="search" placeholder="Buscar Pokémon…" aria-label="Buscar criatura" autocomplete="off"><span id="nCrit" class="cuenta" aria-live="polite"></span></div>
@@ -4493,7 +4493,7 @@ body.sin-anim #pestanas button{transition:none}
       <label class="eq-campo eq-nivel"><span>Nivel</span><input id="cajaNivel" type="number" value="50" min="1" max="100" aria-label="Nivel"></label>
       <label class="eq-campo eq-carp"><span>Guardar en</span><select id="cajaCarpeta" aria-label="Carpeta donde se guarda"></select></label>
     </div>
-    <div class="seg" role="group" aria-label="Tipo de criatura"><button type="button" data-seg="tipoCaja" data-v="pokemon" aria-pressed="true">Pokémon</button><button type="button" data-seg="tipoCaja" data-v="yokai" aria-pressed="false">Yokai</button><button type="button" data-seg="tipoCaja" data-v="aliado" aria-pressed="false">Aliado</button><button type="button" data-seg="tipoCaja" data-v="generico" aria-pressed="false">Genérico</button><button type="button" data-seg="tipoCaja" data-v="creacion" aria-pressed="false">Creación</button></div>
+    <div class="seg" role="group" aria-label="Tipo de criatura"><button type="button" data-seg="tipoCaja" data-v="pokemon" aria-pressed="true">Pokémon</button><button type="button" data-seg="tipoCaja" data-v="yokai" aria-pressed="false">Yokai</button><button type="button" data-seg="tipoCaja" data-v="aliado" aria-pressed="false">Aliado</button><button type="button" data-seg="tipoCaja" data-v="generico" aria-pressed="false">Genérico</button><button type="button" data-seg="tipoCaja" data-v="creacion" aria-pressed="false">Creación</button><button type="button" data-seg="tipoCaja" data-v="pathfinder" aria-pressed="false">Pathfinder</button></div>
     <input type="hidden" id="tipoCaja" value="pokemon">
     <select id="rolCaja" class="sel-rol" aria-label="Categoría de criatura"></select>
     <div class="fila busca"><input id="qCaja" type="search" placeholder="Buscar Pokémon…" aria-label="Buscar criatura" autocomplete="off"><span id="nCaja" class="cuenta" aria-live="polite"></span></div>
@@ -15435,7 +15435,7 @@ function cerrarUso(att, m, r) {                        // final del uso de un mo
   }
   att.seg = att.ult === m.n ? (att.seg || 1) + 1 : 1; att.ult = m.n; att.ultOrg = m.org || "pokemon"; att.usoTurno = true; if (enCombate()) att.yaUso = 1;
   att.ultimoFallo = !!(r && r.fallo);
-  const libre = cuentaAcciones(att) ? usoLibre(att, m) : null;
+  const libre = cuentaAcciones(att) ? usoLibre(att, m) || (costePM(att, m) > 0 ? "gratisPM" : null) : null;
   if (enCombate() && esAtaquePrio(att, m)) (att.cdPrio ||= {})[m.n] = att.nTurnos || 0;
   if (libre) att[libre] = true;
   if (libre === "gratisBrom") (att.cdBrom ||= {})[m.n] = att.nTurnos || 0;
@@ -16181,7 +16181,7 @@ function resolverBase(att, m, objetivos, nota) {
   const golpear = t => {
     if (E.curaAliado && mismoBando(t, att)) { curarVida(t, typeof E.curaAliado === "function" ? E.curaAliado(t, base) : pctPS(t, E.curaAliado), m.n); return; }   // Bola de polen: a los aliados los cura en vez de dañarlos
     const pielMilagro = habDef(t) === "piel milagro" && !HACEN_DANO.includes(m.c) && !mismoBando(att, t), pielD100 = pielMilagro ? d100() : null;
-    const muro = mag && habDef(t) === "muro especial" && !mismoBando(att, t) && (t.muroTurno == null || (t.nTurnos || 0) - t.muroTurno >= 3);   // Muro especial: defiende un especial con la física
+    const muro = mag && (t.espejo || habDef(t) === "muro especial" && (t.muroTurno == null || (t.nTurnos || 0) - t.muroTurno >= 3)) && !mismoBando(att, t);   // Muro especial: defiende un especial con la física
     const magT = mag && !muro, nomDef = magT ? "MA" : "FA";
     const D = ignoraDef ? defensasBase(t) : t, baseDefensa = magT ? D.cam : D.ca,
       bonoCobertura = !pegadoPara(att, m, t) && terrenoEnHuella(t, t.x, t.y, "hierba") ? 2 : 0,
@@ -17695,7 +17695,7 @@ function pintarIniciativa() {
       <span class="pos">${activa ? "▶" : i + 1}</span>
         <b><span class="ini-nombre">${esc(t.nombre)} <span class="ei">${iconosEstados(t)}</span></span>${cual || etapas ? `<small class="ini-etapas">${esc([cual, etapas].filter(Boolean).join(" · "))}</small>` : ""}</b>
       <span class="hp"><i style="width:${pct}%;background:${colorVida(pct)}${animVida(t.id, pct)}"></i><em>${pct}%</em></span>
-      <span class="num">${t.ini}</span>${activa && enCombate() ? `<small class="acc-turno" title="Acciones que quedan este turno">Acciones ${puntosAcc(t)}</small>` : ""}${!extra && estado.ultimoMov && estado.ultimoMov.id === t.id && t.movido ? `<button class="undo" data-deshacer="${t.id}" title="Devuelve a ${esc(t.nombre)} a su casilla anterior y le restituye el movimiento de este turno">↩ Deshacer</button>` : ""}</div>`;
+      ${barraMagia(t)}<span class="num">${t.ini}</span>${activa && enCombate() ? `<small class="acc-turno" title="Acciones que quedan este turno">Acciones ${puntosAcc(t)}</small>` : ""}${!extra && estado.ultimoMov && estado.ultimoMov.id === t.id && t.movido ? `<button class="undo" data-deshacer="${t.id}" title="Devuelve a ${esc(t.nombre)} a su casilla anterior y le restituye el movimiento de este turno">↩ Deshacer</button>` : ""}</div>`;
   }).join("");
   if (o.length) $("orden").insertAdjacentHTML("afterbegin", '<div class="ini-cab" aria-hidden="true"><span>#</span><span>Pokémon</span><span>PS</span><span>Inic.</span></div>');
   if (proxima) {
@@ -20023,12 +20023,14 @@ function montarMenus(cont, grupos, antes = "") {
     else cont._abiertos.delete(k);
   }, true);
 }
-const entidadEsTipo = (c, tipo) => tipo === "pokemon" ? c.g === "Pokémon" : tipo === "yokai" ? c.g === "Yokai" : tipo === "aliado" ? c.g === "Aliado" : tipo === "generico" ? c.g === "Genérico" : tipo === "pathfinder" ? c.g === "Pathfinder" && !c.borrado : tipo === "creacion" && c.g === "Creación" && !c.borrado;
+const entidadEsTipo = (c, tipo) => tipo === "pokemon" ? c.g === "Pokémon" : tipo === "yokai" ? c.g === "Yokai" : tipo === "aliado" ? c.g === "Aliado" : tipo === "generico" ? c.g === "Genérico" : tipo === "pathfinder" ? c.g === "Pathfinder" && c.propia && !c.borrado : tipo === "creacion" && c.g === "Creación" && !c.borrado;
 const detalleEntidad = c => c.g === "Pathfinder" ? "Pathfinder · personaje" : c.g === "Creación" ? "Creación · hecha por ti" : c.g === "Yokai" ? `Yokai · Animax +${c.animax}/turno` : c.g === "Aliado" ? `Aliado · Ulti +${c.ulti}/turno` : c.g === "Genérico" ? "Genérico · todo a mano" : "Pokémon";
 //#endregion
 
 //#region 16.4 Lista de criaturas (Criaturas y Equipo): menús por generación o búsqueda
 const dexHtml = c => c.dex ? `<i class="dex" title="Número de Pokédex">#${String(c.dex).padStart(3, "0")}</i>` : "";   // solo los Pokémon tienen número
+let critOcultas = new Set();
+const guardarOcultas = () => { try { localStorage.setItem("critOcultas", JSON.stringify([...critOcultas])); } catch {} };
 const filaCrit = (i, q, [txt, titulo, aria]) => `<div class="pj rc" style="${estiloTipos(CRIT[i].t)}">${embTipos(CRIT[i].t, CRIT[i].n)}<div class="rc-t"><b>${dexHtml(CRIT[i])}${q ? resaltarTxt(CRIT[i].n, q) : esc(CRIT[i].n)}</b><small>${detalleEntidad(CRIT[i])}</small><span>${chips(CRIT[i].t.filter(Boolean))}</span><span class="roles">${rolesHtml(i)}</span>${miniStats(CRIT[i])}</div>
       <button data-i="${i}" class="rc-add" title="${titulo}" aria-label="${aria} ${esc(CRIT[i].n)}">${txt}</button></div>`;
 // Las listas completas de especies (cientos de filas) se crean por tandas al desplazarse: todas a la vez ralentizaban el juego entero.
@@ -20049,7 +20051,7 @@ function listarCriaturas({ cont: idCont, q: idQ, n: idN, tipo, boton, nota }) {
   cont.onscroll = null;
   const selRol = $(idCont === "listaCrit" ? "rolCrit" : "rolCaja");
   if (!selRol.options.length) { selRol.innerHTML = opcionesCat(ROLES_CRIATURA, false, "Todas las categorías"); selRol.onchange = () => listarCriaturas({ cont: idCont, q: idQ, n: idN, tipo: $(idCont === "listaCrit" ? "tipoCrear" : "tipoCaja").value, boton, nota }); }
-  const rol = selRol.value, conRol = i => !rol || categoriasCriatura(i).includes(rol);
+  const rol = selRol.value, visible = i => idCont !== "listaCrit" || !critOcultas.has(CRIT[i].n), conRol = i => visible(i) && (!rol || categoriasCriatura(i).includes(rol));
   if (rol) {                                                   // con categoría elegida: salen todas las que la cumplen
     const base = q ? buscarEspecies(tipo, q, CRIT.length).res : CRIT.map((c, i) => i).filter(i => entidadEsTipo(CRIT[i], tipo) && !(tipo === "pokemon" && /^(?:m\.|mega )/i.test(CRIT[i].n)));
     const todos = base.filter(conRol);
@@ -20061,18 +20063,18 @@ function listarCriaturas({ cont: idCont, q: idQ, n: idN, tipo, boton, nota }) {
   }
   if (!q && tipo === "pokemon") {                          // sin búsqueda: solo las generaciones; las criaturas no salen hasta elegir una
     $(idN).textContent = "";
-    const todos = GEN_LISTAS.flatMap(g => g.lista);       // sin fichas de generación: salen todos, en orden de Pokédex
+    const todos = GEN_LISTAS.flatMap(g => g.lista).filter(visible);       // sin fichas de generación: salen todos, en orden de Pokédex
     $(idN).textContent = String(todos.length);
     filasPorTandas(cont, todos, i => filaCrit(i, "", boton));
     return;
   }
   if (!q && tipo !== "generico") {                         // Yokai y aliados: son pocos, se ven todos
-    const todos = CRIT.map((c, i) => i).filter(i => entidadEsTipo(CRIT[i], tipo));
+    const todos = CRIT.map((c, i) => i).filter(i => entidadEsTipo(CRIT[i], tipo) && visible(i));
     $(idN).textContent = String(todos.length);
     cont.innerHTML = todos.map(i => filaCrit(i, "", boton)).join("");
     return;
   }
-  const { res, total } = buscarEspecies(tipo, q);
+  const hallado = buscarEspecies(tipo, q, CRIT.length).res.filter(visible), res = hallado.slice(0, 25), total = hallado.length;
   $(idN).textContent = total > res.length ? res.length + " de " + total : total ? String(total) : "";
   cont.innerHTML = res.map(i => filaCrit(i, q, boton)).join("") || '<p class="vacio">Sin resultados.</p>';
 }
@@ -20162,6 +20164,9 @@ function miniStats(c) {
   const n = ["PS", "Atq", "Def", "Esp", "Def.Esp", "Vel"];
   return `<span class="stats6" title="${c.s.map((v, i) => n[i] + " " + Math.round(v)).join(" · ")}">${c.s.slice(0, 6).map(v => `<i style="--h:${Math.max(10, Math.min(100, Math.round(v / 180 * 100)))}%"></i>`).join("")}</span>`;
 }
+function pmDe(t) { const p = t && t.f && t.f.pf; return p && p.pm && +p.pm.max ? { max: +p.pm.max, q: Math.max(0, p.pm.max - (+p.pm.gasto || 0)) } : null; }
+function barraMagia(t) { const v = pmDe(t); return v ? `<span class="barra-pm" title="PM ${v.q}/${v.max}"><i style="width:${Math.min(100, v.q / v.max * 100)}%"></i></span>` : ""; }
+let costePM = () => 0;          // lo define la automatización de las hojas
 function barraPS(a, m) {
   const pct = m ? Math.max(0, Math.min(100, Math.round(a / m * 100))) : 0, col = colorVida(pct);
   return `<span class="tk-barra"><i style="width:${pct}%;background:${col}"></i></span>`;
@@ -20812,6 +20817,8 @@ function colocarSalida(x, y) {
   guardar();
 }
 function añadirCrit(e) {
+  const x = e.target.closest("button[data-quitar]");
+  if (x) { critOcultas.add(CRIT[+x.dataset.quitar].n); guardarOcultas(); x.closest(".pj").remove(); listarCrit(); return; }
   const b = e.target.closest("button[data-i]"); if (!b) return;
   const i = +b.dataset.i;
   if (!sacarToken(i, $("equipoDestino").value)) return;
@@ -22485,11 +22492,11 @@ const MOV_Y_IDX = new Map(); MOV_YOKAI_DATA.forEach((m, i) => { const k = m.n.to
 const MOV_A_IDX = new Map(); MOV_ALIADO_DATA.forEach((m, i) => { const k = m.n.toLowerCase(); if (!MOV_A_IDX.has(k)) MOV_A_IDX.set(k, MOV_POKEMON.length + MOV_YOKAI_DATA.length + i); });
 const indiceMov = (t, n, origen) => {
   const k = (n || "").toLowerCase(), org = origen || (t && ((t.mvCopias && t.mvCopias[k]) || (t.mvAprendidos && t.mvAprendidos[k])));
-  if (org === "creacion" || (!org && esGenerico(t) && MOV_C_IDX.has(k))) return MOV_C_IDX.get(k);
+  if (org === "creacion" || (!org && (esGenerico(t) || t?.f?.pf) && MOV_C_IDX.has(k))) return MOV_C_IDX.get(k);
   if (org) return (org === "yokai" ? MOV_Y_IDX : org === "aliado" ? MOV_A_IDX : MOV_IDX).get(k);
   return esGenerico(t) ? (MOV_IDX.get(k) ?? MOV_Y_IDX.get(k) ?? MOV_A_IDX.get(k)) : (esYokai(t) ? MOV_Y_IDX : esAliado(t) ? MOV_A_IDX : MOV_IDX).get(k);
 };
-const indicesMovDe = t => esGenerico(t) ? [...MOV_IDX.values(), ...MOV_Y_IDX.values(), ...MOV_A_IDX.values(), ...[...MOV_C_IDX.values()].filter(i => !MOV[i].borrado)] : esYokai(t) ? MOV_Y_IDX.values() : esAliado(t) ? MOV_A_IDX.values() : MOV_IDX.values();
+const indicesMovDe = t => esGenerico(t) || t?.f?.pf ? [...MOV_IDX.values(), ...MOV_Y_IDX.values(), ...MOV_A_IDX.values(), ...[...MOV_C_IDX.values()].filter(i => !MOV[i].borrado)] : esYokai(t) ? MOV_Y_IDX.values() : esAliado(t) ? MOV_A_IDX.values() : MOV_IDX.values();
 D.crit.forEach((c, i) => { const r = EX.cri[i] || []; c.h = [r[0], r[1], r[2]].map(j => j >= 0 ? EX.ab[j][0] : ""); c.tm = r[3]; c.pe = r[4]; });
 const oricorioElectrico = CRIT.find(c => c.n === "Oricorio");
 if (oricorioElectrico) {
@@ -24220,6 +24227,8 @@ function tarjetaSel(s) {
         <div class="fs-eq"><i style="background:${colorEq(s)}"></i>${esc(etiquetaEq(s.bando))}${turno ? '<span class="tag turno">Su turno</span>' : ""}${s.vida === 0 ? '<span class="tag cae">Debilitado</span>' : ""}</div></div></div>
     <div class="fs-pv"><div class="arr"><span>Puntos de vida</span><b>${s.vida} / ${s.vidaMax}</b></div>
       ${capasTarjetaHtml(s)}<div class="fs-bar" role="meter" aria-label="Puntos de vida" aria-valuemin="0" aria-valuemax="${s.vidaMax}" aria-valuenow="${s.vida}"><i style="width:${pct}%;background-color:${col}${animVida(s.id, pct)}"></i></div></div>
+    ${(() => { const v = pmDe(s); return v ? `<div class="fs-pv"><div class="arr"><span>Puntos de magia</span><b>${v.q} / ${v.max}</b></div>
+      <div class="fs-bar" role="meter" aria-label="Puntos de magia" aria-valuemin="0" aria-valuemax="${v.max}" aria-valuenow="${v.q}"><i style="width:${Math.min(100, v.q / v.max * 100)}%;background:#3d8bff"></i></div></div>` : ""; })()}
     ${(() => { const filas = pokemonModo()
       ? [["ini", "⚡", "Velocidad", s.bIni], ["fis", "🛡", "Defensa", s.f && s.f.mej ? Math.floor(calcular(s.f).K[2]) : s.ca], ["mag", "✨", "Def. especial", s.f && s.f.mej ? Math.floor(calcular(s.f).K[4]) : s.cam]]
       : [["fis", "🛡", "Fisical armor", s.ca], ["mag", "✨", "Magic armor", s.cam], ["ini", "⚡", "Iniciativa", sg(s.bIni)]];
@@ -32637,6 +32646,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 
 <!-- #region FICHA PATHFINDER · criatura con estadísticas de Pokémon y hoja de personaje de Pathfinder -->
 <style>
+#ataques .pf-menu{display:flex;gap:10px;align-items:center;margin:0 0 6px}
+#ataques .pf-menu select{min-height:32px;max-width:100%}
 #fichaCuerpo .pf{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;min-width:0}
 #fichaCuerpo .pf>details{border:1px solid #343b47;border-radius:14px;background:#1e2229;padding:0 14px}
 #fichaCuerpo .pf>details>summary{cursor:pointer;padding:12px 0;color:#e4d18e;font:700 12px/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em}
@@ -32726,9 +32737,16 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }
 
   const copia = o => JSON.parse(JSON.stringify(o));
-  const esPF = t => !!(t && CRIT[t.ci] && CRIT[t.ci].g === "Pathfinder");
-  const entradaDe = t => CREA && CREA.ent[CRIT[t.ci].cid];
-  const CAMPOS_F = ["pf", "base", "iv", "ev", "nivel", "nat", "nat2", "tam", "gen", "hab", "obj", "obj2", "obj3", "mv", "emb", "color", "tm", "pe", "anc"];
+  // Polo y Corilar (aliados) y sus hojas (Pol IA, Corilar PJ) son el mismo personaje: ataques y PM de la hoja, estadísticas del aliado
+  const VINCULO = [["Polo", /^pol ia/i], ["Corilar", /^corilar/i]];
+  const aliadoDe = c => { const v = c && VINCULO.find(([a, re]) => c.g === "Aliado" ? c.n === a : c.g === "Pathfinder" && !c.propia && re.test(c.n)); return v && CRIT.find(x => x.g === "Aliado" && x.n === v[0]); };
+  // Las fichas Pathfinder usan las estadísticas de su aliado (Polo, Jovanni, Corilar); ataques, PM y hoja siguen siendo suyos
+  const STATS_PF = { "Jovanni Jost": "Jovanni", "Polo (PF)": "Polo", "Corilar (PF)": "Corilar" };
+  const statsDe = c => c && c.propia && CRIT.find(x => x.g === "Aliado" && x.n === STATS_PF[c.n]);
+  const esPF = t => !!(t && CRIT[t.ci] && (CRIT[t.ci].g === "Pathfinder" || aliadoDe(CRIT[t.ci])));
+  const entradaDe = t => { if (!CREA) return; const c = CRIT[t.ci]; if (c.g === "Pathfinder") return CREA.ent[c.cid];
+    const v = VINCULO.find(([a]) => a === c.n); return v && CREA.ent.find(x => x.g === "Pathfinder" && !x.propia && v[1].test(x.n)); };
+  const CAMPOS_F = ["pf", "base", "iv", "ev", "nivel", "nat", "nat2", "tam", "gen", "hab", "obj", "obj2", "obj3", "mv", "emb", "color", "tm", "pe", "anc", "baseHoja", "deHoja", "quitados"];
 
   function completar(t) {                                // primera vez que la criatura aparece: hereda la ficha guardada del personaje
     if (!esPF(t) || !t.f || t.f.pf) return;
@@ -32740,7 +32758,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const e = esPF(t) && t.f.pf && entradaDe(t);
     if (!e) return;
     e.ficha = copia(Object.fromEntries(CAMPOS_F.filter(k => t.f[k] !== undefined).map(k => [k, t.f[k]])));
-    e.n = t.nombre; e.t = t.tipos.slice();
+    if (CRIT[t.ci].g === "Pathfinder") { e.n = t.nombre; e.t = t.tipos.slice(); }
     registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones();
   }
 
@@ -32764,9 +32782,10 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const ini = mod.des + num(p.iniMisc) + ef("ini");
     const hab = {};
     HABS.forEach(([n, a, arm, entr]) => { const h = p.hab[n] || { rangos: 0, misc: 0 }, r = num(h.rangos);
-      hab[n] = entr && r < 1 ? null : r + mod[a] + (h.clase && r > 0 ? 3 : 0) + num(h.misc) + (arm ? -Math.abs(num(c.penal)) : 0) + ef("hab"); });
+      const bardo = n.startsWith("Saber (") && /bardic knowledge|conocimiento de bardo/i.test(p.rasgosClase || "") ? Math.floor(nivel / 2) : 0;
+      hab[n] = entr && r < 1 && !bardo ? null : r + bardo + mod[a] + (h.clase && r > 0 ? 3 : 0) + num(h.misc) + (arm ? -Math.abs(num(c.penal)) : 0) + ef("hab"); });
     const armas = p.armas.map(w => {
-      const a = w.tipo === "cc" ? mod.fue : mod.des, total = bab + a + tam + num(w.atq) + ef("atq");
+      const a = w.acar ? mod[w.acar] : w.tipo === "cc" ? mod.fue : mod.des, total = bab + a + tam + num(w.atq) + ef("atq");
       const dmg = (w.dcar ? mod[w.dcar] || 0 : 0) + num(w.dmisc) + ef("dano");
       const ataques = [total]; for (let x = bab - 5, y = total - 5; x > 0; x -= 5, y -= 5) ataques.push(y);
       return { total, ataques, dmg };
@@ -32810,6 +32829,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     sec("hab", "🎯 Habilidades", `<p>Rangos usados ${out("gastados")} de ${out("rangos")}</p>` + tabla(["De clase","Habilidad","Total","","Rangos","Misc."], HABS.map(([nom, a, , entr]) => `<tr><td>${chk(`hab.${nom}.clase`, nom+" de clase")}</td><td>${nom}${entr ? "*" : ""} <small>(${ABR[a]})</small>${["Arte","Artesanía","Interpretar"].includes(nom) ? txt(`hab.${nom}.esp`, "Especialidad de "+nom) : ""}</td><td>${out("hab."+nom)}</td><td>${dado("hab."+nom, nom)}</td><td>${n(`hab.${nom}.rangos`, nom+" rangos")}</td><td>${n(`hab.${nom}.misc`, nom+" misc.")}</td></tr>`)) + `<small>* Solo entrenada.</small>`) +
     sec("armas", "⚔️ Armas y ataques", tabla(["Arma","Tipo","Ataque","","Misc. atq.","Dado","Daño con","Misc. daño","Daño","","Crítico","Mult.","Alcance",""], p.armas.map((w, i) => `<tr><td>${txt(`armas.${i}.n`,"Arma")}</td><td>${sel(`armas.${i}.tipo`,[["cc","Cuerpo a cuerpo"],["dist","A distancia"],["sutil","Sutil (Des)"]],"Tipo")}</td><td>${out("atq."+i)}</td><td>${dado("atq."+i, w.n)}</td><td>${n(`armas.${i}.atq`,"Misc. ataque")}</td><td>${txt(`armas.${i}.dado`,"Dado de daño")}</td><td>${sel(`armas.${i}.dcar`,[["fue","Fuerza"],["des","Destreza"],["","Nada"]],"Característica al daño")}</td><td>${n(`armas.${i}.dmisc`,"Misc. daño")}</td><td>${out("dmg."+i)}</td><td><button type="button" data-pf-dano="${i}" title="Tirar daño" aria-label="Tirar daño">💥</button></td><td>${txt(`armas.${i}.crit`,"Crítico")}</td><td>${txt(`armas.${i}.mult`,"Multiplicador")}</td><td>${txt(`armas.${i}.alc`,"Alcance")}</td><td>${quitar("armas", i)}</td></tr>`)) + mas("armas","Arma")) +
     sec("efe", "✨ Efectos y condiciones", `<p><small>Los marcados como activos se suman a la hoja de Pathfinder.</small></p>` + tabla(["Activo","Efecto","CA","Fort","Ref","Vol","Ataque","Daño","Habil.","Inic.","Fue","Des","Con","Int","Sab","Car",""], p.efectos.map((x, i) => `<tr><td>${chk(`efectos.${i}.on`,"Activo")}</td><td>${txt(`efectos.${i}.n`,"Efecto")}</td>${["ca","fort","ref","vol","atq","dano","hab","ini",...CAR.map(a => a[0])].map(k => `<td>${n(`efectos.${i}.${k}`, k)}</td>`).join("")}<td>${quitar("efectos", i)}</td></tr>`)) + mas("efectos","Efecto")) +
+    (p.pactos ? sec("pact", "🤝 Pactos", tabla(["Nº","Pacto","Cómo funciona aquí"], p.pactos.map(x => `<tr>${x.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`))) : "") +
+    sec("auto", "🤖 Automatización: ataques en el tablero y pactos", htmlAuto(p)) +
     sec("conj", "🔮 Conjuros y puntos de magia", `<div class="pf-rej">${c("Característica de lanzador", sel("lanz.car", CAR))}${c("Nivel de lanzador", n("lanz.nivel"))}${c("PM máximos", n("pm.max"))}${c("PM gastados", n("pm.gasto"))}${c("PM restantes", out("pm"))}</div>
       ${p.conjuros.map((x, i) => `<h3>${i ? "Nivel " + i : "Trucos / oraciones"} · CD ${out("cd."+i)}</h3><div class="pf-rej">${c("Por día", txt(`conjuros.${i}.dia`))}${c("Gastados", n(`conjuros.${i}.gastados`))}${c("Conocidos", txt(`conjuros.${i}.conocidos`))}</div>${area(`conjuros.${i}.lista`, "Conjuros")}`).join("")}
       ${area("aptSort", "Aptitudes como conjuro")}`) +
@@ -32837,6 +32858,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 
   let tempMemo = 0;
   function guardarCambio(t) {
+    recalcular(t);
     if (t.id < 0) sincCaja(t);
     dibujarLuego();
     clearTimeout(tempMemo); tempMemo = setTimeout(() => { memorizar(t); }, 400);
@@ -32859,6 +32881,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     pone(t.f.pf, el.dataset.pf, v);
     actualizar($("fichaCuerpo").querySelector(".pf"), t.f.pf);
     guardarCambio(t);
+    $("fichaCuerpo").querySelectorAll('[data-a="base"]').forEach(x => { x.value = t.f.base[x.dataset.i]; });
+    actualizarFicha(t);
   }
   $("ficha").addEventListener("input", alEditar);
   $("ficha").addEventListener("change", alEditar);
@@ -32882,6 +32906,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     } else if (d.pfDano != null) {
       const w = p.armas[+d.pfDano], m = k.armas[+d.pfDano].dmg;
       tirada("Daño de " + (w.n || "arma"), String(w.dado || "").trim() + (m ? (m > 0 ? "+" : "") + m : ""));
+    } else if ("pfDescansar" in d) {
+      descansar(p); guardarCambio(t); montar(t);
     } else if (d.pfMas) {
       p[d.pfMas].push({ clases: { n: "", nivel: 1, dg: 8, rangos: 2, bab: "0.75", fort: "mala", ref: "mala", vol: "mala" }, armas: { n: "", tipo: "cc", atq: 0, dado: "1d6", dmisc: 0, crit: "20", mult: "x2", alc: "5", dcar: "fue" }, efectos: { on: true, n: "" }, recursos: { n: "", usos: 0, max: 1 } }[d.pfMas]);
       montar(t); guardarCambio(t);
@@ -32904,9 +32930,20 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 
   /* ---------- enganches con el resto del juego ---------- */
   const recalcularBase = recalcular;
-  recalcular = function (t) { completar(t); return recalcularBase.apply(this, arguments); };
+  recalcular = function (t) {
+    completar(t);
+    const pf = esPF(t) && t.f.pf;
+    if (pf) sincronizar(t);
+    const r = recalcularBase.apply(this, arguments);
+    if (pf) ajustarTablero(t);
+    return r;
+  };
   const pintarFichaBase = pintarFicha;
-  pintarFicha = function (t) { completar(t); pintarFichaBase.apply(this, arguments); if (esPF(t)) montar(t); };
+  pintarFicha = function (t) {
+    completar(t); if (esPF(t) && t.f.pf) sincronizar(t);
+    pintarFichaBase.apply(this, arguments);
+    if (esPF(t)) { montar(t); pintarSelMov(t); }
+  };
   const resumenBase = resumenFicha;
   resumenFicha = function (s) {
     let h = resumenBase.apply(this, arguments);
@@ -32924,26 +32961,535 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }
 
   NOMBRE_TIPO.pathfinder = "personaje";
-  ["tipoCrear", "tipoCaja"].forEach(id => {
-    const seg = document.querySelector(`[data-seg="${id}"]`).parentNode;
-    seg.insertAdjacentHTML("beforeend", `<button type="button" data-seg="${id}" data-v="pathfinder" aria-pressed="false">Pathfinder</button>`);
-    const barra = document.createElement("div"); barra.className = "pf-nuevo"; barra.hidden = true;
-    barra.innerHTML = `<button type="button" data-a="nuevo">＋ Nuevo personaje Pathfinder</button><button type="button" data-a="ejemplo">＋ Pol IA (ejemplo del Excel)</button>`;
-    $(id).after(barra);
-    barra.onclick = e => {
-      const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.a === "ejemplo") return crear(ejemplo(), "Pol IA", id);
-      const nombre = (prompt("Nombre del personaje:") || "").trim().slice(0, 30);
-      if (nombre) crear(nueva(), nombre, id);
+
+
+  /* #region AUTOMATIZACIÓN · los ataques de la hoja son movimientos del tablero
+     · Salen de la propia hoja: cada arma, cada línea de «Conjuros» (con su coste entre paréntesis) y cada aptitud «N/día».
+     · Lo que hace cada conjuro está en la tabla CONJUROS (una línea por conjuro). Para cambiar daño, alcance o área, edita su línea.
+     · Un conjuro que no esté en la tabla sale igualmente: gasta sus PM y su efecto lo decide el máster. */
+  const TURNOS = 3;                                     // duración de las mejoras y penalizaciones
+  const AUTO_BASE = { combate: true, curas: true, pm: true, dano: true, alcance: true };
+  const clave = s => sinTilde(String(s)).toLowerCase().trim();
+
+  // PS «de la hoja» → PS del tablero: curar o escudar 20 de 55 PG equivale a la misma parte de la vida en el tablero
+  const aTablero = (att, x) => Math.max(1, Math.round(x * att.vidaMax / pgDe(att.f.pf)));
+  const rival = (att, objs) => objs.find(o => o.vida > 0 && !mismoBando(o, att));
+  const amigo = (att, objs) => objs.find(o => o.vida > 0 && mismoBando(o, att));
+  const nivelDe = att => att.f.pf.clases.reduce((a, c) => a + num(c.nivel), 0);
+
+  function cambia(m, lista, st, d, turnos = TURNOS) {   // st: 1 Atq · 2 Def · 3 Esp · 4 Def.esp · 5 Vel · 6 Precisión
+    const vivosL = lista.filter(t => t && t.vida > 0); if (!vivosL.length) return;
+    if (d > 0 && lanzador && lanzador.f.pf.buffos) d++;   // pacto «Mejores buffos»
+    const foto = fotoEtapas(vivosL);
+    vivosL.forEach(t => { const l = cambiarEtapas(t, { st, d }); if (l) log(l, true); });
+    registrarTemporal(foto, m, turnos);
+  }
+  const estadoA = (att, lista, k, manual) => lista.filter(t => t && t.vida > 0).forEach(t => { const l = ponerEstado(t, k, att, manual); if (l) log(l, true); });
+  function escudo(att, t, hoja) {
+    const n = aTablero(att, hoja);
+    t.capas = Array.isArray(t.capas) ? t.capas : [];
+    t.sigCapa = Math.max(Number(t.sigCapa) || 0, 0, ...t.capas.map(c => Number(c.id) || 0)) + 1;
+    t.capas.push({ id: t.sigCapa, k: "escudo", n: 0, max: n, val: n });
+    log(`🛡 ${esc(t.nombre)} recibe un escudo de ${n}.`, true);
+  }
+  const danoCarta = (att, lista, dado, motivo) => lista.forEach(t => perderVida(t, aTablero(att, tirarDado(dado).total), motivo, att.id));
+  const enemigosDe = att => vivos().filter(t => !mismoBando(t, att));
+  const libreAlAzar = att => { for (let i = 0; i < 80; i++) { const x = Math.floor(Math.random() * (COLUMNAS - att.anc + 1)), y = Math.floor(Math.random() * (FILAS - att.anc + 1)); if (!solapa(att, x, y)) { att.x = x; att.y = y; fijarAncla(att); return true; } } return false; };
+  const manual = texto => (att, m) => log(`📣 <b>${esc(m.n)}</b>: ${texto} <small>(lo resuelve el máster)</small>`, true);
+
+  const juntar = (a, lista) => lista.forEach(t => {              // los coloca en las casillas libres más cercanas al usuario
+    const sitios = [];
+    for (let x = 0; x <= COLUMNAS - t.anc; x++) for (let y = 0; y <= FILAS - t.anc; y++) if (!solapa(t, x, y)) sitios.push([Math.hypot(x - a.x, y - a.y), x, y]);
+    const s = sitios.sort((p, q) => p[0] - q[0])[0];
+    if (s) { t.x = s[1]; t.y = s[2]; fijarAncla(t); log(`🌀 ${esc(t.nombre)} aparece junto a ${esc(a.nombre)}.`, true); }
+  });
+  const CARTAS = [
+    ["The Fool", "teletransporta al usuario", a => libreAlAzar(a)],
+    ["The Magician", "sus próximos ataques van teledirigidos", a => estadoA(a, [a], "fijarblanco", true)],
+    ["The High Priestess", "un rayo de luz cae sobre el enemigo con más vida (1d12)", a => danoCarta(a, enemigosDe(a).sort((x, y) => y.vida - x.vida).slice(0, 1), "1d12", "The High Priestess")],
+    ["The Empress", "+5 al ataque y +4 de velocidad", (a, m) => { cambia(m, [a], [6], 2, 4); cambia(m, [a], [5], 2, 2); }],
+    ["The Emperor", "teletransporta a un enemigo junto al usuario", (a, m) => juntar(a, enemigosDe(a).slice().sort((x, y) => distPies(a, x) - distPies(a, y)).slice(0, 1))],
+    ["The Hierophant", "20 de escudo", a => escudo(a, a, 20)],
+    ["The Lovers", "+40 de vida", a => curarVida(a, aTablero(a, 40), "The Lovers")],
+    ["The Chariot", "invencibilidad y daño por contacto 1d6", a => { proteger(a, { n: "The Chariot" }, [a]); log("Quien lo toque recibe 1d6 (lo aplica el máster).", true); }],
+    ["Justice", "un enemigo recibe el mismo daño que el usuario durante 1 turno", manual("el máster elige el enemigo y le copia el daño.")],
+    ["The Hermit", "quita 2d100 de dinero", a => log(`🪙 Se quitan ${tirarDado("2d100").total} monedas.`, true)],
+    ["Wheel of Fortune", "tira 3d20 y pasarán cosas", a => log(`🎡 3d20: ${tirarDado("3d20").tiradas.join(", ")}.`, true)],
+    ["Strength", "+5 a las defensas 1 turno", (a, m) => cambia(m, [a], [2, 4], 2, 1)],
+    ["The Hanged Man", "vuelo 2 turnos", (a, m) => { estadoA(a, [a], "levitando", true); if (a.est && a.est.levitando) a.est.levitando.hasta = (estado.ronda || 1) + 2; }],
+    ["Death", "2d12 a todo", a => danoCarta(a, vivos(), "2d12", "Death")],
+    ["Temperance", "pierde 5 de vida y gana 20 de oro", a => { perderVida(a, aTablero(a, 5), "Temperance"); a.f.pf.dinero.po = num(a.f.pf.dinero.po) + 20; }],
+    ["The Devil", "duplica el ataque", (a, m) => cambia(m, [a], [1, 3], 2)],
+    ["The Tower", "explosiones aleatorias de 2d6", a => { const v = vivos(); for (let i = 0; i < 3 && v.length; i++) danoCarta(a, v.splice(Math.floor(Math.random() * v.length), 1), "2d6", "The Tower"); }],
+    ["The Stars", "teletransporta a todos los enemigos al mismo sitio", a => juntar(a, enemigosDe(a))],
+    ["The Moon", "confunde a todos los enemigos", a => estadoA(a, enemigosDe(a), "confuso")],
+    ["The Sun", "regenera 20 de vida, 10 de escudo y confunde a los enemigos", a => { curarVida(a, aTablero(a, 20), "The Sun"); escudo(a, a, 10); estadoA(a, enemigosDe(a), "confuso"); }],
+    ["Judgement", "invoca un pobre (da recompensas al donarle)", manual("aparece un pobre.")],
+    ["The World", "para el tiempo 12 segundos (2 turnos)", a => { a.zawardoTurnoExtra = true; log(`⏱️ ${esc(a.nombre)} gana un turno adicional (el segundo lo concede el máster).`, true); }]
+  ];
+
+  let lanzador = null;                                  // quien está lanzando (curaAliado solo recibe el objetivo)
+  const curaMagia = () => {
+    const att = lanzador;
+    return Math.round(att.vidaMax * (att.f.pf.auto.curas ? 0.375 : 0.25));
+  };
+  // tipo · categoría · potencia · alcance (pies) · área · radio · precisión · texto · efecto
+  const E = (el, ar, a1, e, uso, extra) => ({ el, c: "Estado", d: 0, ar, a1, pc: 100, e, uso, ...extra });
+  const D = (el, c, d, ar, a1, e, extra) => ({ el, c, d, ar, a1, pc: 100, e, ...extra });
+  const CONJUROS = {
+    "robar vida": D("Siniestro", "FIS", 70, "1 Enemigo", 5, "Recupera la mitad del daño hecho.", { o: "CA" }),
+    "pacto de sangre": E("Siniestro", "Usuario", 0, "Sacrifica un 10% de PS: +Ataque (3 turnos).", (a, m) => { perderVida(a, Math.ceil(a.vidaMax / 10), m.n); cambia(m, [a], [1], 2); }),
+    "meditar": E("Normal", "Usuario", 0, "+Ataque durante 2 turnos (no acumulable).", (a, m) => { if ((a.medita || 0) > (estado.ronda || 1)) return log("Meditar ya está activo.", true); a.medita = (estado.ronda || 1) + 2; cambia(m, [a], [1], 2, 2); }),
+    "electrico": E("Electrico", "Usuario", 0, "El siguiente ataque hace el doble y recibes la mitad.", a => { a.electrico = true; log(`⚡ ${esc(a.nombre)} carga su siguiente ataque.`, true); }),
+    "espejo magico": E("Acero", "Usuario", 0, "El próximo ataque especial recibido se defiende con la defensa física.", a => { a.espejo = true; log(`🪞 ${esc(a.nombre)} levanta un espejo mágico.`, true); }),
+    "inspire courage": E("Normal", "Aliados", 30, "Aliados a 30 pies: +Ataque, +At. esp. y +Precisión (3 turnos).", (a, m, o) => cambia(m, o, [1, 3, 6], 1)),
+    "countersong": E("Normal", "Aliados", 30, "Protege a los aliados de 1 ataque de estado (efectos sónicos).", (a, m, o) => proteger(a, m, o, null, { soloEstado: true })),
+    "distraction": E("Normal", "Aliados", 30, "Protege a los aliados de 1 ataque de estado (efectos visuales).", (a, m, o) => proteger(a, m, o, null, { soloEstado: true })),
+    "fascinate": E("Psiquico", "Contringantes", 30, "Distrae hasta 3 enemigos a 30 pies: pierden su turno.", (a, m, o) => estadoA(a, o.filter(t => t.vida > 0 && distPies(a, t) <= m.a1).sort((x, y) => distPies(a, x) - distPies(a, y)).slice(0, 3), "amedrentado"), { pc: 90, o: "Magi" }),
+    "inspire competence": E("Normal", "1 Aliado", 30, "+3 a las habilidades de un aliado con hoja (hasta descansar).", (a, m, o) => {
+      const t = amigo(a, o); if (!t) return;
+      if (t.f.pf) t.f.pf.efectos.push({ on: true, n: "Inspire Competence", hab: 3 });
+      log(`📣 ${esc(t.nombre)} recibe +3 a las habilidades.`, true); }),
+    "suggestion": E("Psiquico", "1 Enemigo", 30, "Sugestiona a un enemigo fascinado: queda confuso.", (a, m, o) => estadoA(a, [rival(a, o)], "confuso"), { pc: 90, o: "Magi" }),
+    "unwitting ally": E("Hada", "1 Enemigo", 30, "El objetivo cree que el usuario es su amigo (queda enamorado).", (a, m, o) => estadoA(a, [rival(a, o)], "enamorado", true), { pc: 90, o: "Magi" }),
+    "oath of anonymity": E("Siniestro", "Usuario", 0, "Nadie sabe quién eres: quedas invisible hasta que ataques.", a => estadoA(a, [a], "invisible", true)),
+    "haunted fey aspect": E("Fantasma", "Usuario", 0, "Aspecto de loco: +Defensa y +Def. esp. (3 turnos).", (a, m) => cambia(m, [a], [2, 4], 1)),
+    "dancing lights": E("Luz", "Usuario", 0, "Crea luces o antorchas.", manual("aparecen luces.")),
+    "read magic": E("Psiquico", "Usuario", 0, "Lee escritura mágica.", manual("puede leer magia.")),
+    "spark": D("Fuego", "ESP", 30, "1 Objetivo", 30, "Activa explosivos.", { o: "Magi" }),
+    "duelist's parry": E("Acero", "Usuario", 0, "Parry: detiene el próximo ataque.", (a, m) => proteger(a, m, [a])),
+    "hideous laughter": E("Hada", "1 Enemigo", 30, "Se ríe tanto que pierde un turno.", (a, m, o) => estadoA(a, [rival(a, o)], "amedrentado"), { pc: 90, o: "Magi" }),
+    "deja vu": E("Psiquico", "1 Enemigo", 30, "El objetivo tiene que repetir su último ataque.", (a, m, o) => {
+      const t = rival(a, o); if (!t || !t.ult) return log("No hay un ataque anterior que repetir.", true);
+      t.est ||= {}; t.est.otraVez = { mov: t.ult, hastaTurno: (t.nTurnos || 0) + 1 };
+      log(`🔁 ${esc(t.nombre)} debe repetir <b>${esc(t.ult)}</b>.`, true); }, { pc: 90, o: "Magi" }),
+    "darting duplicate": E("Fantasma", "Usuario", 0, "Doble imagen: +Defensa y +Def. esp. (3 turnos).", (a, m) => cambia(m, [a], [2, 4], 2)),
+    "coin shot": D("Acero", "ESP", 45, "1 Objetivo", 30, "Lanza una moneda como proyectil.", { o: "CA" }),
+    "magia sagrada": D("Luz", "ESP", 80, "1 Objetivo", 30, "Daña a los enemigos; a un aliado le cura PS.", { o: "Magi", curaAliado: true }),
+    "controlar": E("Psiquico", "1 Enemigo", 30, "Controlas a un enemigo durante 1 turno.", (a, m, o) => {
+      estadoA(a, [rival(a, o)], "confuso"); }, { pc: 90, o: "Magi" }),
+    "heroism": E("Normal", "1 Aliado", 30, "+Ataque, +At. esp. y +Precisión a un aliado (3 turnos).", (a, m, o) => cambia(m, [amigo(a, o)], [1, 3, 6], 1)),
+    "pugwampi's grace": E("Siniestro", "1 Enemigo", 30, "Mala suerte: −Precisión 2 niveles (3 turnos).", (a, m, o) => cambia(m, [rival(a, o)], [6], -2), { pc: 90, o: "Magi" }),
+    "tactical miscalculation": E("Psiquico", "1 Enemigo", 30, "Desconcierta: −Velocidad (3 turnos).", (a, m, o) => {
+      cambia(m, [rival(a, o)], [5], -1); }, { pc: 90, o: "Magi" }),
+    "path of glory": E("Luz", "Area", 30, "Área que cura un 5% de PS por turno a los aliados (5 turnos).", (a, m) => {
+      if (!zonaAtaque || !zonaAtaque.length) return;
+      (estado.zonas ||= []).push({ id: (estado.sigZona = (estado.sigZona || 0) + 1), celdas: zonaAtaque.slice(), color: "#ffe27a", pct: a.f.pf.auto.curas ? 7.5 : 5, cura: true, eq: a.bando, hasta: (estado.ronda || 1) + 5, de: a.id, n: m.n });
+      log(`✨ <b>${esc(m.n)}</b> deja un camino de luz que cura.`, true); }, { a2: 5 }),
+    "cartas": E("Fantasma", "Usuario", 0, "Roba una de las 22 cartas del tarot y aplica su efecto.", (a, m) => {
+      const i = Math.floor(Math.random() * CARTAS.length), [n, t, f] = CARTAS[i];
+      log(`🃏 ${esc(a.nombre)} roba <b>${i + 1}. ${esc(n)}</b>: ${esc(t)}.`, true); f(a, m); }),
+    "blanco": D("Luz", "ESP", 90, "Area", 30, "Estallido de luz en área.", { a2: 5, o: "Magi" }),
+    "negro": D("Siniestro", "ESP", 90, "Area", 30, "Estallido siniestro en área.", { a2: 5, o: "Magi" }),
+    "enticing adulation": E("Hada", "1 Enemigo", 30, "Fuerza al objetivo a protegerte: detiene el próximo ataque contra ti.", (a, m, o) => {
+      const t = rival(a, o); if (!t) return; proteger(a, m, [a]); log(`💞 ${esc(t.nombre)} protege a ${esc(a.nombre)}.`, true); }, { pc: 90, o: "Magi" }),
+    "dispel magic": E("Normal", "1 Objetivo", 30, "Deshace un hechizo: quita mejoras, escudos y protecciones.", (a, m, o) => {
+      const t = o.find(x => x.vida > 0); if (!t) return;
+      t.f.mej = t.f.mej.map((v, i) => i && v > 0 ? 0 : v); if (t.prec > 0) t.prec = 0;
+      t.temporales = (t.temporales || []).filter(x => !Object.values(x.dif).some(d => d > 0));
+      t.capas = (t.capas || []).filter(c => c.k !== "escudo"); if (t.est) delete t.est.protegido; recalcular(t);
+      log(`🧹 ${esc(t.nombre)} pierde sus efectos mágicos positivos.`, true); }),
+    "bit of luck": E("Hada", "1 Aliado", 30, "Golpe de suerte: el próximo ataque del aliado no falla.", (a, m, o) => estadoA(a, [amigo(a, o)], "fijarblanco", true)),
+    "danza conjunta": E("Normal", "1 Aliado", 30, "Cede el turno: el aliado gana un turno adicional.", (a, m, o) => {
+      const t = o.find(x => x.vida > 0 && x.id !== a.id && mismoBando(x, a)); if (!t) return log("Elige a un aliado.", true);
+      t.zawardoTurnoExtra = true; log(`💃 ${esc(t.nombre)} gana un turno adicional.`, true); }),
+    "salto": E("Volador", "Usuario", 0, "Salto: +2 de Velocidad durante 1 asalto.", (a, m) => cambia(m, [a], [5], 2, 1))
+  };
+
+  // Todos los ataques de una hoja, en el orden en que salen en ella
+  costePM = (att, m) => { const a = delUsuario(att, m); return a ? num(a.coste) : 0; };
+  function ataquesDe(p) {
+    const lista = [], visto = new Set();
+    const mete = x => { const k = clave(x.n); if (x.n && !visto.has(k)) { visto.add(k); lista.push(x); } };
+    p.armas.forEach(w => mete({ n: String(w.n || "").trim(), grupo: "Armas", arma: w }));
+    p.conjuros.forEach((c, i) => String(c.lista || "").split("\n").forEach(l => {
+      const r = l.trim().match(/^(.*?)\s*(?:\((\d+)\s*(?:PM)?\))?$/i);
+      if (r && r[1]) mete({ n: r[1].trim(), grupo: i ? "Conjuros de nivel " + i : "Trucos", coste: num(r[2]), nivel: i });
+    }));
+    String(p.aptSort || "").split("\n").forEach(l => {
+      const r = l.match(/^\s*(\d+)\s*\/\s*d[ií]a\s*:\s*([^(]+)/i);
+      if (r && r[2].trim()) mete({ n: r[2].trim(), grupo: "Aptitudes", porDia: num(r[1]), coste: 0 });
+    });
+    return lista;
+  }
+  const delUsuario = (att, m) => att.f && att.f.pf && ataquesDe(att.f.pf).find(x => "pf:" + clave(x.n) === m.ef);
+
+  // potencia, precisión y crítico alto de cada arma, como un movimiento Pokémon
+  const ARMAS = { "rapier": [60, 100, true], "guadana normal": [80, 90, false], "espada bastarda": [85, 95, true], "arco largo compuesto": [80, 90, false], "espada bastarda magica": [100, 90, true] };
+  function registrar(p, x) {                             // crea (o actualiza) el movimiento del tablero de un ataque de la hoja
+    const k = clave(x.n), ef = "pf:" + k, w = x.arma;
+    let base;
+    if (w) {
+      const [pot, pre, alto] = ARMAS[k] || ARMAS_PF[k] || [70, 100, (parseInt(w.crit, 10) || 20) < 20], alc = parseInt(w.alc, 10) || 5;
+      base = { el: "Normal", c: "FIS", d: pot, ar: "1 Enemigo", a1: alc, pc: pre, o: "CA", cp: p.critDoble ? (alto ? 15 : 19) : alto ? 18 : 20, cd: 2, e: alto ? "Alto índice de golpe crítico." : "Sin efecto." };
+    } else base = CONJUROS[k] || E("Normal", "Usuario", 0, "Sin adaptar: gasta los PM y lo resuelve el máster.", manual("efecto libre."));
+    const aj = (p.ajustes || {})[k] || {}, puesto = v => v !== "" && v != null;
+    base = { ...base, el: aj.el || base.el, d: base.d && puesto(aj.d) ? Math.max(1, num(aj.d)) : base.d };
+    const alcance = !w && !puesto(aj.a1) && p.auto.alcance && base.a1 > 0 && base.ar !== "Aliados" && base.ar !== "Contringantes" ? 30 : 0;
+    const coste = x.porDia ? `${x.porDia}/día · ` : x.coste ? `${x.coste} PM · ` : "";
+    const m = { n: x.n, el: base.el, c: base.c, d: base.d, g: 1, pc: base.pc, a1: puesto(aj.a1) ? Math.max(0, num(aj.a1)) : base.a1 + alcance, a2: base.a2 || null, ar: base.ar, o: base.o || "Usu", pr: 0,
+      cp: base.cp || (base.d ? 20 : 0), cd: base.cd || (base.d ? 2 : 0), alcMov: false, e: coste + base.e, ef, org: "creacion" };
+    let j = MOV.findIndex(y => y.ef === ef && y.org === "creacion");
+    if (j < 0) { j = MOV.length; MOV.push(m); } else Object.assign(MOV[j], m);
+    MOV_C_IDX.set(x.n.toLowerCase(), j);
+    EFECTO_MANUAL[x.n] = []; cacheEf.delete(MOV[j]); cacheEs.set(MOV[j], []);   // los efectos los pone esta tabla, no se deducen del texto
+
+    const golpea = !!base.d;
+    ESP[ef] = {
+      sinTirada: !base.d,
+      bloquea: att => {
+        const a = delUsuario(att, m); if (!a) return `${m.n} solo lo puede usar quien lo tiene en su hoja.`;
+        const pf = att.f.pf, quedan = num(pf.pm.max) - num(pf.pm.gasto);
+        if (a.porDia && num((pf.usados || {})[k]) >= a.porDia) return `${m.n}: ya se ha usado ${a.porDia} vez/veces hoy.`;
+        if (a.coste > quedan) return `${m.n} cuesta ${a.coste} PM y quedan ${quedan}.`;
+        return "";
+      },
+      post: golpea ? (att, m2, res) => {
+        const hecho = (res.golpeados || []).reduce((n, t) => n + Math.max(0, ((att.vidaAntes || {})[t.id] ?? t.vida) - t.vida), 0);
+        if (k === "robar vida" && hecho) curarVida(att, Math.ceil(hecho / 2), m.n);
+        if (att.electrico) { delete att.electrico; if (hecho) perderVida(att, Math.ceil(hecho / 2), "Eléctrico"); }
+      } : undefined,
+      pre: att => {
+        att.vidaAntes = Object.fromEntries(vivos().map(t => [t.id, t.vida]));
+        const a = delUsuario(att, m), pf = att.f.pf; if (!a) return;
+        lanzador = att;
+        if (a.porDia) { pf.usados ||= {}; pf.usados[k] = num(pf.usados[k]) + 1; }
+        if (a.coste) { pf.pm.gasto = num(pf.pm.gasto) + a.coste; log(`🔮 ${esc(att.nombre)} gasta ${a.coste} PM (quedan ${num(pf.pm.max) - pf.pm.gasto}/${pf.pm.max}).`, true); }
+        guardarCambio(att);
+      },
+      uso: base.uso,
+      curaAliado: base.curaAliado ? curaMagia : undefined,
+      mult: golpea ? () => lanzador && lanzador.electrico ? { f: 2, why: "Eléctrico: daño doble" } : !w && p.auto.dano ? { f: 1.15, why: "pacto: +3 al daño de hechizos" } : { f: 1, why: "" } : undefined
     };
-    // la barra solo se ve con la pestaña Pathfinder elegida
-    const ver = () => { barra.hidden = $(id).value !== "pathfinder"; };
-    document.addEventListener("click", e => { if (e.target.closest(`[data-seg="${id}"]`)) setTimeout(ver); });
-    ver();
+    return j;
+  }
+
+  function sincronizar(t) {                              // la hoja manda: ataques, estadísticas de combate y PM
+    const p = t.f.pf;
+    p.auto = { ...AUTO_BASE, ...p.auto };
+    const k = calculo(p);
+    if (!p.pmFijo && p.lanz && k.nivel) p.pm.max = 50 + 25 * k.mod[p.lanz.car] + 25 * (k.nivel - 1) + (p.auto.pm ? 50 : 0);
+    const lista = ataquesDe(p);
+    lista.forEach(x => registrar(p, x));
+    mezclarAtaques(t.f, lista.map(x => x.n));
+    const al = statsDe(CRIT[t.ci]) || aliadoDe(CRIT[t.ci]);
+    if (al) { t.f.base = al.s.slice(); t.f.baseHoja = al.s.slice(); }
+    else if (p.auto.combate) {
+      const pg = pgDe(p), v = x => Math.max(1, Math.round(5 * x));
+      const hoja = [pg, v(Math.max(k.punt.fue, k.punt.des)), v(k.ca), v(k.punt[p.lanz.car]), v(2 * k.nivel), v(k.punt.des)];
+      t.f.base = hoja.map((x, i) => !t.f.baseHoja || t.f.base[i] === t.f.baseHoja[i] ? x : t.f.base[i]);
+      t.f.baseHoja = hoja;
+    }
+  }
+  // Ataques = los de la hoja (menos los quitados a mano) + los añadidos a mano. Siempre queda un hueco libre.
+  function mezclarAtaques(f, hoja) {
+    const actuales = (f.mv || []).filter(Boolean), antes = f.deHoja || [], quitados = new Set(f.quitados || []);
+    if (f.deHoja) antes.forEach(n => { if (hoja.includes(n) && !actuales.includes(n)) quitados.add(n); });
+    actuales.forEach(n => quitados.delete(n));
+    const extra = actuales.filter(n => !hoja.includes(n) && !antes.includes(n));
+    f.mv = [...hoja.filter(n => !quitados.has(n)), ...extra, ""];
+    while (f.mv.length < 6) f.mv.push("");
+    f.deHoja = hoja; f.quitados = [...quitados];
+  }
+  // PG de la hoja: primer nivel al máximo y después la media del dado, más Constitución (el Excel da 55 a Bardo 8)
+  function pgDe(p) {
+    if (num(p.pg)) return num(p.pg);
+    const k = calculo(p); let n = 0, total = 0;
+    p.clases.forEach(c => { for (let i = 0; i < num(c.nivel); i++, n++) total += (n ? (num(c.dg) + 1) / 2 : num(c.dg)) + k.mod.con; });
+    return Math.max(1, Math.floor(total));
+  }
+  function ajustarTablero(t) {                           // CA, CA mágica y movimiento tal cual salen en la hoja (más las mejoras de combate)
+    const p = t.f.pf; if (!p.auto.combate || pokemonModo() || statsDe(CRIT[t.ci]) || aliadoDe(CRIT[t.ci])) return;
+    const k = calculo(p), v = multVelocidad(t);
+    const ceros = [0, 0, 0, 0, 0, 0];
+    const ahora = estadisticas(fichaEf(t), v), sin = estadisticas({ ...fichaBase(CRIT[t.ci]), base: (t.f.baseHoja || t.f.base).slice(), mej: ceros, mul: ceros }, v);
+    t.ca = k.ca + ahora.ca - sin.ca;
+    t.cam = 2 * k.nivel + ahora.cam - sin.cam;
+    t.mov = Math.max(0, Math.round(num(p.mov.base) / 5 * v) + ahora.mov - sin.mov);
+  }
+  function descansar(p) { p.pm.gasto = 0; p.usados = {}; p.efectos = p.efectos.filter(x => x.n !== "Inspire Competence"); }
+
+  function htmlAuto(p) {
+    const chk = (r, et) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-pf="auto.${r}" ${p.auto[r] ? "checked" : ""}>${et}</label>`;
+    const filas = ataquesDe(p).map(x => { const i = MOV_C_IDX.get(x.n.toLowerCase()), m = MOV[i];
+      const k = clave(x.n), aj = ((p.ajustes ||= {})[k] ||= {});
+      const caja = (c, v, et) => `<input type="number" min="0" data-pf="ajustes.${esc(k)}.${c}" value="${esc(aj[c] ?? "")}" placeholder="${v}" aria-label="${et} de ${esc(x.n)}">`;
+      const tipo = m && `<select data-pf="ajustes.${esc(k)}.el" aria-label="Tipo de ${esc(x.n)}">${Object.keys(TIPOS).map(t => `<option${t === m.el ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+      return m ? `<tr><td>${esc(x.n)}</td><td>${esc(x.grupo)}</td><td>${tipo}</td><td>${m.d ? caja("d", m.d, "Potencia") : "—"}</td><td>${caja("a1", m.a1, "Alcance")}</td><td>${esc(m.ar)}</td><td>${esc(m.e)}</td></tr>` : ""; }).join("");
+    return `<div class="pf-rej">${chk("combate", "Usar la hoja en el tablero (estadísticas, CA y movimiento)")}${chk("curas", "Pacto 2: curas +50%")}${chk("pm", "Pacto 6: +50 PM máximos")}${chk("dano", "Pacto 7: +3 daño de hechizos")}${chk("alcance", "Pacto 8: +30 pies de alcance")}</div>
+      <p>PM ${num(p.pm.max) - num(p.pm.gasto)} de ${p.pm.max} · PG de la hoja ${pgDe(p)} <button type="button" data-pf-descansar>🌙 Descansar (recupera PM y usos)</button></p>
+      <div class="pf-w"><table><thead><tr><th>Ataque</th><th>Grupo</th><th>Tipo</th><th>Potencia</th><th>Alcance</th><th>Área</th><th>Efecto</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+  }
+
+  // Zonas que curan (Path of Glory): curan a los aliados en vez de dañar
+  const danoZonasBase = danoZonas;
+  danoZonas = function (t) {
+    const todas = estado.zonas || [], curan = todas.filter(z => z.cura && (estado.ronda || 1) <= z.hasta);
+    estado.zonas = todas.filter(z => !z.cura);
+    danoZonasBase.apply(this, arguments);
+    estado.zonas = (estado.zonas || []).concat(curan);
+    curan.forEach(z => { if (t.vida > 0 && t.vida < t.vidaMax && ladoEq(t.bando) === ladoEq(z.eq) && celdasToken(t).some(c => z.celdas.includes(c.x + "," + c.y))) curarVida(t, pctPS(t, z.pct), z.n); });
+  };
+
+  const pintarSelMovBase = pintarSelMov;
+  pintarSelMov = function (t) {
+    const pf = esPF(t) && t.f.pf;
+    if (pf && !t.f.mv.includes("")) sincronizar(t);
+    pintarSelMovBase.apply(this, arguments);
+    if (pf && $("smAviso")) $("smAviso").textContent = `${t.f.mv.filter(Boolean).length} elegidos (sin límite).`;
+  };
+
+  // Bajo el tablero: las mismas tarjetas de ataque, filtradas con un menú desplegable
+  const grupoVisto = new Map();
+  const listarRapidoBase = listarRapido;
+  listarRapido = function () {
+    listarRapidoBase.apply(this, arguments);
+    const t = buscar(estado.sel), box = $("ataques"), cont = box.querySelector(".aq-lista");
+    if (!esPF(t) || !t.f.pf || !cont) return;
+    const hoja = ataquesDe(t.f.pf), lista = t.f.mv.filter(Boolean).map(n => hoja.find(x => x.n === n) || { n, grupo: "Añadidos" });
+    const grupos = [...new Set(lista.map(x => x.grupo))];
+    let g = grupoVisto.get(t.id); if (g !== "*" && !grupos.includes(g)) g = grupos[0];
+    const de = new Map(lista.map(x => [indiceMov(t, x.n), x.grupo]));
+    cont.querySelectorAll(".aq[data-i]").forEach(b => { const c = b.closest(".aq-card"); if (g !== "*" && de.get(+b.dataset.i) !== g && !c.classList.contains("pend")) c.style.display = "none"; });
+    const op = (v, et) => `<option value="${esc(v)}"${v === g ? " selected" : ""}>${esc(et)}</option>`;
+    cont.insertAdjacentHTML("beforebegin", `<div class="pf-menu"><select data-pf-grupo aria-label="Grupo de ataques">${grupos.map(x => op(x, `${x} (${lista.filter(y => y.grupo === x).length})`)).join("")}${op("*", `Todos (${lista.length})`)}</select><b>PM ${num(t.f.pf.pm.max) - num(t.f.pf.pm.gasto)}/${t.f.pf.pm.max}</b></div>`);
+  };
+  $("ataques").addEventListener("change", e => {
+    const s = e.target.closest("[data-pf-grupo]"); if (!s) return;
+    grupoVisto.set(estado.sel, s.value); listarRapido();
+  });
+  /* #endregion */
+
+  // Pol IA aparece solo en la lista de personajes Pathfinder la primera vez
+  if (CREA && !CREA.ent.some(c => c.g === "Pathfinder" && /^pol ia/i.test(c.n))) crear(ejemplo(), "Pol IA", "tipoCrear");
+
+  // Pol IA en sistema Pokémon: tipos y habilidades (Well-Versed → Insonorizar)
+  const polia = CREA && CREA.ent.filter(c => c.g === "Pathfinder" && /^pol ia/i.test(c.n) && !(c.t || []).some(Boolean));
+  if (polia && polia.length) {
+    polia.forEach(c => { c.t = ["Psiquico", "Hada"]; c.h = ["Insonorizar", "Sincronia", "Insonorizar"]; if (c.ficha) delete c.ficha.hab; });
+    registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones();
+    (estado.tokens || []).concat(estado.caja || []).forEach(t => { if (esPF(t) && polia.includes(entradaDe(t)) && !(t.tipos || []).some(Boolean)) t.tipos = ["Psiquico", "Hada"]; });
+  }
+  function fichaCorilar() {                              // la hoja «Corilar (Personaje Álvaro).xlsx»
+    const p = nueva();
+    Object.assign(p, { alineamiento: "Legal bueno", raza: "Merfolk/Vampiresa", idiomas: "Común, Sirenido, Guensolense básico", px: 45000, crec: "Rápido", pg: 120, pmFijo: true, iniMisc: 4 });
+    p.clases = [{ n: "Guerrero", nivel: 8, dg: 10, rangos: 2, bab: "1", fort: "buena", ref: "mala", vol: "mala" }, { n: "Vampiro", nivel: 2, dg: 8, rangos: 2, bab: "0", fort: "mala", ref: "buena", vol: "mala" }];
+    [20, 16, 18, 12, 10, 16].forEach((v, i) => p.car[CAR[i][0]].base = v);
+    Object.assign(p.ca, { armad: 11, escudo: 3, maxDes: 3, natural: 3, desvio: 1, misc: 2 });
+    p.mov = { ...p.mov, base: 20, nadar: 40 };
+    p.armas = [{ n: "Espada bastarda", tipo: "cc", atq: 2, dado: "1d10", dmisc: 5, crit: "18-20", mult: "x2", alc: "5", dcar: "fue" },
+      { n: "Arco largo compuesto", tipo: "dist", atq: 2, dado: "1d8", dmisc: 1, crit: "20", mult: "x3", alc: "110", dcar: "fue" },
+      { n: "Espada bastarda mágica", tipo: "cc", atq: 3, dado: "2d8", dmisc: 7, crit: "13-20", mult: "x2", alc: "5", dcar: "fue" }];
+    p.pm = { max: 150, gasto: 0 }; p.lanz = { car: "fue", nivel: 8 };
+    Object.assign(p.conjuros[1], { lista: "Robar vida (10)\nPacto de sangre (5)\nMeditar (15)\nElectrico (10)\nEspejo magico (10)" });
+    p.efectos = [{ on: false, n: "Power Attack", atq: -3, dano: 6 }, { on: false, n: "Combat Expertise", atq: -3, ca: 3 }];
+    p.auto = { combate: true, curas: false, pm: false, dano: false, alcance: false };
+    p.rasgosClase = "Bravery +1, Armor Training, Weapon Training (hojas pesadas)\nDotes: Toughness, Weapon Focus, Shield Focus, Power Attack, Armor Focus, Weapon Specialization, Cleave, Improved Initiative";
+    return p;
+  }
+  if (CREA && !CREA.ent.some(c => c.g === "Pathfinder" && /^corilar/i.test(c.n))) {
+    crear(fichaCorilar(), "Corilar PJ", "tipoCrear");
+    Object.assign(CREA.ent[CREA.ent.length - 1], { t: ["Agua", "Acero"], h: ["Muro especial", "Muro especial", "Muro especial"] });
+    registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones(); listarCrit();
+  }
+  if (CREA) {
+    VINCULO.forEach(([, re]) => {                        // Pol IA y Corilar siempre están en la lista, aunque se hubieran quitado
+      const suyas = CREA.ent.filter(c => c.g === "Pathfinder" && !c.propia && re.test(c.n));
+      if (suyas.length && suyas.every(c => c.borrado)) suyas[0].borrado = false;
+    });
+    CREA.ent.forEach(c => { const al = aliadoDe(c); if (al) { c.s = al.s.slice(); c.t = al.t.slice(); c.h = al.h.slice(); if (c.ficha) delete c.ficha.hab; } });
+    registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones();
+  }
+  /* #region TIPO PATHFINDER · las tres fichas de los Excel, con sus pactos */
+  const ARMAS_PF = { "katana": [75, 100, true], "pistola de hielo": [65, 95, true], "sneak attack": [95, 90, true] };
+  Object.assign(CONJUROS, {
+    "kii pool": E("Normal", "Usuario", 0, "Gasta 1 Ki: +Velocidad y +Defensa (1 turno).", (a, m) => cambia(m, [a], [2, 5], 1, 1)),
+    "poison use": E("Veneno", "1 Enemigo", 5, "Envenena a un enemigo adyacente.", (a, m, o) => estadoA(a, [rival(a, o)], "envenenado"), { pc: 90, o: "CA" }),
+    "light steps": E("Volador", "Usuario", 0, "Pasos ligeros: +2 de Velocidad (1 turno).", (a, m) => cambia(m, [a], [5], 2, 1)),
+    "picos de oscuridad": D("Siniestro", "ESP", 75, "Area", 30, "Picos de sombra en área.", { a2: 5, o: "Magi" }),
+    "invisivilidad": E("Fantasma", "Usuario", 0, "Invisible hasta que ataques.", a => estadoA(a, [a], "invisible", true)),
+    "danza del leon": E("Normal", "Aliados", 30, "Aliados a 30 pies: +Ataque (3 turnos).", (a, m, o) => cambia(m, o, [1], 1)),
+    "rojo": D("Psiquico", "ESP", 95, "1 Enemigo", 30, "Proyectil de repulsión.", { o: "Magi" }),
+    "dormir": E("Psiquico", "1 Enemigo", 30, "Duerme a un enemigo.", (a, m, o) => estadoA(a, [rival(a, o)], "dormido"), { pc: 75, o: "Magi" })
   });
 
+  function fichaJovanni() {                              // «Jovanni jost (Pau).xlsx»
+    const p = nueva();
+    Object.assign(p, { jugador: "Pau", alineamiento: "Neutral", raza: "Humano (ario)", deidad: "DDD", edad: "98", altura: "1,70 m", idiomas: "Común, Jovanni Jost", px: 45000, crec: "Rápido",
+      pg: 68, pmFijo: true, iniMisc: 6, dmcMisc: -1, armadura: "Camisa de mithral (fallo arcano 10%)", buffos: true });
+    p.clases = [{ n: "Ninja", nivel: 8, dg: 8, rangos: 8, bab: "0.75", fort: "mala", ref: "buena", vol: "mala" }];
+    [7, 22, 16, 11, 7, 20].forEach((v, i) => p.car[CAR[i][0]].base = v);
+    p.car.des.mejora = 2; p.car.con.mejora = -2; p.car.con.temp = 2;
+    ["fort", "ref", "vol"].forEach(k => p.salv[k].resist = 3);
+    Object.assign(p.ca, { armad: 6, maxDes: 6, natural: 1, desvio: 1, fallo: 10 });
+    p.mov = { ...p.mov, base: 45, volar: 60, nadar: 15, trepar: 10, maniobra: "Media" };
+    // habilidad: [rangos, de clase, misc]
+    Object.entries({ "Acrobacias": [5,1], "Averiguar intenciones": [4,1], "Diplomacia": [4,1], "Disfrazarse": [4,1], "Engañar": [2,1,12], "Escapismo": [1,1,6], "Intimidar": [2,1,6], "Inutilizar mecanismo": [3,1,6],
+      "Juego de manos": [6,1], "Lingüística": [1,1], "Nadar": [1,1], "Percepción": [8,1,6], "Saber (ingeniería)": [1,1,6], "Saber (local)": [1,1], "Saber (los planos)": [1,1], "Saber (nobleza)": [1,1],
+      "Sigilo": [5,1,6], "Supervivencia": [8,0], "Tasación": [1,1], "Trepar": [3,1], "Usar objeto mágico": [1,1], "Volar": [2,1], "Interpretar": [6,1,6] })
+      .forEach(([n, [rangos, cl, misc = 0]]) => p.hab[n] && Object.assign(p.hab[n], { rangos, clase: !!cl, misc }));
+    if (p.hab.Interpretar) p.hab.Interpretar.esp = "Danza";
+    p.armas = [{ n: "Katana", tipo: "cc", acar: "des", atq: 0, dado: "1d8", dmisc: 10, crit: "15-20", mult: "x2", alc: "5", dcar: "" },
+      { n: "Pistola de hielo", tipo: "dist", atq: 0, dado: "", dmisc: 10, crit: "19-20", mult: "x2", alc: "35", dcar: "" },
+      { n: "Sneak attack", tipo: "cc", atq: 0, dado: "6d6", dmisc: 0, crit: "15-20", mult: "x2", alc: "5", dcar: "" }];
+    p.ajustes = { "pistola de hielo": { el: "Hielo" }, "sneak attack": { el: "Siniestro" } };
+    p.pm = { max: 240, gasto: 0 }; p.lanz = { car: "des", nivel: 8 };
+    p.conjuros[0].lista = "Poison use\nLight steps\nPicos de oscuridad (20)\nInvisivilidad (20)\nDanza del león (15)\nRojo (10)\nDormir (15)";
+    p.aptSort = "11/día: Kii pool";
+    p.dinero.po = 10175; p.heroe = { act: 0, max: 3 };
+    p.rasgosClase = "Sneak attack 6d6\nPoison use\nKii pool\nNinja tricks x3\nNo trace +2\nImproved Uncanny Dodge\nLight steps\nRogue talents\nOffensive defense\nHide in plain sight";
+    p.dotes = "Sutileza con las armas, Improved Critical (espada), Accomplished Sneak Attacker, Sap master, Combat Reflexes, Shatter Defenses, Improved Feint";
+    p.equipo = "Soap, tienda pequeña, saco de dormir, mapa, cuerda, lámpara de aceite, café x2, pan x10, raciones x20, escorpión, pistola de hielo (8/10), medallas yokai, Saque Oni, Whisper, 4 ultraballs, periscopio, medalliun, 7 piedras, 4 granadas";
+    p.auto = { combate: true, curas: false, pm: false, dano: false, alcance: false };
+    p.pactos = [["1", "Sneak attack", "Ataque «Sneak attack» (6d6)"], ["2", "Proficiencia sigilo, escapismo e inutilizar mecanismos", "+6 incluido en las habilidades"], ["3", "+15 pies de movimiento", "Incluido: mueve 45 pies"],
+      ["4", "Picos de oscuridad", "Truco de área (20 PM)"], ["5", "Invisivilidad", "Truco (20 PM)"], ["6", "Proficiencia engañar e intimidar", "Incluido en las habilidades"], ["7", "Danza del león", "Truco para aliados (15 PM)"],
+      ["8", "Mejores buffos", "Sus mejoras suben 1 nivel más"], ["m1", "+6 iniciativa", "Incluido en la iniciativa"], ["m2", "Proficiencia saber (ingeniería), engañar y percepción", "Incluido en las habilidades"],
+      ["m3", "+2 Destreza, −2 Constitución", "Incluido en las características"], ["m4", "Rojo", "Truco de ataque (10 PM)"], ["m5", "Dormir", "Truco (15 PM)"], ["m6", "Proficiencia danza y canto", "Incluido en Interpretar (Danza)"]];
+    return p;
+  }
+  function fichaPoloPF() {
+    const p = ejemplo(); p.pg = 55; p.pmFijo = true; p.auto = { ...AUTO_BASE };
+    p.pactos = [["1", "Magia sagrada", "Ataque que daña enemigos o cura aliados (20 PM)"], ["2", "Curas 50% más efectivas", "Casilla «Pacto 2»"], ["3", "Proficiencia curar", "Incluido en Curar"], ["4", "Anular bonificación de daño", "Lo resuelve el máster"],
+      ["5", "Controla 1 enemigo", "«Controlar» (20 PM)"], ["6", "+50 PM máximos", "Incluido: 350 PM máximos"], ["7", "+3 daño de hechizos", "Casilla «Pacto 7»"], ["8", "+30 pies de alcance de hechizos", "Casilla «Pacto 8»"],
+      ["m1", "Ataque mental", "Lo resuelve el máster"], ["m2", "Cartas", "«Cartas»: tarot (10 PM)"], ["m3", "+2 stats mentales, −2 físicos", "Incluido en las características de la hoja"], ["m4", "Blanco", "Ataque de área (20 PM)"], ["m5", "Negro", "Ataque de área (20 PM)"], ["m6", "Danza conjunta", "Turno extra a un aliado (10 PM)"]];
+    return p;
+  }
+  function fichaCorilarPF() {
+    const p = fichaCorilar(); p.jugador = "Álvaro"; p.critDoble = true; p.pm.gasto = 60;
+    ["fort", "ref", "vol"].forEach(k => p.salv[k].resist = 2); p.salv.ref.misc = 3; p.salv.vol.misc = 5;
+    Object.entries({ "Acrobacias": 5, "Diplomacia": 8, "Engañar": 2, "Escapismo": 2, "Intimidar": 2, "Montar": 2, "Nadar": 4, "Percepción": 5, "Saber (arcano)": 3, "Saber (dungeons)": 2, "Saber (ingeniería)": 3, "Saber (nobleza)": 3,
+      "Sigilo": 3, "Supervivencia": 3, "Trato con animales": 2, "Trepar": 2, "Usar objeto mágico": 2, "Volar": 1, "Arte": 3, "Artesanía": 1 }).forEach(([n, rangos]) => p.hab[n] && Object.assign(p.hab[n], { rangos, clase: true }));
+    ["Percepción", "Usar objeto mágico", "Volar"].forEach(n => p.hab[n] && (p.hab[n].misc = 6));
+    p.pactos = [["1", "PG con la fórmula de máximo", "Incluido: 120 PG"], ["2", "+20 puntos de habilidad", "Incluido en los rangos"], ["3", "Meditar", "«Meditar» (15 PM)"], ["4", "Doble margen de crítico", "Sus armas hacen más críticos"],
+      ["5", "Espejo mágico", "«Espejo magico» (10 PM)"], ["6", "Contacto con espectros", "Narrativo"], ["7", "Correr como movimiento base", "Lo resuelve el máster"], ["8", "Eléctrico", "«Electrico» (10 PM)"],
+      ["m1", "+3 Reflejos", "Incluido en Reflejos"], ["m2", "Resistencia a siniestro y veneno", "Sus tipos los marca la ficha; el resto, el máster"], ["m3", "+3 ataque con un tipo de arma", "Incluido en las armas"], ["m4", "+3 Voluntad", "Incluido en Voluntad"], ["m5", "Proficiencia percepción, volar y usar objeto mágico", "+6 incluido"]];
+    return p;
+  }
+  const TRES = [["Jovanni Jost", fichaJovanni, ["Siniestro"], "Francotirador"], ["Polo (PF)", fichaPoloPF, ["Psiquico", "Hada"], "Insonorizar"], ["Corilar (PF)", fichaCorilarPF, ["Agua", "Acero"], "Muro especial"]];
+  if (CREA) {
+    TRES.forEach(([n, hacer, tipos, h]) => {
+      if (CREA.ent.some(c => c.propia && c.n === n)) return;
+      crear(hacer(), n, "tipoCrear");
+      Object.assign(CREA.ent[CREA.ent.length - 1], { propia: true, t: tipos, h: [h, h, h] });
+    });
+    CREA.ent.forEach(c => { const a = c.propia && CRIT.find(x => x.g === "Aliado" && x.n === STATS_PF[c.n]); if (a) c.s = a.s.slice(); });
+    registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones(); listarCrit(); listarCaja();
+  }
+  function ponerTresFichas() {                           // una sola vez: los tres tokens al tablero
+    try { if (!CREA || location.hash || localStorage.getItem("pfTresFichas")) return; } catch (e) { return; }
+    TRES.forEach(([n]) => { const ci = CRIT.findIndex(c => c.propia && c.n === n); if (ci >= 0) crearToken(ci, estado.equipos[0].id); });
+    guardar(); try { localStorage.setItem("pfTresFichas", "1"); } catch (e) {}
+  }
+  /* #endregion */
+
+  /* #region PATHFINDER · Controlar, tarot, Sneak attack, Sap master y Power Attack */
+  // Controlar: en su próximo turno el enemigo pasa al equipo del lanzador (lo mueve y ataca él); al acabar, vuelve
+  CONJUROS["controlar"] = E("Psiquico", "1 Enemigo", 30, "Controlas al enemigo en su próximo turno.", (a, m, o) => {
+    const t = rival(a, o); if (!t) return; t.control = { eq: a.bando };
+    log(`🧠 ${esc(a.nombre)} controlará a ${esc(t.nombre)} en su próximo turno.`, true); }, { pc: 90, o: "Magi" });
+  const inicioTurnoBase = inicioTurno;
+  inicioTurno = function (t) {
+    if (t && t.control && t.control.orig == null) { t.control.orig = t.bando; t.bando = t.control.eq; log(`🧠 ${esc(t.nombre)} está controlado este turno.`, true); }
+    return inicioTurnoBase.apply(this, arguments);
+  };
+  const completarTurnoBase = completarTurno;
+  completarTurno = function (q) {
+    if (q && q.control && q.control.orig != null) { q.bando = q.control.orig; delete q.control; log(`🧠 ${esc(q.nombre)} recupera la voluntad.`, true); }
+    return completarTurnoBase.apply(this, arguments);
+  };
+
+  // Cartas que antes resolvía el máster
+  const carta = (n, texto, f) => { const c = CARTAS.find(x => x[0] === n); c[1] = texto; c[2] = f; };
+  const alAzar = l => l[Math.floor(Math.random() * l.length)];
+  const vigente = x => x && (estado.ronda || 1) <= x.hasta;
+  carta("Justice", "un enemigo al azar sufre el mismo daño que el usuario durante 1 turno", a => {
+    const v = alAzar(enemigosDe(a)); if (!v) return; a.justicia = { obj: v.id, hasta: (estado.ronda || 1) + 1 }; log(`⚖️ ${esc(v.nombre)} queda ligado a ${esc(a.nombre)}.`, true); });
+  carta("The Chariot", "invencibilidad y 1d6 a quien le golpee cuerpo a cuerpo", a => { proteger(a, { n: "The Chariot" }, [a]); a.carro = { hasta: (estado.ronda || 1) + 1 }; });
+  carta("The Hermit", "pierde 2d100 de oro", a => { const q = tirarDado("2d100").total, d = a.f.pf.dinero; d.po = Math.max(0, num(d.po) - q); log(`🪙 ${esc(a.nombre)} pierde ${q} po (quedan ${d.po}).`, true); });
+  carta("Wheel of Fortune", "3d20: hasta 20 daño, 21-30 confusión enemiga, 31-40 escudo, 41 o más curación", a => {
+    const n = tirarDado("3d20").total; log(`🎡 Sale ${n}.`, true);
+    if (n <= 20) danoCarta(a, [a], "2d12", "Wheel of Fortune"); else if (n <= 30) estadoA(a, enemigosDe(a), "confuso"); else if (n <= 40) escudo(a, a, 20); else curarVida(a, aTablero(a, 40), "Wheel of Fortune"); });
+  carta("Judgement", "aparece un pobre: le donas 10 po y te recompensa", (a, m) => {
+    const d = a.f.pf.dinero; if (num(d.po) < 10) return log("El pobre se va: no tienes 10 po.", true); d.po -= 10;
+    alAzar([() => curarVida(a, aTablero(a, 20), "El pobre"), () => escudo(a, a, 20), () => cambia(m, [a], [1, 3], 1)])(); });
+  carta("The World", "para el tiempo: gana un turno adicional", a => { a.zawardoTurnoExtra = true; log(`⏱️ ${esc(a.nombre)} gana un turno adicional.`, true); });
+  const aplicarDanoBase = aplicarDano;
+  aplicarDano = function (id, n, silencio, forzar, origenId) {
+    const t = buscar(id), r = aplicarDanoBase.apply(this, arguments);
+    if (t && n > 0) {
+      if (vigente(t.justicia)) { const v = buscar(t.justicia.obj); if (v && v.id !== t.id) perderVida(v, n, "Justice"); }
+      const att = origenId != null && origenId !== id && buscar(origenId);
+      if (att && vigente(t.carro) && distPies(att, t) <= 5) perderVida(att, aTablero(t, tirarDado("1d6").total), "The Chariot");
+    }
+    return r;
+  };
+
+  // Sap master y Power Attack son habilidades; el Sneak attack es una opción que se suma al siguiente ataque con arma
+  const HAB_PF = { "Jovanni Jost": "Sap master", "Corilar (PF)": "Power Attack" };
+  HAB.set("sap master", "Al usar Sneak attack, añade +6 de daño.");
+  HAB.set("power attack", "Ataques de arma cuerpo a cuerpo: −3 para golpear (−15 de precisión) y +6 de daño.");
+  $("dlHab").insertAdjacentHTML("beforeend", '<option value="Sap master"></option><option value="Power Attack"></option>');
+  const armaDe = (att, m) => { const a = m.ef && String(m.ef).startsWith("pf:") && delUsuario(att, m); return a && a.arma; };
+  const media = d => { const r = String(d || "").match(/(\d+)d(\d+)/); return r ? r[1] * (+r[2] + 1) / 2 : 0; };
+  const habMultBase = habMult;
+  habMult = function (att, m, t, mt) {
+    const r = habMultBase.apply(this, arguments), w = armaDe(att, m); if (!w) return r;
+    const i = att.f.pf.armas.indexOf(w), base = Math.max(1, media(w.dado) + calculo(att.f.pf).armas[i].dmg);
+    let extra = 0; const por = [];
+    if (att.sneakExtra) { extra += att.sneakExtra; por.push(`Sneak attack +${att.sneakExtra}`); if (habAct(att) === "sap master") { extra += 6; por.push("Sap master +6"); } }
+    if (habAct(att) === "power attack" && w.tipo === "cc") { extra += 6; por.push("Power Attack +6"); }
+    if (extra) { const f = (base + extra) / base; r.f *= f; r.txt.push(`${+f.toFixed(2)} (${por.join(", ")})`); }
+    return r;
+  };
+  const habPrecBase = habPrec;
+  habPrec = function (att, m) { const w = armaDe(att, m); return habPrecBase.apply(this, arguments) - (w && w.tipo === "cc" && habAct(att) === "power attack" ? 15 : 0); };
+  const registrarBase = registrar;
+  registrar = function (p, x) {
+    const j = registrarBase.apply(this, arguments), r = ESP["pf:" + clave(x.n)];
+    if (x.arma && r) {
+      const pre = r.pre, post = r.post;
+      r.pre = att => { pre(att); const pf = att.f.pf; delete att.sneakExtra; if (pf.sneak && pf.sneakOn) { att.sneakExtra = tirarDado("6d6").total; pf.sneakOn = false; } };
+      r.post = (att, m2, res) => { if (post) post(att, m2, res); delete att.sneakExtra; };
+    }
+    return j;
+  };
+  const sincronizarBase = sincronizar;
+  sincronizar = function (t) {
+    const c = CRIT[t.ci], p = t.f.pf;
+    if (c && c.propia) {
+      if (c.n === "Jovanni Jost") { p.sneak = true; p.armas = p.armas.filter(w => w.n !== "Sneak attack"); if (p.pactos) p.pactos[0][2] = "Opción «Sneak attack» sobre tus ataques (+6d6)"; }
+      if (HAB_PF[c.n] && !t.f.habPF) { t.f.hab = HAB_PF[c.n]; t.f.habPF = true; }
+    }
+    return sincronizarBase.apply(this, arguments);
+  };
+  const listarSneakBase = listarRapido;
+  listarRapido = function () {
+    listarSneakBase.apply(this, arguments);
+    const t = buscar(estado.sel), menu = $("ataques").querySelector(".pf-menu");
+    if (menu && t && t.f.pf && t.f.pf.sneak) menu.insertAdjacentHTML("beforeend", `<label><input type="checkbox" data-pf-sneak ${t.f.pf.sneakOn ? "checked" : ""}> 🗡 Sneak attack (+6d6)</label>`);
+  };
+  $("ataques").addEventListener("change", e => {
+    const x = e.target.closest("[data-pf-sneak]"), t = x && buscar(estado.sel); if (t) { t.f.pf.sneakOn = x.checked; guardar(); }
+  });
+  if (CREA) CREA.ent.forEach(c => { const h = c.propia && HAB_PF[c.n]; if (h) c.h = [h, c.n === "Jovanni Jost" ? "Francotirador" : "Muro especial", h]; });
+  if (CREA) registrarCreaciones(CREA);
+  /* #endregion */
+
+  const preparar = t => { if (!esPF(t)) return;
+    const otro = CRIT[t.ci].g === "Pathfinder" && aliadoDe(CRIT[t.ci]);     // ya no hay tipo Pathfinder: pasan a ser el aliado
+    if (otro) { completar(t); t.ci = CRIT.indexOf(otro); t.nombre = otro.n; } completar(t); if (!t.f.pf) return; const lleno = statsDe(CRIT[t.ci]) && !t.f.statsAliado && t.vida >= t.vidaMax; const al = aliadoDe(CRIT[t.ci]); if (al) { t.tipos = al.t.slice(); delete t.f.hab; } sincronizar(t); recalcular(t); if (statsDe(CRIT[t.ci])) { t.f.statsAliado = true; if (lleno) t.vida = t.vidaMax; } };
+  const crearTokenBase = crearToken;
+  crearToken = function () {
+    const antes = new Set(estado.tokens.map(t => t.id)), res = crearTokenBase.apply(this, arguments);
+    estado.tokens.filter(t => !antes.has(t.id) && esPF(t)).forEach(t => { preparar(t); t.vida = t.vidaMax; });
+    dibujar(); return res;
+  };
+  (estado.tokens || []).concat(estado.caja || []).forEach(preparar);
+  listarCrit(); listarCaja();
   // personajes que ya estuvieran en la partida al abrir la página
-  (estado.tokens || []).concat(estado.caja || []).forEach(completar);
+  (estado.tokens || []).concat(estado.caja || []).forEach(t => { if (esPF(t)) { completar(t); recalcular(t); if (t.id < 0) sincCaja(t); } });
+  ponerTresFichas();
+  dibujar();
 })();
 </script>
 <!-- #endregion -->
