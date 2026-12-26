@@ -20196,7 +20196,7 @@ function listarCrit() {
 
 const indicesAprende = t => {                            // movimientos que puede aprender la criatura (si no es Pokémon, su catálogo)
   const c = CRIT[t.ci] || {};
-  const idx = c.g === "Pathfinder" ? MOV.map((m, i) => m.pf && !m.borrado && m.n.endsWith(`(${c.n})`) ? i : null) : c.g === "Pokémon" && Array.isArray(c.ap) ? c.ap.map(n => MOV_IDX.get(String(n).toLowerCase())) : [...indicesMovDe(t)];
+  const idx = c.g === "Pokémon" && Array.isArray(c.ap) ? c.ap.map(n => MOV_IDX.get(String(n).toLowerCase())) : [...indicesMovDe(t)];
   return [...new Set(idx.filter(i => i != null))];
 };
 function listarMov() {
@@ -22688,7 +22688,7 @@ function generoPokemonAleatorio(c) {
 //#region 20.4 Ficha base y formas disponibles
 // Ficha inicial (nivel, IV, EV) y qué formas mega o especiales tiene cada criatura.
 const fichaBase = c => ({ nivel: 50, base: c.s.slice(), iv: Array(6).fill(0), ev: Array(6).fill(0), mej: Array(6).fill(0), mul: Array(6).fill(0),
-  nat: "Fuerte", tam: "Mediano", gen: c.g === "Pokémon" ? generoPokemonAleatorio(c) : "", hab: (c.h || [])[0] || "", obj: "Nada", tera: "", teraOn: false, caAmpliada: false, sinLimite: false, mv: Array.from({ length: Math.max(c.g === "Pathfinder" ? 30 : 6, (c.mvIni || []).length) }, (_, i) => (c.mvIni || [])[i] || ""), emb: "", color: "" });
+  nat: "Fuerte", tam: "Mediano", gen: c.g === "Pokémon" ? generoPokemonAleatorio(c) : "", hab: (c.h || [])[0] || "", obj: "Nada", tera: "", teraOn: false, caAmpliada: false, sinLimite: false, mv: Array.from({ length: 6 }, (_, i) => (c.mvIni || [])[i] || ""), emb: "", color: "" });
 const FORMAS_ESPECIALES_MEGA = {
   reimu: ["reimu es"], bandic: ["bandic.lux"], "the fool": ["the foll.r"], ddd: ["ddd mask"]
 };
@@ -24274,7 +24274,7 @@ function listarRapido() {                                 // acceso rápido a lo
     const area = m.ar && m.ar !== "1 Enemigo" ? `<span>${esc(m.ar)}</span>` : "";
     const ef = m.e && !sinEfecto(m.e) ? esc(textoEfecto(m, t)) : "";
     const acc = accionesMov(t, i, "rapido"), uso = estadoUso(t, i);
-    if (m.pf && !(m.d > 0)) return `<div class="aq-card${uso.clase}" style="--tp:${COLOR[m.el] || "#666666"}"><button type="button" class="aq" data-i="${i}" title="${esc(m.n)}"><span class="aq-nom">${esc(m.n)}</span>${m.e ? `<span class="aq-ef">${esc(m.e)}</span>` : ""}</button>${acc.html}</div>`; return `<div class="aq-card${acc.n ? " pend" : ""}${claseTera(t, MOV[i])}${uso.clase}" style="--tp:${COLOR[m.el] || "#666666"}"><button type="button" class="aq" data-i="${i}" title="${esc(m.n)}${ef ? " — " + ef : ""}">
+    return `<div class="aq-card${acc.n ? " pend" : ""}${claseTera(t, MOV[i])}${uso.clase}" style="--tp:${COLOR[m.el] || "#666666"}"><button type="button" class="aq" data-i="${i}" title="${esc(m.n)}${ef ? " — " + ef : ""}">
       <span class="aq-top"><span class="aq-nom">${esc(m.n)}</span>${rango ? `<span class="aq-dado" title="Daño mínimo / máximo con tus bonos y penalizaciones, sin contar el objetivo ni críticos (tirada ${dado})">${rango}</span>` : ""}</span>${uso.html}
       <span class="aq-tags">${m.el ? `<span class="aq-tipo">${esc(m.el)}</span>` : ""}<span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}${area}</span>
       ${pot || prec ? `<span class="aq-datos">${pot}${prec}${textoCrit(t, m)}</span>` : ""}${ef ? `<span class="aq-ef">${ef}</span>` : ""}</button>${acc.html}</div>`;
@@ -24528,7 +24528,7 @@ const origenMov = m => m.org || "pokemon";
 const nombreOrigenMov = org => org === "creacion" ? "Creación" : org === "yokai" ? "Yokai" : org === "aliado" ? "Aliado" : "Pokémon";
 function movsDeFicha(t) {                               // los que puede aprender (o todo su catálogo) más los que ya lleva
   const c = CRIT[t.ci] || {};
-  const idx = c.g === "Pathfinder" ? MOV.map((m, i) => m.pf && !m.borrado && m.n.endsWith(`(${c.n})`) ? i : null) : c.g === "Pokémon" && Array.isArray(c.ap) ? c.ap.map(n => MOV_IDX.get(n.toLowerCase())) : [...indicesMovDe(t)];
+  const idx = c.g === "Pokémon" && Array.isArray(c.ap) ? c.ap.map(n => MOV_IDX.get(n.toLowerCase())) : [...indicesMovDe(t)];
   const todos = idx.concat(t.f.mv.map(n => indiceMov(t, n))).filter(i => i != null);
   return [...new Map(todos.map(i => [`${origenMov(MOV[i])}:${MOV[i].n.toLowerCase()}`, MOV[i]])).values()];
 }
@@ -24540,7 +24540,7 @@ function pintarSelMov(t) {
     if (!n) return `<div class="sm-hueco vacio">Hueco ${i + 1}</div>`;
     const j = indiceMov(t, n), m = j == null ? null : MOV[j];
     return `<button type="button" class="sm-hueco" data-sm-quitar="${i}" style="--tp:${m ? colTipo(m.el) : "#666"}" aria-label="Quitar ${esc(n)}">
-      <span><b>${esc(n)}</b><small>${m && m.pf && !(m.d > 0) ? esc(m.e || "") : m ? esc([esGenerico(t) ? nombreOrigenMov(origenMov(m)) : "", m.el, smDado(infoMov(t, m)) || (CAT[m.c] || ["", m.c])[1]].filter(Boolean).join(", ")) : "No está en la hoja"}</small></span><span aria-hidden="true">✕</span></button>`;
+      <span><b>${esc(n)}</b><small>${m ? esc([esGenerico(t) ? nombreOrigenMov(origenMov(m)) : "", m.el, smDado(infoMov(t, m)) || (CAT[m.c] || ["", m.c])[1]].filter(Boolean).join(", ")) : "No está en la hoja"}</small></span><span aria-hidden="true">✕</span></button>`;
   }).join("");
   const todos = movsDeFicha(t);
   const tipos = [...new Set(todos.map(m => m.el).filter(Boolean))].sort();
@@ -24565,13 +24565,13 @@ function pintarSelMov(t) {
     const mi = indiceMov(t, m.n, origenMov(m)), elegido = t.f.mv.indexOf(m.n);
     const on = elegido >= 0 && indiceMov(t, m.n) === mi, cat = CAT[m.c] || ["est", m.c], origen = esGenerico(t) ? nombreOrigenMov(origenMov(m)) : "";
     const meta = [m.el, m.pc >= 999 ? "No falla" : m.pc > 0 ? `Precisión ${textoPrec(m, t)}` : "", m.alcMov ? "Alcance según movimiento" + (m.alcFactor > 1 ? " ×" + m.alcFactor : "") : m.a1 > 0 ? `${m.a1} pies` : "", m.ar].filter(Boolean).join(", ");
-    if (m.pf && !(m.d > 0)) return `<button type="button" class="sm-fila" data-ficha-mov="${esc(m.n)}" data-ficha-origen="${esc(origenMov(m))}" aria-pressed="${on}" aria-disabled="${!on && lleno}" style="--tp:${colTipo(m.el)}"><span class="sm-marca" aria-hidden="true">${on ? "✓" : "+"}</span><span><span class="sm-n"><b>${esc(m.n)}</b></span>${m.e ? `<span class="sm-ef">${esc(m.e)}</span>` : ""}</span><span></span></button>`; return `<button type="button" class="sm-fila" data-ficha-mov="${esc(m.n)}" data-ficha-origen="${esc(origenMov(m))}" aria-pressed="${on}" aria-disabled="${!on && lleno && !(esGenerico(t) && elegido >= 0)}" style="--tp:${colTipo(m.el)}">
+    return `<button type="button" class="sm-fila" data-ficha-mov="${esc(m.n)}" data-ficha-origen="${esc(origenMov(m))}" aria-pressed="${on}" aria-disabled="${!on && lleno && !(esGenerico(t) && elegido >= 0)}" style="--tp:${colTipo(m.el)}">
       <span class="sm-marca" aria-hidden="true">${on ? "✓" : "+"}</span>
       <span><span class="sm-n"><b>${esc(m.n)}</b><span class="cat ${cat[0]}">${cat[1]}</span>${origen ? `<small>${origen}</small>` : ""}${catsMovHtml(m)}</span><span class="sm-meta">${esc(meta)}</span>${sinEfecto(m.e) ? "" : `<span class="sm-ef" title="${esc(textoEfecto(m))}">${esc(textoEfecto(m))}</span>`}</span>
       <span class="sm-dado" title="Tirada de daño">${smDado(inf)}</span></button>`;
   }).join("") || `<p class="nota">Ningún movimiento coincide. Cambia la búsqueda o los filtros.</p>`;
   if (lista.htmlPuesto !== html) { lista.htmlPuesto = html; lista.innerHTML = html; lista.scrollTop = sitio; }
-  $("smAviso").textContent = `${elegidos.length} de ${t.f.mv.length} elegidos${lleno ? ". Quita uno para añadir otro." : ""}`;
+  $("smAviso").textContent = `${elegidos.length} de 6 elegidos${lleno ? ". Quita uno para añadir otro." : ""}`;
 }
 function smFiltrar() {
   const t = buscar(fichaId); if (!t) return;
@@ -32634,367 +32634,42 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }, 10000);
 })();
 </script>
-<!-- #region PATHFINDER · fichas de Google Sheets o .xlsx que se convierten en personajes con sus ataques -->
-<script id="fichas-pathfinder">
-/* Va en un script aparte (no en «datos» ni en «app») para no mover sus líneas: la versión «Solo Pokémon» las cambia por número.
-   Cada personaje es una entidad del Creador con g: "Pathfinder" y cada arma un ataque propio, así se guardan y viajan con la partida.
-   Estadísticas: las del juego (base, IV, EV, nivel, naturaleza). De la hoja salen el nombre y las armas. */
+<!-- #region HOJA ANCLADA · un Google Sheets visible dentro de la ficha -->
+<script id="hoja-anclada">
+/* El enlace se guarda en la ficha del personaje (f.hoja), así viaja con la partida. Va aparte para no mover las líneas de «app». */
 (() => {
-  const FILAS_HOJA = [2, ...Array.from({ length: 22 }, (_, i) => 24 + i), ...Array.from({ length: 19 }, (_, i) => 49 + i), ...Array.from({ length: 39 }, (_, i) => 68 + i)];   // nombre y zona de ARMAS de «Main Sheet»
-  const limpio = v => String(v ?? "").trim();
-  const num = (v, d) => { const n = parseFloat(limpio(v).replace(",", ".")); return Number.isFinite(n) ? n : d; };
-  const a5 = v => Math.round(v / 5) * 5, entre = (v, a, b) => Math.min(b, Math.max(a, v));
-
-  /* ---- Lectura: enlace de Google Sheets ---- */
-  const idDeEnlace = s => (/\/spreadsheets\/d\/([\w-]{20,})/.exec(s) || [])[1] || (/^[\w-]{30,}$/.test(s) ? s : null);
-  const colLetra = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);
-  let pedido = 0;
-  // Se pide fila a fila: así cada columna tiene una sola celda y Google no descarta los textos mezclados con números.
-  const filaGoogle = (id, fila) => new Promise((ok, mal) => {
-    const nombre = `__pf${Date.now()}_${pedido++}`, s = document.createElement("script");
-    const fin = () => { clearTimeout(reloj); delete window[nombre]; s.remove(); };
-    const reloj = setTimeout(() => { fin(); mal(new Error("Google no responde")); }, 20000);
-    window[nombre] = r => {
-      fin();
-      if (r.status === "error") return mal(new Error((r.errors || [])[0]?.detailed_message || "Google no deja leer la hoja"));
-      ok((r.table.rows[0]?.c || []).map(c => c ? (typeof c.v === "string" ? c.v : c.f ?? c.v) : null));
-    };
-    s.onerror = () => { fin(); mal(new Error("No se pudo abrir. Comparte la hoja como «Cualquier persona con el enlace · Lector» y comprueba la conexión")); };
-    s.src = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?sheet=${encodeURIComponent("Main Sheet")}&headers=0&range=A${fila}:AQ${fila}&tqx=responseHandler:${nombre}`;
-    document.head.append(s);
-  });
-  async function leerGoogle(id) {
-    const celdas = {};
-    for (let i = 0; i < FILAS_HOJA.length; i += 6) await Promise.all(FILAS_HOJA.slice(i, i + 6).map(async f =>
-      (await filaGoogle(id, f)).forEach((v, c) => { if (v != null) celdas[colLetra(c) + f] = v; })));
-    return celdas;
-  }
-
-  /* ---- Lectura: archivo .xlsx (sin librerías) ---- */
-  async function leerXlsx(archivo) {
-    const b = new Uint8Array(await archivo.arrayBuffer()), v = new DataView(b.buffer), txt = new TextDecoder();
-    let fin = b.length - 22; while (fin >= 0 && v.getUint32(fin, true) !== 0x06054b50) fin--;
-    if (fin < 0) throw new Error("El archivo no es un .xlsx");
-    const dir = new Map();
-    for (let p = v.getUint32(fin + 16, true), k = v.getUint16(fin + 10, true); k > 0; k--) {
-      const ln = v.getUint16(p + 28, true);
-      dir.set(txt.decode(b.subarray(p + 46, p + 46 + ln)), { metodo: v.getUint16(p + 10, true), tam: v.getUint32(p + 20, true), local: v.getUint32(p + 42, true) });
-      p += 46 + ln + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
-    }
-    const xml = async ruta => {
-      const e = dir.get(ruta); if (!e) return null;
-      const ini = e.local + 30 + v.getUint16(e.local + 26, true) + v.getUint16(e.local + 28, true);
-      let datos = b.subarray(ini, ini + e.tam);
-      if (e.metodo === 8) datos = new Uint8Array(await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
-      return new DOMParser().parseFromString(txt.decode(datos), "application/xml");
-    };
-    const todos = (d, n) => d ? [...d.getElementsByTagName(n)] : [];
-    const hoja = todos(await xml("xl/workbook.xml"), "sheet").find(s => s.getAttribute("name") === "Main Sheet");
-    if (!hoja) throw new Error("No encuentro la pestaña «Main Sheet»");
-    const rel = todos(await xml("xl/_rels/workbook.xml.rels"), "Relationship").find(r => r.getAttribute("Id") === hoja.getAttribute("r:id"));
-    const textos = todos(await xml("xl/sharedStrings.xml"), "si").map(si => todos(si, "t").map(t => t.textContent).join(""));
-    const celdas = {}, filas = new Set(FILAS_HOJA);
-    todos(await xml("xl/" + rel.getAttribute("Target").replace(/^\/?(xl\/)?/, "")), "c").forEach(c => {
-      const ref = c.getAttribute("r"); if (!filas.has(+ref.replace(/\D/g, ""))) return;
-      const tipo = c.getAttribute("t"), val = todos(c, "v")[0]?.textContent;
-      const x = tipo === "s" ? textos[+val] : tipo === "inlineStr" ? todos(c, "t")[0]?.textContent : val;
-      if (x != null && x !== "") celdas[ref] = x;
-    });
-    const ruta = "xl/" + rel.getAttribute("Target").replace(/^\/?(xl\/)?/, "");
-    const nota = todos(await xml(ruta.replace(/([^/]+)$/, "_rels/$1.rels")), "Relationship").find(r => /\/comments$/.test(r.getAttribute("Type")));
-    if (nota) todos(await xml("xl/" + nota.getAttribute("Target").replace(/^(\.\.\/|\/?xl\/)/, "")), "comment").forEach(k => {
-      celdas["#" + k.getAttribute("ref")] = todos(k, "t").map(x => x.textContent).join("").replace(/^\[Threaded comment\][\s\S]*?Comment:\s*/, "").trim();
-    });
-    return celdas;
-  }
-
-  /* ---- Habilidades: rasgos (C), rasgos de clase (O), dotes (AA) y pactos ---- */
-  const ACTIVA = /acci[oó]n especial|power attack|cleave|feint|kii pool|canalizar|^curas\b/i;
-  const conHechizos = (habs, mag) => {
-    const usados = new Set(habs.map(x => x.nombre.toLowerCase()));
-    return [...habs, ...mag.map(x => usados.has(x.nombre.toLowerCase()) ? { ...x, nombre: `${x.nombre} (hechizo)` } : x)];
+  const vista = url => {
+    const m = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/(e\/[\w-]+|[\w-]{20,})/.exec(url || "");
+    if (!m) return null;
+    const gid = (/[#?&]gid=(\d+)/.exec(url) || [])[1], g = gid ? `gid=${gid}` : "";
+    return `https://docs.google.com/spreadsheets/d/${m[1]}/${m[1].startsWith("e/") ? "pubhtml" : "preview"}${g ? `?${g}#${g}` : ""}`;
   };
-  function hechizos(c) {
-    if (!/trucos/i.test(limpio(c.I49))) return [];
-    const corte = Array.from({ length: 12 }, (_, i) => 55 + i).find(f => /^5.{0,2}nivel/i.test(limpio(c["I" + f]))) || 65;
-    const lista = [], vistos = new Set();
-    [["I", "J"], ["P", "Q"], ["W", "X"], ["AD", "AE"], ["AK", "AL"]].forEach(([coste, col], k) => {
-      [[50, corte - 1, k], [corte + 1, 64, k + 5]].forEach(([desde, hasta, nivel]) => {
-        for (let f = desde; f <= hasta; f++) {
-          const nombre = limpio(c[col + f]).replace(/\s+/g, " ");
-          if (!nombre || vistos.has(nombre.toLowerCase())) continue;
-          vistos.add(nombre.toLowerCase());
-          const pm = num(c[coste + f], 0);
-          lista.push({ nombre, grupo: nivel ? `Hechizo de nivel ${nivel}` : "Truco / oración", nivel, pm, desc: limpio(c["#" + col + f]), activa: true });
-        }
-      });
-    });
-    return lista.sort((a, b) => a.nivel - b.nivel);
-  }
-
-  function habilidades(c) {
-    const filas = Array.from({ length: 39 }, (_, i) => 68 + i);
-    const cab = filas.find(f => /^dotes$/i.test(limpio(c["Z" + f])));
-    if (!cab) return [];
-    const pactos = filas.find(f => f > cab && /^pactos$/i.test(limpio(c["B" + f]))) || cab + 23;
-    const lista = [], vistas = new Set();
-    const poner = (col, f, grupo) => {
-      const nombre = limpio(c[col + f]).replace(/\s+/g, " ");
-      if (!nombre || /^rasgos/i.test(nombre) || vistas.has(nombre.toLowerCase())) return;
-      vistas.add(nombre.toLowerCase());
-      lista.push({ nombre, grupo, desc: limpio(c["#" + col + f]), activa: ACTIVA.test(nombre) });
-    };
-    for (let f = cab + 1; f < pactos; f++) poner("O", f, "Rasgo de clase");
-    for (let f = cab + 1; f < pactos; f++) poner("AA", f, "Dote");
-    for (let f = cab + 1; f < pactos; f++) poner("C", f, "Rasgo");
-    for (let f = pactos + 1; f <= pactos + 10; f++) poner("C", f, "Pacto");
-    return lista;
-  }
-
-  /* ---- De la hoja a las armas, y de cada arma a un movimiento ---- */
-  function interpretar(c) {
-    const armas = [];
-    for (let f = 24; f <= 45; f++) {
-      const ataque = limpio(c["M" + f]), nombre = limpio(c["E" + f]), bono = limpio(c["O" + f]), dano = limpio(c["V" + f]);
-      if (!/^(melee attack|ranged attack|other)$/i.test(ataque) || !nombre || !/\d/.test(bono)) continue;
-      armas.push({ nombre, distancia: /^ranged/i.test(ataque), bono, dano, crit: limpio(c["Y" + f]) || "20",
-        mult: num(c["Z" + f], 2), alcance: num(c["AA" + f], 0) });
-    }
-    return { nombre: limpio(c.B2), armas, extras: conHechizos(habilidades(c), hechizos(c)) };
-  }
-  function movimiento(arma, personaje) {
-    const bonos = arma.bono.split("/").map(x => num(x, null)).filter(x => x != null);
-    const dados = [...arma.dano.matchAll(/(\d*)d(\d+)/gi)];
-    const media = dados.reduce((s, m) => s + (+m[1] || 1) * (+m[2] + 1) / 2, 0)
-      + (arma.dano.replace(/\d*d\d+/gi, "").match(/[+-]?\s*\d+/g) || []).reduce((s, x) => s + +x.replace(/\s/g, ""), 0);
-    const golpes = entre(bonos.length, 1, 4);                       // +15 / +10 = 2 golpes
-    const total = entre(20 + 4 * media, 30, 130);                   // daño medio de la hoja → potencia como la de los demás movimientos
-    const [desde] = arma.crit.match(/\d+/) || ["20"];
-    return {
-      n: `${arma.nombre} (${personaje})`, el: arma.el || "Normal", c: arma.c || "FIS",
-      d: a5(total * 2 / (golpes + 1)), g: golpes,                   // con varios golpes baja la potencia para que el total no se dispare
-      pc: entre(a5(60 + 2.5 * (bonos[0] || 0)), 50, 110),
-      a1: arma.distancia ? entre(a5(arma.alcance || 30), 10, 60) : entre(a5(arma.alcance || 5), 5, 15), a2: null,
-      ar: "1 Enemigo", o: "CA", pr: 0, cp: entre(+desde, 2, 20), cd: entre(arma.mult, 1.5, 4),
-      e: `Golpea con ${arma.nombre}: movimiento ${arma.c === "ESP" ? "especial" : "físico"} de tipo ${arma.el || "Normal"}${golpes > 1 ? `, ${golpes} golpes` : ""}${entre(+desde, 2, 20) < 20 || arma.mult > 2 ? ", con alta probabilidad o daño de crítico" : ""}.`,
-      borrado: !arma.usar, pf: true
-    };
-  }
-
-  function movActiva(x, personaje) {
-    return { n: `${x.nombre.slice(0, 40)} (${personaje})`, el: "Normal", c: "Estado", d: 0, g: 1, pc: 100, a1: 5, a2: null,
-      ar: "Usuario", o: "Usu", pr: 0, cp: 20, cd: 2, e: pkDesc(x.nombre, x.desc), borrado: !x.usar, pf: true };
-  }
-  const marcadas = e => e.pf.armas.filter(a => a.usar).length + (e.pf.extras || []).filter(x => x.usar).length;
-
-  /* ---- Textos adaptados a las reglas Pokémon. Orden: la primera que coincide manda. Añade líneas aquí. ---- */
-  const PK = [
-    [/thought?ness|thoughness/, "Sube los PS máximos un 10%."],
-    [/weapon focus/, "Los ataques con esa arma ganan +5 de precisión."], [/weapon specialization/, "Los ataques con esa arma ganan +10 de potencia."],
-    [/weapon training/, "Sus armas de ese grupo ganan +5 de precisión y +5 de potencia."], [/armor training|armor focus/, "Sube su Defensa un 10%."],
-    [/shield focus/, "Con escudo, sube su Defensa un 10%."], [/improved initiative/, "Actúa antes: +20% de Velocidad al calcular el orden de turnos."],
-    [/power attack/, "Sus ataques físicos ganan +20 de potencia y pierden 10 de precisión este turno."], [/^cleave|great cleave/, "Golpea también a un segundo enemigo adyacente con un 50% de potencia."],
-    [/combat reflexes/, "Puede contraatacar más de una vez por ronda."], [/improved critical/, "Sube 1 nivel la probabilidad de crítico con esa arma."],
-    [/sneak attack(er)?|sap master/, "Si el objetivo está desprevenido, el golpe gana potencia extra (cuenta como crítico de Siniestro)."],
-    [/shatter defenses/, "Un enemigo asustado o amedrentado queda desprevenido hasta el final de tu siguiente turno."], [/feint/, "Finta: el objetivo queda desprevenido frente a tu siguiente ataque."],
-    [/sutileza/, "Usa la Velocidad en lugar del Ataque para acertar con armas ligeras."], [/poison use/, "Su arma puede envenenar al objetivo (30%)."],
-    [/kii pool/, "Gasta 1 punto de Ki: un ataque extra, o +1 Velocidad, o +1 Evasión este turno."], [/light steps/, "Dobla su movimiento e ignora los efectos del terreno."],
-    [/surprise attack/, "Si ataca por sorpresa, todos los enemigos quedan desprevenidos."], [/uncanny|unncany/, "No puede quedar desprevenido ni flanqueado."],
-    [/offensive defense/, "Cada golpe furtivo le da +1 Defensa frente a ese rival."], [/espejo m/, "Los ataques especiales que recibe usan su Defensa en vez de la Defensa Especial. 10 PM."],
-    [/meditar/, "+2 Ataque y +20 de potencia durante 2 turnos. Gasta 2 acciones, no se acumula. 15 PM."], [/el[eé]ctrico/, "Su siguiente ataque hace el doble de daño y sufre la mitad como retroceso. 10 PM."],
-    [/pacto de sangre/, "Cada 2 PS que sacrifica dan +1 Ataque para el siguiente golpe."], [/margen a cr/, "Sube 2 niveles la probabilidad de crítico (no se acumula)."],
-    [/inspire courage/, "Él y sus aliados: +1 Ataque y +1 Defensa Especial."], [/inspire competence/, "Un aliado gana +1 Precisión durante 3 turnos."],
-    [/countersong|distraction/, "Protege a los aliados cercanos de movimientos de sonido o de efectos visuales."], [/fascinate/, "Distrae a 3 enemigos: pierden su turno si no son atacados."],
-    [/hideous laughter/, "El objetivo retrocede: pierde un turno."], [/deja vu/, "El objetivo repite su último movimiento."], [/darting duplicate/, "Sube 2 niveles su Evasión (Doble Equipo)."],
-    [/heroism/, "+1 Ataque, Ataque Especial, Defensa Especial y Precisión."], [/pugwampi/, "El objetivo tira dos veces y se queda con el peor resultado."],
-    [/bardic knowledge|lore master/, "Fuera de combate: sabe mucho; bonificación en pruebas de conocimiento."], [/well-versed/, "Sube su Defensa Especial frente a movimientos de sonido."],
-    [/duelist's parry/, "Protección: bloquea el siguiente golpe físico."], [/path of glory/, "Zona que cura un 5% de PS por turno durante 5 turnos."]
-  ];
-  // Para textos que no están en la tabla: cambia los términos de Pathfinder por los del juego.
-  const TERMINOS = [[/(\d+) ?(pies|ft)\b/gi, (m, n) => `${Math.max(1, Math.round(n / 5))} casilla(s)`], [/\bCA\b/g, "Defensa"], [/salvaciones/gi, "Defensa Especial"],
-    [/flat footed|flat-footed/gi, "desprevenido"], [/\bskills\b/gi, "habilidades"], [/\bhp\b/gi, "PS"], [/\bstads?\b/gi, "estadísticas"]];
-  function pkDesc(nombre, desc) {
-    const clave = nombre.toLowerCase().replace(" (hechizo)", ""), fila = PK.find(([re]) => re.test(clave));
-    return fila ? fila[1] : TERMINOS.reduce((t, [re, por]) => t.replace(re, por), desc || "");
-  }
-  const TIPO_ARMA = [[/hielo|ice|frost/i, "Hielo", "ESP"], [/fuego|fire/i, "Fuego", "ESP"], [/el[eé]ctric|shock/i, "Eléctrico", "ESP"], [/arco|bow|ballesta|shuriken/i, "Volador"],
-    [/guadaña|scythe|sneak/i, "Siniestro"], [/maza|martillo|mace|hammer|pu[ñn]|unarmed/i, "Lucha"], [/espada|sword|katana|daga|dagger|rapier|hacha|axe|lanza/i, "Acero"]];
-  function estiloArma(a, defecto) {
-    const f = TIPO_ARMA.find(([re]) => re.test(a.nombre));
-    return f && COLOR[f[1]] ? { el: f[1], c: f[2] || "FIS" } : { el: defecto, c: "FIS" };
-  }
-
-  /* ---- Guardar como personaje y ataques propios ---- */
-  const propios = () => CREA.ent.map((e, i) => ({ e, i })).filter(x => x.e.g === "Pathfinder" && !x.e.borrado);
-  const ciDe = i => CRIT.findIndex(c => c.g === "Pathfinder" && c.cid === i);
-  function ponerAtaque(mov, previo) {
-    const i = CREA.atq.findIndex(a => a.pf && a.n.toLowerCase() === (previo || mov.n).toLowerCase());
-    if (i < 0) CREA.atq.push(mov); else CREA.atq[i] = mov;
-  }
-  function aplicar(ent) {                                           // armas → ataques; y a las fichas ya creadas si cambia la lista
-    const antes = ent.mvIni || [], usadas = [];
-    ent.pf.armas.forEach(a => {
-      const m = movimiento(a, ent.n); ponerAtaque(m);
-      if (a.usar) usadas.push(m.n);
-    });
-    (ent.pf.extras || []).forEach(x => {
-      const m = movActiva(x, ent.n);
-      if (x.activa) { ponerAtaque(m); if (x.usar) usadas.push(m.n); }
-      else ponerAtaque({ ...m, borrado: true });
-    });
-    ent.mvIni = usadas.slice(0, 100);
-    registrarCreaciones(CREA);
-    const ci = ciDe(CREA.ent.indexOf(ent));
-    if (antes.join("|") !== ent.mvIni.join("|") || [...estado.tokens, ...(estado.caja || [])].some(t => t.ci === ci && t.f && t.f.mv.length < 30)) {
-      [...estado.tokens, ...(estado.caja || [])].filter(t => t.ci === ci && t.f).forEach(t => {
-                t.f.mv = Array.from({ length: Math.max(30, ent.mvIni.length) }, (_, i) => ent.mvIni[i] || "");
-      });
-    }
-    guardarCreaciones(); estado.creaciones = CREA; guardar(); listarCrit(); listarCaja(); dibujar(); pintar();
-  }
-  function importar(datos, sheetId, baseDe, entPrevia) {
-    if (!datos.nombre) throw new Error("La hoja no tiene nombre de personaje en la celda B2");
-    const nombre = entPrevia ? entPrevia.n : `${datos.nombre.slice(0, 26)} PF`;
-    let ent = entPrevia || propios().map(x => x.e).find(e => e.n.toLowerCase() === nombre.toLowerCase());
-    if (!ent) {
-      const primero = sinTilde(datos.nombre.split(/\s+/)[0]).toLowerCase();
-      const plantilla = CRIT.find(c => c.n === baseDe) || CRIT.find(c => c.g === "Aliado" && sinTilde(c.n).toLowerCase() === primero);
-      ent = { n: nombre, g: "Pathfinder", s: plantilla ? plantilla.s.slice() : [80, 80, 80, 80, 80, 80], t: plantilla ? plantilla.t.slice() : [],
-        h: ["", "", ""], tm: 1, pe: 1, anc: 1, mvIni: [], pf: { armas: [] } };
-      CREA.ent.push(ent);
-    }
-    const viejas = new Map(ent.pf.armas.map(a => [a.nombre, a]));
-    const armas = datos.armas.map((a, i) => {
-      const v = viejas.get(a.nombre);
-      const base = ent.t[0] || "Normal", tocada = v && (v.pk || v.el !== base || v.c !== "FIS");   // respeta lo que hayas cambiado a mano
-      return { ...a, usar: v ? v.usar : i < 100, ...(tocada ? { el: v.el, c: v.c } : estiloArma(a, base)), pk: true };
-    });
-    ent.pf.armas.filter(v => !armas.some(a => a.nombre === v.nombre)).forEach(v => ponerAtaque({ ...movimiento(v, ent.n), borrado: true }));
-    const antiguas = new Map((ent.pf.extras || []).map(x => [x.nombre, x]));
-    let libres = 100 - armas.filter(a => a.usar).length;
-    const extras = (datos.extras || []).map(x => {
-      const v = antiguas.get(x.nombre), usar = v ? v.usar : libres > 0;
-      if (usar) libres--;
-      return { ...x, usar, activa: v ? v.activa : x.activa, desc: x.desc || v?.desc || "" };   // Google no da los comentarios: se conservan
-    });
-    (ent.pf.extras || []).filter(v => !extras.some(x => x.nombre === v.nombre)).forEach(v => ponerAtaque({ ...movActiva(v, ent.n), borrado: true }));
-    ent.pf.extras = extras; ent.pf.armas = armas; ent.pf.sheetId = sheetId || (entPrevia ? ent.pf.sheetId : null);
-    aplicar(ent);
-    return ent;
-  }
-
-  /* ---- Ventana y pestaña «Pathfinder» ---- */
-  const d = document.createElement("dialog"); d.id = "pathfinder";
-  d.style.cssText = "width:min(680px,95vw);max-height:90vh;overflow:auto;background:var(--tinta);color:var(--texto);border:1px solid var(--laton);border-radius:8px;padding:16px";
-  d.innerHTML = `<div class="fila"><h2 style="flex:1;margin:0">Fichas Pathfinder</h2><button type="button" data-cerrar>Cerrar</button></div>
-    <form><label style="display:grid;gap:3px;margin-top:10px">Enlace de Google Sheets<input name="enlace" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
-      <p class="nota">En la hoja: Compartir → Cualquier persona con el enlace → Lector.</p>
-      <label style="display:grid;gap:3px">…o el archivo (Archivo → Descargar → .xlsx)<input name="archivo" type="file" accept=".xlsx"></label>
-      <label style="display:grid;gap:3px;margin-top:8px">Estadísticas de partida (solo la primera vez)<select name="base"></select></label>
-      <p><button type="submit">Importar ficha</button></p></form>
-    <p data-msg role="status"></p><div data-lista></div>`;
-  document.body.append(d);
-  const q = s => d.querySelector(s), aviso = t => { q("[data-msg]").textContent = t; };
-  function pintar() {
-    const tipos = Object.keys(COLOR);
-    q("[data-lista]").innerHTML = propios().map(({ e, i }) => `<section data-ent="${i}" style="border-top:1px solid var(--laton);margin-top:10px;padding-top:8px">
-      <div class="fila"><b style="flex:1">${esc(e.n)}</b>${e.pf.sheetId ? '<button type="button" data-sync>↻ Actualizar desde Google</button>' : ""}<button type="button" data-quitar>Borrar</button></div>
-      ${e.pf.armas.map((a, k) => { const m = movimiento(a, e.n); return `<div class="fila" data-arma="${k}" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px">
-        <label style="flex:1 1 180px"><input type="checkbox" data-c="usar"${a.usar ? " checked" : ""}> <b>${esc(a.nombre)}</b><br><small>${esc(a.bono)} · ${esc(a.dano)} → potencia ${m.d}${m.g > 1 ? "×" + m.g : ""}, precisión ${sg(Math.round(m.pc / 10))}, crítico ${m.cp}+</small></label>
-        <select data-c="el" aria-label="Tipo de ${esc(a.nombre)}">${tipos.map(t => `<option${t === a.el ? " selected" : ""}>${t}</option>`).join("")}</select>
-        <select data-c="c" aria-label="Categoría de ${esc(a.nombre)}"><option value="FIS"${a.c === "FIS" ? " selected" : ""}>Físico</option><option value="ESP"${a.c === "ESP" ? " selected" : ""}>Especial</option></select></div>`; }).join("")
-        || '<p class="vacio">La hoja no tiene armas con nombre y bono de ataque.</p>'}
-      <h3 style="margin:12px 0 4px">Habilidades y dotes · ${marcadas(e)}/100 marcados (con las armas)</h3>
-      ${(e.pf.extras || []).map((x, k) => `<div class="fila" data-extra="${k}" style="gap:6px;align-items:start;margin-top:4px">
-        <label style="flex:1"><input type="checkbox" data-c="usar"${x.usar ? " checked" : ""}> <b>${esc(x.nombre)}</b> <small>(${esc(x.grupo)})</small><br><small style="white-space:pre-line">${esc(pkDesc(x.nombre, x.desc))}</small></label>
-        <select data-c="activa" aria-label="Uso de ${esc(x.nombre)}"><option value="">Pasiva</option><option value="1"${x.activa ? " selected" : ""}>Activa (ataque)</option></select></div>`).join("") || '<p class="vacio">No se han encontrado. Vuelve a importar la ficha.</p>'}</section>`).join("");
-  }
-  const abrir = () => {
-    if (esInv()) return log("Solo el master puede importar fichas.", true);
-    q("select[name=base]").innerHTML = `<option value="">Automático (el aliado con el mismo nombre)</option>` + CRIT.filter(c => c.g === "Aliado").map(c => `<option>${esc(c.n)}</option>`).join("");
-    aviso(""); pintar(); d.showModal();
+  const actual = () => fichaId == null ? null : fichaId < 0 ? tokenCaja(-fichaId) : estado.tokens.find(t => t.id === fichaId);
+  const poner = () => {
+    const cuerpo = $("fichaCuerpo"), t = actual();
+    if (!t || !t.f || cuerpo.querySelector("[data-hoja]")) return;
+    const url = vista(t.f.hoja) ? t.f.hoja : "", inv = esInv();
+    if (inv && !url) return;
+    cuerpo.insertAdjacentHTML("afterbegin", `<section data-hoja style="grid-column:1/-1"><h2>Hoja de personaje</h2>
+      ${inv ? "" : `<div class="fila" style="gap:6px;flex-wrap:wrap"><input data-hoja-url aria-label="Enlace de Google Sheets" placeholder="Pega el enlace de Google Sheets" value="${esc(url)}" style="flex:1 1 220px">
+        <button type="button" data-hoja-anclar>Anclar</button>${url ? '<button type="button" data-hoja-quitar>Quitar</button>' : ""}</div>`}
+      <p data-hoja-msg class="nota" role="status"></p>
+      ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--laton)">Abrir en Google Sheets</a>
+        <iframe title="Hoja de personaje" src="${esc(vista(url))}" style="display:block;width:100%;height:65vh;margin-top:8px;border:0;border-radius:8px;background:#fff"></iframe>` : ""}</section>`);
   };
-  const actualizar = async ent => importar(interpretar(await leerGoogle(ent.pf.sheetId)), ent.pf.sheetId, "", ent);
-  d.addEventListener("submit", async e => {
-    e.preventDefault();
-    const f = e.target, enlace = f.enlace.value.trim(), archivo = f.archivo.files[0], boton = f.querySelector("[type=submit]");
-    if (!enlace && !archivo) return aviso("Pega el enlace de la hoja o elige el archivo .xlsx.");
-    const id = enlace ? idDeEnlace(enlace) : null;
-    if (enlace && !id) return aviso("Ese enlace no parece de Google Sheets.");
-    boton.disabled = true; aviso("Leyendo la ficha…");
-    try {
-      const datos = interpretar(archivo ? await leerXlsx(archivo) : await leerGoogle(id));
-      const ent = importar(datos, id, f.base.value);
-      f.reset(); aviso(`«${ent.n}» listo con ${ent.mvIni.length} ataques. Añádelo desde Criaturas → Pathfinder.`);
-    } catch (err) { aviso(err.message); }
-    boton.disabled = false;
-  });
-  d.addEventListener("click", async e => {
-    const b = e.target.closest("button"); if (!b) return;
-    if ("cerrar" in b.dataset) return d.close();
-    const s = b.closest("[data-ent]"); if (!s) return;
-    const ent = CREA.ent[+s.dataset.ent];
-    if ("quitar" in b.dataset) {
-      if (!confirm(`¿Borrar «${ent.n}» de la lista? Las fichas que ya están en juego no se quitan.`)) return;
-      ent.borrado = true; guardarCreaciones(); listarCrit(); listarCaja(); pintar();
-    }
-    if ("sync" in b.dataset) {
-      b.disabled = true; aviso("Leyendo la hoja…");
-      try { await actualizar(ent); aviso(`«${ent.n}» actualizado.`); } catch (err) { aviso(err.message); b.disabled = false; }
-    }
-  });
-  d.addEventListener("change", e => {
-    const c = e.target.dataset.c; if (!c) return;
-    const ent = CREA.ent[+e.target.closest("[data-ent]").dataset.ent], fila = e.target.closest("[data-arma],[data-extra]");
-    const a = "arma" in fila.dataset ? ent.pf.armas[+fila.dataset.arma] : ent.pf.extras[+fila.dataset.extra];
-    if (c === "usar" && e.target.checked && marcadas(ent) >= 100) { e.target.checked = false; return aviso("Máximo 100 ataques y habilidades. Desmarca otro primero."); }
-    a[c] = c === "usar" ? e.target.checked : c === "activa" ? !!e.target.value : e.target.value;
-    aplicar(ent); pintar();
-  });
-  ["tipoCrear", "tipoCaja"].forEach(id => {
-    const grupo = document.querySelector(`[data-seg="${id}"]`).parentNode;
-    grupo.insertAdjacentHTML("beforeend", `<button type="button" data-seg="${id}" data-v="pathfinder" aria-pressed="false">Pathfinder</button>`);
-    const b = document.createElement("button"); b.type = "button"; b.textContent = "🎲 Fichas Pathfinder"; b.onclick = abrir;
-    $(id).after(b);
-  });
-  // Con 30 huecos o más, los huecos y la barra de ataques se desplazan con una barra visible.
-  document.head.insertAdjacentHTML("beforeend", `<style>#smHuecos{max-height:260px;overflow-y:auto;padding-right:4px}
-#smHuecos,#ataques .aq-lista{scrollbar-width:thin!important;scrollbar-color:var(--laton) #ffffff14!important}</style>`);
-
-  // Más de 6 ataques: tarjetas del mismo ancho que las de 6 y barra de desplazamiento visible.
-  document.head.insertAdjacentHTML("beforeend", `<style>
-    body:not(.modo-controles) #ataques .aq-lista:has(> :nth-child(7)){grid-template-columns:none;grid-auto-columns:max(150px,calc((100% - 40px) / 6));overflow-x:scroll;scrollbar-width:auto;scrollbar-color:var(--laton) #14171c}
-    body:not(.modo-controles) #ataques .aq-lista:has(> :nth-child(7))::-webkit-scrollbar{display:block;height:12px}
-  </style>`);
-
-  // Las pasivas se leen como texto dentro de la ventana de ficha del personaje.
-  const enFicha = () => {
-    const cuerpo = $("fichaCuerpo");
-    if (fichaId == null || cuerpo.querySelector("[data-pf-hab]")) return;
-    const tk = fichaId < 0 ? tokenCaja(-fichaId) : estado.tokens.find(x => x.id === fichaId);
-    const c = tk && CRIT[tk.ci];
-    if (!c || c.g !== "Pathfinder") return;
-    const suyas = (CREA.ent[c.cid]?.pf.extras || []).filter(x => x.usar);
-    const magia = suyas.filter(x => x.nivel != null), pasivas = suyas.filter(x => x.nivel == null && !x.activa);
-    const tarjeta = (x, color, extra = "") => `<div title="Pathfinder: ${esc(x.desc || "sin descripción")}" style="border:1px solid #ffffff1a;border-left:4px solid ${color};border-radius:9px;padding:8px 10px;background:#171a20;overflow-wrap:anywhere"><b>${esc(x.nombre)}</b>${extra}${pkDesc(x.nombre, x.desc)
-      ? `<div style="margin-top:4px;font-size:12px;line-height:1.45;color:#c3c7cf;white-space:pre-line">${esc(pkDesc(x.nombre, x.desc))}</div>` : ""}</div>`;
-    const seccion = (titulo, color, lista, extra) => lista.length ? `<section data-pf-hab style="grid-column:1/-1"><h2 style="color:${color}">${titulo} (${lista.length})</h2>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px;align-items:start">${lista.map(x => tarjeta(x, color, extra?.(x))).join("")}</div></section>` : "";
-    if (!magia.length && !pasivas.length) return;
-    const grupos = [["Dote", "Dotes", "#e0b84a"], ["Rasgo de clase", "Habilidades de clase", "#6fa8ff"], ["Rasgo", "Rasgos raciales y otros", "#6bc894"], ["Pacto", "Pactos", "#c48be8"]];
-    const niveles = [...new Set(magia.map(x => x.grupo))];
-    cuerpo.insertAdjacentHTML("beforeend", niveles.map(g => seccion(g === "Truco / oración" ? "Trucos y oraciones" : g, "#ff9d7a", magia.filter(x => x.grupo === g), x => x.pm ? ` <small>· ${x.pm} PM</small>` : ""))
-      .concat(grupos.map(([g, titulo, color]) => seccion(titulo, color, pasivas.filter(x => x.grupo === g)))).join(""));
+  const cambiar = url => {
+    const t = actual(); if (!t) return;
+    t.f.hoja = url; guardar();
+    $("fichaCuerpo").querySelector("[data-hoja]").remove(); poner();
   };
-  new MutationObserver(enFicha).observe($("fichaCuerpo"), { childList: true });
-
-  // Al abrir el archivo, las fichas con enlace se ponen al día solas.
-  setTimeout(async () => {
-    if (esInv()) return;
-    for (const { e } of propios()) if (e.pf.sheetId) {
-      try { await actualizar(e); } catch (err) { log(`No se pudo actualizar la ficha de ${esc(e.n)}: ${esc(err.message)}.`, true); }
-    }
-  }, 2000);
+  $("fichaCuerpo").addEventListener("click", e => {
+    if (e.target.closest("[data-hoja-quitar]")) return cambiar("");
+    if (!e.target.closest("[data-hoja-anclar]")) return;
+    const s = e.target.closest("[data-hoja]"), url = s.querySelector("[data-hoja-url]").value.trim();
+    if (!vista(url)) { s.querySelector("[data-hoja-msg]").textContent = "Ese enlace no es de una hoja de Google Sheets."; return; }
+    cambiar(url);
+  });
+  new MutationObserver(poner).observe($("fichaCuerpo"), { childList: true });
 })();
 </script>
 <!-- #endregion -->
