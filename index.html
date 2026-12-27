@@ -4008,6 +4008,7 @@ body.sin-anim #pestanas button{transition:none}
 <button type="button" data-modo="" autofocus>🗺️ Tablero (modo base)</button>
 <button type="button" data-modo="btnModoDoble">🎮 Combate contra CPU</button>
 <button type="button" data-modo="btnModoRoguelike">🧭 Aventura roguelike</button>
+<button type="button" data-modo="btnModoMazmorra">🗝️ Mazmorra misteriosa</button>
 <button type="button" data-modo="coop">🔗 Partida cooperativa</button>
 </dialog>
 <!-- #region Zona de juego · tablero, ataques rápidos e iniciativa -->
@@ -4125,6 +4126,11 @@ body.sin-anim #pestanas button{transition:none}
         <button id="btnModoRoguelike" class="dp-mode-card rogue" type="button" data-solo-anfitrion>
           <span class="dp-mode-icon" aria-hidden="true">🧭</span>
           <span class="dp-mode-copy"><strong>Aventura roguelike</strong></span>
+          <span class="dp-mode-arrow" aria-hidden="true">›</span>
+        </button>
+        <button id="btnModoMazmorra" class="dp-mode-card rogue" type="button">
+          <span class="dp-mode-icon" aria-hidden="true">🗝️</span>
+          <span class="dp-mode-copy"><strong>Mazmorra misteriosa</strong></span>
           <span class="dp-mode-arrow" aria-hidden="true">›</span>
         </button>
         <button id="btnModoCoop" class="dp-mode-card coop" type="button" aria-pressed="false" aria-controls="secCoop">
@@ -33822,6 +33828,1162 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   (estado.tokens || []).concat(estado.caja || []).forEach(t => { if (esPF(t)) { completar(t); recalcular(t); if (t.id < 0) sincCaja(t); } });
   ponerTresFichas();
   dibujar();
+})();
+</script>
+<!-- #endregion -->
+<!-- #region Modo mazmorra (solitario y multijugador) -->
+<script id="modo-mazmorra">
+/* ##############################################################################################################
+   MODO MAZMORRA · exploración por turnos al estilo «Mundo misterioso» (solitario y multijugador)
+   Bloque independiente: solo LEE los datos del juego (CRIT, MOV_POKEMON, TIPOS, aprendizajes, evoluciones) y la
+   conexión PeerJS del cooperativo. No toca el tablero ni la partida de combate.
+   Secciones: 1 datos · 2 guardado · 3 generación de pisos · 4 turnos · 5 aldea y menús · 6 dibujo y controles · 7 red
+   ############################################################################################################## */
+(() => {
+"use strict";
+const KEY = "mazmorraPMD1", PREF = "mazm-", TAM_BOLSA = 16, W = 44, H = 30;
+const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const plano = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/* ============ 1. DATOS ============ */
+const DUNGEONS = [
+  { n: "Bosque Susurro", ic: "🌳", pisos: 5,  lv: [3, 8],   t: ["Planta", "Bicho", "Normal"], suelo: "#7d9b5a", muro: "#2f4a2c" },
+  { n: "Cueva Goteante", ic: "💧", pisos: 7,  lv: [8, 16],  t: ["Agua", "Roca", "Tierra"], suelo: "#8a8478", muro: "#34404f", jefe: true },
+  { n: "Monte Ascua",    ic: "🌋", pisos: 8,  lv: [16, 26], t: ["Fuego", "Roca", "Lucha"], suelo: "#a3705a", muro: "#4a2620" },
+  { n: "Central Perdida",ic: "⚡", pisos: 10, lv: [26, 36], t: ["Electrico", "Acero", "Psiquico"], suelo: "#8f93a0", muro: "#2b2d45", jefe: true },
+  { n: "Cima Helada",    ic: "❄️", pisos: 12, lv: [36, 48], t: ["Hielo", "Volador", "Dragon"], suelo: "#b9d3df", muro: "#3c5a78" },
+  { n: "Torre del Ocaso",ic: "🌘", pisos: 15, lv: [48, 64], t: ["Fantasma", "Siniestro", "Psiquico"], suelo: "#7a6b8c", muro: "#1f1830", jefe: true }
+];
+const RANGOS = [[0, "Normal"], [100, "Bronce"], [300, "Plata"], [700, "Oro"], [1500, "Platino"], [3000, "Diamante"], [6000, "Maestro"]];
+const OBJ = {
+  aranja:  { n: "Baya Aranja",     ic: "🫐", p: 40,  d: "Recupera 100 PS." },
+  zidra:   { n: "Baya Zidra",      ic: "🍋", p: 150, d: "Recupera todos los PS." },
+  manzana: { n: "Manzana",         ic: "🍎", p: 40,  d: "Llena 50 puntos de tripa." },
+  grande:  { n: "Manzana grande",  ic: "🍏", p: 120, d: "Llena toda la tripa." },
+  cura:    { n: "Semilla Cura",    ic: "🌱", p: 60,  d: "Quita los problemas de estado." },
+  revivir: { n: "Semilla Revivir", ic: "🌟", p: 500, d: "Se usa sola al caer: te levanta con todos los PS." },
+  explo:   { n: "Semilla Explosiva", ic: "💥", p: 90, d: "Daña mucho al enemigo que tienes delante." },
+  elixir:  { n: "Elixir",          ic: "🧪", p: 120, d: "Recupera los PP de todos tus ataques." },
+  piedra:  { n: "Piedra",          ic: "🪨", p: 20,  d: "Se lanza en línea recta." },
+  orbeSale:{ n: "Orbe Huida",      ic: "🔮", p: 250, d: "Todo el equipo sale de la mazmorra sin perder nada." },
+  orbeLuz: { n: "Orbe Mapa",       ic: "🗺️", p: 120, d: "Revela el piso y la escalera." },
+  orbeFreno:{ n: "Orbe Sueño",     ic: "💤", p: 200, d: "Duerme a los enemigos cercanos." }
+};
+const BOTIN = ["aranja", "aranja", "aranja", "manzana", "manzana", "manzana", "cura", "piedra", "piedra", "explo", "elixir", "zidra", "grande", "orbeLuz", "orbeFreno", "orbeSale", "revivir"];
+const ESTADOS = { quem: ["🔥", "quemado"], env: ["☠️", "envenenado"], par: ["⚡", "paralizado"], dor: ["💤", "dormido"], cong: ["🧊", "congelado"], conf: ["💫", "confuso"] };
+
+const esPk = i => Number.isInteger(i) && CRIT[i] && CRIT[i].g === "Pokémon";
+const bst = i => CRIT[i].s.reduce((a, b) => a + b, 0);
+let _especies = null;
+function especies() {                                    // una entrada por nº de Pokédex (sin megas ni formas)
+  if (_especies) return _especies;
+  const vistos = new Set(), evolucionadas = new Set();
+  DP_ROGUE_LEVEL_EVOLUTIONS.forEach(rs => rs.forEach(r => evolucionadas.add(r.dex)));
+  _especies = [];
+  CRIT.forEach((c, i) => { if (c.g === "Pokémon" && c.dex > 0 && !vistos.has(c.dex)) { vistos.add(c.dex); _especies.push({ i, c, base: !evolucionadas.has(c.dex) }); } });
+  return _especies;
+}
+const MOVN = () => MOVN.m || (MOVN.m = new Map(MOV_POKEMON.map(m => [m.n, m])));
+
+/* Convierte el texto de efecto de un ataque en algo que la mazmorra sabe aplicar. */
+function efecto(m) {
+  const t = plano(m.e), ef = {};
+  if (/quema/.test(t)) ef.est = "quem"; else if (/envenen/.test(t)) ef.est = "env"; else if (/paraliz/.test(t)) ef.est = "par";
+  else if (/\bduerme|dormir|adormec/.test(t) && !/si el objetivo|usuario/.test(t)) ef.est = "dor";
+  else if (/congela/.test(t)) ef.est = "cong"; else if (/confunde/.test(t)) ef.est = "conf";
+  const s = t.match(/([+-])\s*(\d)\s+(?:a |en |de )?(.{0,45})/) || t.match(/(defensa) ([+-])(\d)/);
+  if (s) {
+    const signo = (s[1] === "defensa" ? s[2] : s[1]) === "-" ? -1 : 1, n = +(s[1] === "defensa" ? s[3] : s[2]);
+    let txt = s[1] === "defensa" ? "defensa" : s[3];
+    const st = [];
+    if (/def\.? ?esp|defensa esp/.test(txt)) { st.push("spd"); txt = txt.replace(/def(ensa|\.)? ?esp\w*/g, ""); }
+    if (/ataque/.test(txt)) st.push("atk"); if (/defensa|\bdef\b/.test(txt)) st.push("def");
+    if (/\besp/.test(txt)) st.push("spa"); if (/velocidad/.test(txt)) st.push("spe");
+    if (st.length) ef.stat = { st, d: signo * n, yo: m.o === "Usu" || m.ar === "Usuario" || /usuario/.test(t) || signo > 0 };
+  }
+  if (/\b(cura|recupera|drena|absorbe)/.test(t) && !/impide|no pueden/.test(t)) {
+    if (m.d > 0) ef.drena = .5; else if (!/veneno|quemadura|paralisis|estado/.test(t)) ef.curaPS = .5; else ef.limpia = true;
+  }
+  return ef;
+}
+const util = m => m && ((m.d > 0 && (m.c === "FIS" || m.c === "ESP")) || (["Estado", "Curar"].includes(m.c) && (e => e.stat || e.est || e.curaPS || e.limpia)(efecto(m))));
+const alcance = m => clamp(Math.round((+m.a1 || 5) / 5), 1, 6);
+const ppMax = m => !m ? 0 : m.d >= 120 ? 5 : m.d >= 90 ? 10 : m.d >= 60 ? 15 : m.c === "Curar" ? 8 : 20;
+
+function ataquesPara(ci, lv) {
+  let n = [];
+  try { n = dpRogueMoveset(ci, lv, 6, Math.ceil(lv / 3)); } catch (e) { console.warn(e); }
+  const l = n.map(x => MOVN().get(x)).filter(util).slice(0, 4).map(m => m.n);
+  return l.length ? l : ["Placaje"].filter(x => MOVN().has(x));
+}
+function nuevoMon(ci, lv) { return { ci, lv, xp: lv ** 3, mv: ataquesPara(ci, lv), nick: "" }; }
+function stats(ci, lv) { const s = CRIT[ci].s; return { mhp: Math.floor(2 * s[0] * lv / 100) + lv + 10, atk: Math.floor(2 * s[1] * lv / 100) + 5, def: Math.floor(2 * s[2] * lv / 100) + 5, spa: Math.floor(2 * s[3] * lv / 100) + 5, spd: Math.floor(2 * s[4] * lv / 100) + 5, spe: Math.floor(2 * s[5] * lv / 100) + 5 }; }
+const multi = (el, ci) => CRIT[ci].t.filter(Boolean).reduce((a, t) => a * (((TIPOS[el] || {})[t]) ?? 1), 1);
+const nombreDe = e => e.nick || CRIT[e.ci].n;
+
+/* ============ 2. GUARDADO ============ */
+let P = null;                                            // perfil: líder, equipo, dinero, bolsa, progreso
+const cargar = () => { try { const p = JSON.parse(localStorage.getItem(KEY)); if (p && p.lider && CRIT[p.lider.ci]) return p; } catch (e) {} return null; };
+const guardar = () => { if (!P || (NET && NET.rol === "invitado")) return; try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { aviso("No se ha podido guardar en este navegador."); } };
+const perfilNuevo = (ci, ciSocio) => ({ v: 1, lider: nuevoMon(ci, 5), equipo: [nuevoMon(ciSocio, 5)], socios: [0], dinero: 200, banco: 0, bolsa: ["manzana", "aranja", "aranja"], almacen: [], puntos: 0, abiertas: 1, superadas: [], misiones: [], run: null });
+const rango = () => RANGOS.filter(r => P.puntos >= r[0]).pop()[1];
+
+/* ============ 3. GENERACIÓN DE PISOS ============ */
+let G = null;                                            // estado de la expedición (lo manda el anfitrión)
+const dentro = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+const suelo = (x, y) => dentro(x, y) && G.map[y][x] !== "#";
+const enPos = (x, y) => G.ents.find(e => e.x === x && e.y === y && e.hp > 0);
+const salaDe = (x, y) => G.salas.findIndex(s => x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h);
+function libre(sala, lejosDe) {
+  for (let k = 0; k < 300; k++) {
+    const s = sala != null ? G.salas[sala] : pick(G.salas), x = s.x + rnd(s.w), y = s.y + rnd(s.h);
+    if (enPos(x, y) || G.items.some(i => i.x === x && i.y === y) || G.trampas.some(i => i.x === x && i.y === y) || (G.esc && G.esc[0] === x && G.esc[1] === y)) continue;
+    if (lejosDe != null && salaDe(x, y) === lejosDe) continue;
+    return [x, y];
+  }
+  return null;
+}
+function generarMapa(jefe) {
+  const m = Array.from({ length: H }, () => Array(W).fill("#"));
+  const cavar = (x, y) => { m[y][x] = "."; };
+  const salas = [];
+  if (jefe) salas.push({ x: 15, y: 9, w: 14, h: 11 });
+  else {
+    const cols = 3, fil = 3, cw = Math.floor(W / cols), ch = Math.floor(H / fil), rej = [];
+    for (let j = 0; j < fil; j++) for (let i = 0; i < cols; i++) {
+      const w = 5 + rnd(cw - 7), h = 4 + rnd(ch - 5), x = i * cw + 1 + rnd(cw - w - 1), y = j * ch + 1 + rnd(ch - h - 1);
+      rej.push(salas.length); salas.push({ x, y, w, h, i, j });
+    }
+    const unir = (a, b, horiz) => {                      // pasillo en tres tramos entre los centros de dos salas
+      let x = a.x + (a.w >> 1), y = a.y + (a.h >> 1); const X = b.x + (b.w >> 1), Y = b.y + (b.h >> 1);
+      const andaX = hasta => { while (x !== hasta) { cavar(x, y); x += Math.sign(hasta - x); } };
+      const andaY = hasta => { while (y !== hasta) { cavar(x, y); y += Math.sign(hasta - y); } };
+      if (horiz) { andaX(a.x + a.w + Math.max(0, (b.x - a.x - a.w) >> 1)); andaY(Y); andaX(X); }
+      else { andaY(a.y + a.h + Math.max(0, (b.y - a.y - a.h) >> 1)); andaX(X); andaY(Y); }
+      cavar(x, y);
+    };
+    const enlaces = [];
+    salas.forEach(s => {
+      const der = salas.find(t => t.i === s.i + 1 && t.j === s.j), aba = salas.find(t => t.j === s.j + 1 && t.i === s.i);
+      if (der) enlaces.push([s, der, true]); if (aba) enlaces.push([s, aba, false]);
+    });
+    const grupo = new Map(salas.map(s => [s, s])), raiz = s => grupo.get(s) === s ? s : raiz(grupo.get(s));
+    enlaces.sort(() => Math.random() - .5).forEach(([a, b, h]) => {   // todas conectadas y algún camino de más
+      if (raiz(a) !== raiz(b)) { grupo.set(raiz(a), raiz(b)); unir(a, b, h); } else if (Math.random() < .3) unir(a, b, h);
+    });
+  }
+  salas.forEach(s => { for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) cavar(x, y); });
+  return { map: m.map(f => f.join("")), salas };
+}
+function enemigoAlAzar(d, lv, fuerte) {
+  const tope = fuerte ? 600 : 300 + lv * 6;
+  let pool = especies().filter(e => !DP_LEGENDARIOS.has(e.c.dex) && e.base && e.c.t.some(t => d.t.includes(t)) && bst(e.i) <= Math.max(330, tope));
+  if (!pool.length) pool = especies().filter(e => e.base && !DP_LEGENDARIOS.has(e.c.dex));
+  let ci = pick(pool).i; try { ci = dpRogueEvolvedSpecies(ci, fuerte ? lv + 6 : lv - 4); } catch (e) {}
+  return ci;
+}
+function entidad(mon, lado, extra) {
+  const st = stats(mon.ci, mon.lv), mhp = lado === "a" ? Math.floor(st.mhp * 1.6) : st.mhp;
+  return { id: ++G.nid, lado, ci: mon.ci, lv: mon.lv, xp: mon.xp, nick: mon.nick, mv: mon.mv.map(n => ({ n, pp: ppMax(MOVN().get(n)) })), ...st, mhp, hp: mhp, x: 0, y: 0, dx: 0, dy: 1, est: null, estT: 0, mod: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, dueno: null, pend: [], ...extra };
+}
+function montarPiso() {
+  const d = DUNGEONS[G.d], jefe = d.jefe && G.piso === d.pisos;
+  const { map, salas } = generarMapa(jefe);
+  Object.assign(G, { map, salas, items: [], trampas: [], esc: null, turnoPiso: 0, tienda: null, casa: -1, fin: null });
+  const equipo = G.ents.filter(e => e.lado === "a");
+  equipo.forEach(e => { if (e.hp <= 0) e.hp = Math.ceil(e.mhp / 2); e.est = null; Object.keys(e.mod).forEach(k => e.mod[k] = 0); });
+  G.ents = equipo;
+  equipo.forEach(e => { e.x = -1; e.y = -1; });
+  const ini = rnd(salas.length), base = jefe ? [salas[0].x + 2, salas[0].y + 5] : libre(ini);
+  equipo.forEach((e, k) => {                             // el equipo aparece junto
+    const sitios = [];
+    for (let r = 0; r < 4 && !sitios.length; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (suelo(base[0] + dx, base[1] + dy) && !enPos(base[0] + dx, base[1] + dy)) sitios.push([base[0] + dx, base[1] + dy]);
+    [e.x, e.y] = sitios[0];
+  });
+  const lv = Math.round(d.lv[0] + (d.lv[1] - d.lv[0]) * (G.piso - 1) / Math.max(1, d.pisos - 1));
+  const enemigo = (xy, nivel, extra) => { if (!xy) return null; const e = entidad(nuevoMon(enemigoAlAzar(d, nivel, extra && extra.jefe), nivel), "e", extra); [e.x, e.y] = xy; e.mv = e.mv.slice(0, 3); G.ents.push(e); return e; };
+  if (jefe) {
+    const b = enemigo([salas[0].x + 10, salas[0].y + 5], lv + 4, { jefe: true });
+    b.mhp = b.hp = Math.floor(b.mhp * (2.6 + .5 * equipo.length)); b.nick = "Jefe " + CRIT[b.ci].n;
+    enemigo(libre(0), lv - 2); enemigo(libre(0), lv - 2);
+    decir(`¡${nombreDe(b)} guarda el final de la mazmorra!`);
+  } else {
+    G.esc = libre(null, ini) || libre(null);
+    const n = 4 + rnd(3) + (equipo.filter(e => e.dueno).length - 1);
+    for (let k = 0; k < n; k++) enemigo(libre(null, ini), Math.max(2, lv + rnd(3) - 2), { dormido: Math.random() < .35 });
+    for (let k = 0, t = 4 + rnd(4); k < t; k++) { const xy = libre(); if (xy) G.items.push({ x: xy[0], y: xy[1], k: pick(BOTIN) }); }
+    for (let k = 0, t = 2 + rnd(4); k < t; k++) { const xy = libre(); if (xy) G.items.push({ x: xy[0], y: xy[1], k: "$", n: 10 + rnd(20 + lv * 3) }); }
+    for (let k = 0, t = G.piso > 1 ? 1 + rnd(4) : 0; k < t; k++) { const xy = libre(null, ini); if (xy) G.trampas.push({ x: xy[0], y: xy[1], k: pick(["pinchos", "veneno", "sueno", "hambre", "tele"]), visto: false }); }
+    if (G.piso > 1 && Math.random() < .12) { const xy = libre(null, ini); if (xy) { G.tienda = { x: xy[0], y: xy[1], stock: Array.from({ length: 5 }, () => pick(BOTIN)) }; decir("Hay un mercader en este piso. 🛒"); } }
+    if (G.piso > 2 && Math.random() < .09) {
+      const otras = salas.map((_, i) => i).filter(i => i !== ini), s = pick(otras); G.casa = s;
+      for (let k = 0; k < 6; k++) enemigo(libre(s), lv, { dormido: true });
+      for (let k = 0; k < 4; k++) { const xy = libre(s); if (xy) G.items.push({ x: xy[0], y: xy[1], k: pick(BOTIN) }); }
+    }
+    G.misiones.filter(q => q.d === G.d && q.piso === G.piso && !q.hecha).forEach(q => {
+      const xy = libre(null, ini); if (!xy) return;
+      if (q.tipo === "bandido") { const e = entidad(nuevoMon(q.ci, lv + 3), "e", { mision: q.id }); [e.x, e.y] = xy; e.hp = e.mhp = Math.floor(e.mhp * 1.6); e.nick = "Forajido " + CRIT[q.ci].n; G.ents.push(e); }
+      else { const e = entidad(nuevoMon(q.ci, lv), "n", { mision: q.id }); [e.x, e.y] = xy; G.ents.push(e); }
+      decir(q.tipo === "bandido" ? "Sientes que el forajido está en este piso." : "Alguien pide ayuda en este piso.");
+    });
+  }
+  G.pisoId++;
+}
+
+/* ============ 4. TURNOS ============ */
+function decir(t) { if (!G) return; G.log.push(t); if (G.log.length > 40) G.log.shift(); }
+const fx = (x, y, txt, color) => G.fx.push({ x, y, txt, color });
+const rivales = e => G.ents.filter(o => o.hp > 0 && (e.lado === "a" ? o.lado === "e" : o.lado === "a"));
+const dist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const paso = (x, y, dx, dy) => suelo(x + dx, y + dy) && (!dx || !dy || (suelo(x + dx, y) && suelo(x, y + dy)));
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+const veA = (e, o) => { const s = salaDe(e.x, e.y); if (s >= 0) { const r = G.salas[s]; if (o.x >= r.x - 1 && o.y >= r.y - 1 && o.x <= r.x + r.w && o.y <= r.y + r.h) return true; } return dist(e, o) <= 2; };
+
+/* Objetivos que alcanzaría el ataque mirando hacia (dx,dy). */
+function objetivos(e, m, dx, dy) {
+  if (!m) { const o = enPos(e.x + dx, e.y + dy); return o && rivales(e).includes(o) && paso(e.x, e.y, dx, dy) ? [o] : []; }
+  const amigos = G.ents.filter(o => o.hp > 0 && o.lado === e.lado), malos = rivales(e), r = alcance(m);
+  if (m.ar === "Usuario" || (m.ar === "Campo" && !m.d)) return [e];
+  if (m.ar === "Aliados") return amigos.filter(o => veA(e, o));
+  if (m.ar === "Area" || m.ar === "Contringantes" || m.ar === "Campo") return malos.filter(o => veA(e, o));
+  if (m.ar === "Circulo") return malos.filter(o => dist(e, o) <= (r > 2 ? 2 : 1));
+  if (m.ar === "Cono") return malos.filter(o => { const ox = o.x - e.x, oy = o.y - e.y, d = dist(e, o); if (d > Math.min(3, r)) return false; const fr = ox * dx + oy * dy, lat = Math.abs(ox * dy - oy * dx); return fr > 0 && lat <= fr; });
+  const res = [], buenos = m.ar === "1 Aliado" ? amigos : malos;
+  for (let k = 1, x = e.x, y = e.y; k <= r; k++) {
+    if (!paso(x, y, dx, dy)) break;
+    x += dx; y += dy;
+    const o = enPos(x, y);
+    if (o && buenos.includes(o)) { res.push(o); if (m.ar !== "Linea") break; }
+    else if (o && m.ar !== "Linea" && o.lado !== e.lado) break;
+  }
+  if (!res.length && m.ar === "1 Aliado") return [e];
+  return res;
+}
+function apuntar(e, m) {                                 // dirección actual si sirve; si no, la que mejor alcance
+  let mejor = { dx: e.dx, dy: e.dy, o: objetivos(e, m, e.dx, e.dy) };
+  if (!mejor.o.length || (mejor.o.length === 1 && mejor.o[0] === e && m && m.ar === "1 Aliado"))
+    DIRS.forEach(([dx, dy]) => { const o = objetivos(e, m, dx, dy); if (o.length && (!mejor.o.length || o.length > mejor.o.length || mejor.o[0] === e)) mejor = { dx, dy, o }; });
+  return mejor;
+}
+const etapa = n => n >= 0 ? (2 + n) / 2 : 2 / (2 - n);
+function ponerEstado(o, est) {
+  if (o.est || o.hp <= 0) return;
+  const t = CRIT[o.ci].t;
+  if ((est === "quem" && t.includes("Fuego")) || (est === "env" && (t.includes("Veneno") || t.includes("Acero"))) || (est === "par" && t.includes("Electrico")) || (est === "cong" && t.includes("Hielo"))) return;
+  o.est = est; o.estT = est === "dor" || est === "cong" ? 2 + rnd(2) : est === "conf" ? 3 + rnd(2) : 8;
+  decir(`${nombreDe(o)} está ${ESTADOS[est][1]}.`); fx(o.x, o.y, ESTADOS[est][0], "#fff");
+}
+function herir(o, n, autor) {
+  o.hp = Math.max(0, o.hp - n); o.dormido = false; if (o.est === "dor") o.est = null;
+  fx(o.x, o.y, "-" + n, o.lado === "a" ? "#ff7b6b" : "#ffe27a");
+  if (o.hp > 0) return;
+  if (o.lado === "a") {
+    const i = G.bolsa.indexOf("revivir");
+    if (i >= 0) { G.bolsa.splice(i, 1); o.hp = o.mhp; o.est = null; decir(`🌟 La Semilla Revivir levanta a ${nombreDe(o)}.`); return; }
+    decir(`💀 ${nombreDe(o)} ha caído.`);
+  } else {
+    decir(`${nombreDe(o)} se ha debilitado.`);
+    ganarXp(Math.round((o.lv * o.lv * 1.5 + 15) * (o.jefe ? 6 : o.mision ? 3 : 1)));
+    if (o.mision) cumplir(o.mision);
+    if (o.jefe) G.fin = "victoria";
+    else if (autor && autor.lado === "a" && !o.mision && G.reclutas.length < 2 && Math.random() < .08) { G.reclutas.push({ ci: o.ci, lv: o.lv }); decir(`✨ ¡${CRIT[o.ci].n} quiere unirse a tu equipo!`); }
+    G.ents = G.ents.filter(x => x !== o);
+  }
+}
+function ganarXp(n) {
+  G.ents.filter(e => e.lado === "a" && e.hp > 0).forEach(e => {
+    e.xp += n;
+    const nuevo = Math.min(100, Math.floor(Math.cbrt(e.xp) + 1e-9));
+    if (nuevo <= e.lv) return;
+    const antes = e.lv; e.lv = nuevo;
+    const st = stats(e.ci, nuevo), mhp = Math.floor(st.mhp * 1.6);
+    e.hp += Math.max(0, mhp - e.mhp); Object.assign(e, st, { mhp });
+    decir(`⬆️ ${nombreDe(e)} sube al nivel ${nuevo}.`); fx(e.x, e.y, "¡Nv!", "#8ff0a0");
+    let l = [];
+    try { const v = new Set(dpRogueAvailableMoves(e.ci, antes, Math.ceil(antes / 3)).map(m => m.n)); l = dpRogueAvailableMoves(e.ci, nuevo, Math.ceil(nuevo / 3)).filter(m => !v.has(m.n) && util(m)).map(m => m.n); } catch (err) { console.warn(err); }
+    [...new Set(l)].slice(-2).forEach(n2 => {
+      if (e.mv.some(x => x.n === n2)) return;
+      if (e.mv.length < 4) { e.mv.push({ n: n2, pp: ppMax(MOVN().get(n2)) }); decir(`${nombreDe(e)} aprende ${n2}.`); }
+      else if (e.dueno) e.pend.push(n2);
+    });
+  });
+}
+function atacar(e, i) {
+  const slot = i == null ? null : e.mv[i];
+  if (i != null && (!slot || slot.pp <= 0)) return false;
+  const m = slot ? MOVN().get(slot.n) : null;
+  if (e.est === "conf" && Math.random() < .4) { const d = pick(DIRS); e.dx = d[0]; e.dy = d[1]; }
+  else { const a = apuntar(e, m); e.dx = a.dx; e.dy = a.dy; }
+  const objs = objetivos(e, m, e.dx, e.dy);
+  if (slot) { slot.pp--; decir(`${nombreDe(e)} usa ${m.n}.`); }
+  if (!objs.length) { fx(e.x + e.dx, e.y + e.dy, "✦", "#ddd"); if (slot) decir("No alcanza a nadie."); return true; }
+  const ef = m ? efecto(m) : {};
+  G.fx.push({ atk: e.id, color: m ? colTipo(m.el) : "#ffffff", fuerte: !!m, a: objs.filter(o => o !== e).map(o => [o.x, o.y]), x: e.x, y: e.y });
+  objs.forEach(o => {
+    if (o.hp <= 0) return;
+    if (o !== e && o.lado !== e.lado && m && m.pc > 0 && m.pc < 999 && Math.random() * 100 > m.pc) { fx(o.x, o.y, "Fallo", "#ccc"); return; }
+    if (!m || m.d > 0) {
+      const el = m ? m.el : "Nada", fis = !m || m.c === "FIS";
+      const A = (fis ? e.atk : e.spa) * etapa(e.mod[fis ? "atk" : "spa"]), D2 = (fis ? o.def : o.spd) * etapa(o.mod[fis ? "def" : "spd"]);
+      const tipo = m ? multi(el, o.ci) : 1, stab = m && CRIT[e.ci].t.includes(el) ? 1.5 : 1;
+      let n = ((2 * e.lv / 5 + 2) * (m ? m.d : 25) * A / Math.max(1, D2) / 50 + 2) * tipo * stab * (.88 + Math.random() * .12);
+      if (e.est === "quem" && fis) n /= 2;
+      if (e.lado === "e" && !e.jefe) n *= .6;
+      n = tipo === 0 ? 0 : Math.max(1, Math.round(n));
+      if (tipo === 0) { decir(`No afecta a ${nombreDe(o)}.`); return; }
+      if (tipo > 1) decir("¡Es muy eficaz!"); else if (tipo < 1) decir("No es muy eficaz…");
+      herir(o, n, e);
+      if (ef.drena) e.hp = Math.min(e.mhp, e.hp + Math.ceil(n * ef.drena));
+    }
+    const prob = m && m.d > 0 ? (+m.pr || 0) : 1;
+    if (ef.est && Math.random() < prob) ponerEstado(o, ef.est);
+    if (ef.stat && Math.random() < prob) {
+      const q = ef.stat.yo ? e : o; if (q.hp > 0) { ef.stat.st.forEach(k => q.mod[k] = clamp(q.mod[k] + ef.stat.d, -6, 6)); fx(q.x, q.y, ef.stat.d > 0 ? "▲" : "▼", ef.stat.d > 0 ? "#ffcf4d" : "#6fc6ff"); }
+    }
+    if (ef.curaPS) { const n = Math.ceil(o.mhp * ef.curaPS); o.hp = Math.min(o.mhp, o.hp + n); fx(o.x, o.y, "+" + n, "#8ff0a0"); }
+    if (ef.limpia) o.est = null;
+  });
+  return true;
+}
+function mover(e, dx, dy) {
+  e.dx = dx; e.dy = dy;
+  if (!paso(e.x, e.y, dx, dy)) return false;
+  const o = enPos(e.x + dx, e.y + dy);
+  if (o) {
+    if (o.lado === "a" && e.lado === "a" && !o.dueno) { [o.x, o.y] = [e.x, e.y]; }   // cambio de sitio con un compañero de la CPU
+    else if (o.lado === "n" && e.lado === "a") { cumplir(o.mision); G.ents = G.ents.filter(x => x !== o); return true; }
+    else return false;
+  }
+  e.x += dx; e.y += dy;
+  if (e.lado === "a") pisar(e);
+  return true;
+}
+function pisar(e) {
+  const i = G.items.findIndex(it => it.x === e.x && it.y === e.y);
+  if (i >= 0 && e.dueno) {
+    const it = G.items[i];
+    if (it.k === "$") { G.dinero += it.n; G.items.splice(i, 1); decir(`💰 ${nombreDe(e)} recoge ${it.n} monedas.`); }
+    else if (G.bolsa.length < TAM_BOLSA) { G.bolsa.push(it.k); G.items.splice(i, 1); decir(`${nombreDe(e)} recoge ${OBJ[it.k].n}.`); }
+    else decir("La bolsa está llena.");
+  }
+  const t = G.trampas.find(t => t.x === e.x && t.y === e.y);
+  if (t) {
+    t.visto = true;
+    if (t.k === "pinchos") { decir("⚠️ ¡Trampa de pinchos!"); herir(e, Math.ceil(e.mhp * .15)); }
+    if (t.k === "veneno") { decir("⚠️ ¡Trampa venenosa!"); ponerEstado(e, "env"); }
+    if (t.k === "sueno") { decir("⚠️ ¡Trampa somnífera!"); ponerEstado(e, "dor"); }
+    if (t.k === "hambre") { decir("⚠️ Trampa del hambre: la tripa se vacía un poco."); G.tripa = Math.max(0, G.tripa - 15); }
+    if (t.k === "tele") { const xy = libre(); if (xy) { [e.x, e.y] = xy; decir("⚠️ ¡Trampa de teletransporte!"); } }
+  }
+  if (G.casa >= 0 && salaDe(e.x, e.y) === G.casa) { G.casa = -1; G.ents.forEach(o => { if (o.lado === "e") o.dormido = false; }); decir("🚨 ¡Es una casa de monstruos!"); }
+  if (G.tienda && G.tienda.x === e.x && G.tienda.y === e.y) decir("🛒 Pulsa «Tienda» para comprar.");
+}
+function cumplir(id) {
+  const q = G.misiones.find(q => q.id === id); if (!q || q.hecha) return;
+  q.hecha = true; G.dinero += q.premio; G.puntos += q.puntos;
+  decir(`📜 ¡Misión cumplida! +${q.premio} monedas y +${q.puntos} puntos.`);
+}
+function usarObjeto(e, i) {
+  const k = G.bolsa[i], o = OBJ[k]; if (!o || k === "revivir") return false;
+  G.bolsa.splice(i, 1); decir(`${nombreDe(e)} usa ${o.ic} ${o.n}.`);
+  const curar = n => { e.hp = Math.min(e.mhp, e.hp + n); fx(e.x, e.y, "+PS", "#8ff0a0"); };
+  if (k === "aranja") curar(100);
+  if (k === "zidra") curar(e.mhp);
+  if (k === "manzana") G.tripa = Math.min(100, G.tripa + 50);
+  if (k === "grande") G.tripa = 100;
+  if (k === "cura") e.est = null;
+  if (k === "elixir") e.mv.forEach(s => s.pp = ppMax(MOVN().get(s.n)));
+  if (k === "explo") { const t = enPos(e.x + e.dx, e.y + e.dy) || rivales(e).find(r => dist(e, r) === 1); if (t && t.lado === "e") herir(t, 30 + e.lv * 2, e); }
+  if (k === "piedra") { const a = apuntar(e, { ar: "1 Objetivo", a1: 30, d: 1 }); e.dx = a.dx; e.dy = a.dy; if (a.o[0]) herir(a.o[0], 12 + e.lv, e); else decir("La piedra no da a nadie."); }
+  if (k === "orbeSale") G.fin = "huida";
+  if (k === "orbeLuz") G.revelado = G.pisoId;
+  if (k === "orbeFreno") rivales(e).filter(r => veA(e, r) && !r.jefe).forEach(r => ponerEstado(r, "dor"));
+  return true;
+}
+function puedeActuar(e) {
+  if (e.est === "dor" || e.est === "cong") return false;
+  if (e.est === "par" && Math.random() < .35) { decir(`${nombreDe(e)} está paralizado y no se mueve.`); return false; }
+  return true;
+}
+function camino(e, meta, max) {                          // primer paso hacia la casilla meta (búsqueda en anchura)
+  const cola = [[e.x, e.y, null]], vis = new Set([e.x + "," + e.y]);
+  for (let h = 0; h < cola.length && h < (max || 500); h++) {
+    const [x, y, ini] = cola[h];
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy, k = nx + "," + ny;
+      if (vis.has(k) || !paso(x, y, dx, dy)) continue;
+      const primero = ini || [dx, dy];
+      if (nx === meta.x && ny === meta.y) return primero;
+      const o = enPos(nx, ny); if (o && o.lado === e.lado && !ini) continue;
+      vis.add(k); cola.push([nx, ny, primero]);
+    }
+  }
+  return null;
+}
+function mejorAtaque(e) {
+  let mejor = null;
+  e.mv.forEach((s, i) => {
+    const m = MOVN().get(s.n); if (!m || s.pp <= 0) return;
+    const a = apuntar(e, m), ef = efecto(m); if (!a.o.length) return;
+    let v = 0;
+    if (m.d > 0) v = a.o.reduce((t, o) => t + m.d * multi(m.el, o.ci) * (CRIT[e.ci].t.includes(m.el) ? 1.5 : 1), 0);
+    else if (ef.curaPS) v = a.o.some(o => o.lado === e.lado && o.hp < o.mhp * .45) ? 300 : 0;
+    else if (rivales(e).some(r => dist(e, r) <= 3)) v = ef.est ? (a.o.some(o => !o.est) ? 45 : 0) : (ef.stat && Math.abs((ef.stat.yo ? e : a.o[0]).mod[ef.stat.st[0]]) < 2 ? 35 : 0);
+    v *= .7 + Math.random() * .6;
+    if (v > 0 && (!mejor || v > mejor.v)) mejor = { i, v };
+  });
+  return mejor;
+}
+function turnoCompanero(e) {
+  if (!puedeActuar(e)) return;
+  const lider = G.ents.find(o => o.lado === "a" && o.dueno && o.hp > 0);
+  const cerca = rivales(e).filter(r => veA(e, r) && !r.dormido).sort((a, b) => dist(e, a) - dist(e, b));
+  if (cerca.length && G.tactica !== "esperar") {
+    const a = mejorAtaque(e); if (a && Math.random() < .85) return void atacar(e, a.i);
+    if (objetivos(e, null, apuntar(e, null).dx, apuntar(e, null).dy).length) return void atacar(e, null);
+    if (G.tactica === "atacar" || dist(e, cerca[0]) <= 3) { const p = camino(e, cerca[0]); if (p) return void mover(e, p[0], p[1]); }
+  }
+  if (G.tactica !== "esperar" && lider && dist(e, lider) > 1) { const p = camino(e, lider, 900); if (p) mover(e, p[0], p[1]); }
+}
+function turnoEnemigo(e) {
+  if (e.dormido) { if (G.casa < 0 && rivales(e).some(r => dist(e, r) <= 2) && Math.random() < .5) e.dormido = false; return; }
+  if (!puedeActuar(e)) return;
+  const vis = rivales(e).filter(r => veA(e, r)).sort((a, b) => dist(e, a) - dist(e, b));
+  if (vis.length) {
+    const a = mejorAtaque(e);
+    if (a && Math.random() < (e.jefe ? .75 : .4)) return void atacar(e, a.i);
+    const b = apuntar(e, null); if (b.o.length) return void atacar(e, null);
+    e.meta = { x: vis[0].x, y: vis[0].y };
+  }
+  if (!e.meta || (e.meta.x === e.x && e.meta.y === e.y)) { const s = pick(G.salas); e.meta = { x: s.x + rnd(s.w), y: s.y + rnd(s.h) }; }
+  const p = camino(e, e.meta, 900);
+  if (p) mover(e, p[0], p[1]); else e.meta = null;
+}
+/* Resuelve un turno completo. acciones: { idJugador: acción } */
+function turno(acciones) {
+  G.fx = []; G.turno++; G.turnoPiso++;
+  const vivos = () => G.ents.filter(e => e.lado === "a" && e.hp > 0);
+  for (const e of vivos().filter(e => e.dueno)) {
+    const a = acciones[e.dueno]; if (!a || e.hp <= 0 || G.fin) continue;
+    if (a.t === "bajar") continue;
+    if (!puedeActuar(e)) continue;
+    if (a.t === "mover") {
+      if (e.est === "conf" && Math.random() < .5) [a.dx, a.dy] = pick(DIRS);
+      const o = enPos(e.x + a.dx, e.y + a.dy);
+      if (o && o.lado === "e") { e.dx = a.dx; e.dy = a.dy; atacar(e, null); } else mover(e, a.dx, a.dy);
+    }
+    else if (a.t === "atk") atacar(e, a.i);
+    else if (a.t === "obj") usarObjeto(e, a.i);
+  }
+  const baja = vivos().filter(e => e.dueno).some(e => acciones[e.dueno] && acciones[e.dueno].t === "bajar" && enEscalera(e));
+  if (baja && !G.fin) {
+    if (vivos().filter(e => e.dueno).every(e => Math.max(Math.abs(e.x - G.esc[0]), Math.abs(e.y - G.esc[1])) <= 4)) {
+      if (G.piso >= DUNGEONS[G.d].pisos) G.fin = "victoria";
+      else { G.piso++; montarPiso(); decir(`— Piso ${G.piso} —`); return; }
+    } else decir("Todo el equipo tiene que estar cerca de la escalera para bajar.");
+  }
+  if (!G.fin) {
+    vivos().filter(e => !e.dueno).forEach(turnoCompanero);
+    G.ents.filter(e => e.lado === "e").forEach(e => { if (e.hp > 0 && vivos().length) turnoEnemigo(e); });
+  }
+  // fin del turno: estados, tripa, curación, refuerzos y viento
+  G.ents.filter(e => e.hp > 0 && e.lado !== "n").forEach(e => {
+    if (e.est === "quem" || e.est === "env") { if (G.turno % 2 === 0) herir(e, Math.max(1, Math.floor(e.mhp / (e.jefe ? 60 : 24)))); }
+    if (e.est && --e.estT <= 0) { decir(`${nombreDe(e)} ya no está ${ESTADOS[e.est][1]}.`); e.est = null; }
+    if (e.lado === "a" && e.hp > 0 && G.tripa > 0 && G.turno % 3 === 0) e.hp = Math.min(e.mhp, e.hp + Math.max(1, Math.floor(e.mhp / 60)));
+    if (G.turno % 25 === 0) Object.keys(e.mod).forEach(k => e.mod[k] -= Math.sign(e.mod[k]));
+  });
+  if (G.turno % 9 === 0 && G.tripa > 0) { G.tripa--; if (G.tripa === 20) decir("Tu tripa empieza a rugir…"); }
+  if (G.tripa <= 0) vivos().forEach(e => herir(e, 1));
+  const jefePiso = DUNGEONS[G.d].jefe && G.piso === DUNGEONS[G.d].pisos;
+  if (!jefePiso && G.turno % 35 === 0 && G.ents.filter(e => e.lado === "e").length < 9) {
+    const xy = libre(); if (xy && vivos().every(a => !veA(a, { x: xy[0], y: xy[1] }))) { const lv = G.ents.find(e => e.lado === "e")?.lv || DUNGEONS[G.d].lv[0]; const e = entidad(nuevoMon(enemigoAlAzar(DUNGEONS[G.d], lv), lv), "e"); [e.x, e.y] = xy; e.mv = e.mv.slice(0, 3); G.ents.push(e); }
+  }
+  if (!jefePiso) {
+    if (G.turnoPiso === 400 || G.turnoPiso === 450) decir("🌬️ Sopla un viento extraño… ¡Date prisa en encontrar la escalera!");
+    if (G.turnoPiso >= 500) { decir("🌪️ El viento os expulsa de la mazmorra."); G.fin = "derrota"; }
+  }
+  if (!vivos().some(e => e.dueno)) G.fin = "derrota";
+}
+const enEscalera = e => G.esc && e.x === G.esc[0] && e.y === G.esc[1];
+
+/* ============ 5. ALDEA Y MENÚS ============ */
+let root, cv, ctx, NET = null, yo = "A", vista = null, visto = new Set(), vistoPiso = -1, pendientes = {}, reloj = 0, enviado = false;
+const $m = s => root.querySelector(s);
+function aviso(t) { const n = document.createElement("div"); n.className = "mz-aviso"; n.textContent = t; root.appendChild(n); setTimeout(() => n.remove(), 3200); }
+function hoja(html, clase) { const h = $m("#mzHoja"); h.hidden = false; h.innerHTML = `<div class="mz-caja ${clase || ""}">${html}</div>`; h.scrollTop = 0; h.querySelectorAll(".mz-paisaje").forEach(paisaje); return h.firstChild; }
+const cerrarHoja = () => { const h = $m("#mzHoja"); h.hidden = true; h.innerHTML = ""; };
+function paisaje(c) {                                    // ilustración de cabecera de los menús
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth || 460, h = c.clientHeight || 160, noche = c.dataset.escena === "noche";
+  c.width = w * dpr; c.height = h * dpr; const g = c.getContext("2d"); g.scale(dpr, dpr);
+  const cielo = g.createLinearGradient(0, 0, 0, h); cielo.addColorStop(0, noche ? "#141238" : "#5fb4ee"); cielo.addColorStop(1, noche ? "#6b3f7a" : "#ffe3b0"); g.fillStyle = cielo; g.fillRect(0, 0, w, h);
+  if (noche) for (let i = 0; i < 60; i++) elipse(g, azar(i, 1) * w, azar(i, 2) * h * .6, azar(i, 3) * 1.4, azar(i, 3) * 1.4, "#ffffffcc");
+  elipse(g, w * .82, h * .24, 20, 20, noche ? "#f4eecb" : "#fff2a0");
+  if (!noche) [[.15, .2], [.55, .13]].forEach(([x, y]) => [[0, 0, 22], [20, -6, 18], [38, 2, 15]].forEach(([dx, dy, r]) => elipse(g, w * x + dx, h * y + dy, r, r * .55, "#ffffffdd")));
+  const monte = (col, base, alto, s) => { const p = [[0, h]]; for (let i = 0; i <= 8; i++) p.push([i * w / 8, h * base - azar(i, s) * h * alto]); p.push([w, h]); poli(g, col, p); };
+  monte(noche ? "#3a2a5c" : "#8fb6c8", .62, .3, 4); monte(noche ? "#2a2247" : "#6fa56a", .78, .2, 5); monte(noche ? "#1b2a2a" : "#5c9247", .9, .08, 6);
+  const pino = (x, y, s) => { g.fillStyle = "#5a3a22"; g.fillRect(x - 2 * s, y, 4 * s, 8 * s); for (let i = 0; i < 3; i++) poli(g, noche ? "#173a30" : "#2f6b38", [[x - (16 - i * 3) * s, y + (2 - i * 10) * s], [x, y - (16 + i * 10) * s], [x + (16 - i * 3) * s, y + (2 - i * 10) * s]]); };
+  [[.06, 1], [.13, .75], [.9, 1.05], [.97, .8]].forEach(([x, s]) => pino(w * x, h * .82, s));
+  const tienda = (x, col) => { poli(g, col, [[x - 34, h * .9], [x, h * .55], [x + 34, h * .9]]); poli(g, "#00000055", [[x - 10, h * .9], [x, h * .66], [x + 10, h * .9]]); linea(g, "#6b4524", 2, [[x, h * .55], [x, h * .46]]); poli(g, "#ffd23f", [[x, h * .46], [x + 14, h * .49], [x, h * .52]]); };
+  tienda(w * .3, "#d8684a"); tienda(w * .7, "#4a7fd8");
+  const fx = w * .5, fy = h * .86; const r = g.createRadialGradient(fx, fy - 8, 0, fx, fy - 8, 60); r.addColorStop(0, "#ffb04a99"); r.addColorStop(1, "#ffb04a00"); g.fillStyle = r; g.fillRect(fx - 60, fy - 68, 120, 120);
+  linea(g, "#6b4524", 6, [[fx - 14, fy + 4], [fx + 14, fy - 3]]); linea(g, "#6b4524", 6, [[fx - 14, fy - 3], [fx + 14, fy + 4]]);
+  poli(g, "#ff7a1f", [[fx - 11, fy - 2], [fx - 4, fy - 16], [fx, fy - 28], [fx + 7, fy - 13], [fx + 11, fy - 2]]); poli(g, "#ffe56b", [[fx - 5, fy - 2], [fx, fy - 16], [fx + 5, fy - 2]]);
+}
+function pulsar(cont, mapa) { cont.onclick = ev => { const b = ev.target.closest("[data-a]"); if (!b || b.disabled) return; const f = mapa[b.dataset.a]; if (f) f(b.dataset.v, b); }; }
+const sprite = ci => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${CRIT[ci].dex}.png`;
+const cara = ci => `<span class="mz-cara" style="--c:${E(colTipo(CRIT[ci].t[0]))}"><img src="${sprite(ci)}" alt="" loading="lazy" onerror="this.remove()"></span>`;
+const fichaTxt = m => `<b>${E(m.nick || CRIT[m.ci].n)}</b> <small>Nv. ${m.lv} · ${E(CRIT[m.ci].t.filter(Boolean).join("/"))}</small>`;
+
+function portada() {
+  G = null; vista = null; P = cargar();
+  const c = hoja(`<canvas class="mz-paisaje" data-escena="noche"></canvas><h1 class="mz-titulo">Mazmorra misteriosa</h1><p>Explora pisos que cambian cada vez. Cada paso o ataque tuyo es un turno.</p>
+    ${P && P.run ? `<button data-a="seguir" class="mz-pri">▶ Continuar expedición (${E(DUNGEONS[P.run.d].n)}, piso ${P.run.piso})</button>` : ""}
+    ${P ? `<button data-a="aldea" class="${P.run ? "" : "mz-pri"}">🏘️ Ir a la aldea</button>` : ""}
+    <button data-a="nueva" class="${P ? "" : "mz-pri"}">✨ Nueva aventura</button>
+    <button data-a="multi">🔗 Multijugador</button>
+    <button data-a="salir">✖ Salir</button>`, "mz-centro");
+  pulsar(c, { seguir: () => reanudar(), aldea, multi: menuMulti, salir: cerrar, nueva: () => { if (!P || confirm("Se borrará tu aventura de mazmorra guardada. ¿Empezar otra?")) elegirEspecie("Elige quién serás", ci => elegirEspecie("Elige a tu compañero", ci2 => { P = perfilNuevo(ci, ci2); guardar(); aldea(); }, portada), portada); } });
+}
+function elegirEspecie(titulo, alElegir, volver) {
+  const c = hoja(`<h2>${E(titulo)}</h2><input id="mzBusca" placeholder="Buscar cualquier Pokémon…" autocomplete="off"><div id="mzRej" class="mz-rej"></div>
+    <div class="mz-fila"><button data-a="test">🧩 Test de personalidad</button><button data-a="volver">← Volver</button></div>`);
+  const clasicos = [1, 4, 7, 25, 152, 155, 158, 133, 252, 255, 258, 387, 390, 393, 447, 52];
+  const pintar = q => {
+    const l = q ? especies().filter(e => plano(e.c.n).includes(plano(q))).slice(0, 40) : clasicos.map(d => especies().find(e => e.c.dex === d)).filter(Boolean);
+    $m("#mzRej").innerHTML = l.map(e => `<button data-a="ci" data-v="${e.i}">${cara(e.i)}<span>${E(e.c.n)}</span></button>`).join("") || "<p>No hay ninguno con ese nombre.</p>";
+  };
+  pintar(""); $m("#mzBusca").oninput = ev => pintar(ev.target.value.trim());
+  pulsar(c, { ci: v => alElegir(+v), volver, test: () => testPersonalidad(alElegir, () => elegirEspecie(titulo, alElegir, volver)) });
+}
+function testPersonalidad(alElegir, volver) {
+  const Q = [
+    ["Encuentras un cofre cerrado en mitad del camino.", [["Lo abro ya", 4], ["Primero busco trampas", 1], ["Espero a mis compañeros", 7]]],
+    ["Un amigo se ha perdido en el bosque.", [["Salgo corriendo a buscarlo", 25], ["Preparo la mochila y un plan", 1], ["Reúno a todo el pueblo", 7]]],
+    ["Tu tarde ideal es…", [["Una competición", 4], ["Una siesta al sol", 133], ["Explorar un sitio nuevo", 25]]],
+    ["Alguien te reta delante de todos.", [["Acepto sin pensarlo", 4], ["Sonrío y paso", 133], ["Acepto, pero a mi manera", 447]]]
+  ];
+  const votos = {}; let k = 0;
+  const sig = () => {
+    if (k >= Q.length) {
+      const dex = +Object.entries(votos).sort((a, b) => b[1] - a[1])[0][0], e = especies().find(e => e.c.dex === dex) || especies()[0];
+      const c = hoja(`<h2>Por tu forma de ser, eres…</h2>${cara(e.i)}<h3>${E(e.c.n)}</h3><button data-a="si" class="mz-pri">¡Ese soy yo!</button><button data-a="no">Prefiero elegir a mano</button>`, "mz-centro");
+      return pulsar(c, { si: () => alElegir(e.i), no: volver });
+    }
+    const [p, r] = Q[k];
+    const c = hoja(`<h2>${E(p)}</h2>${r.map(([t, d]) => `<button data-a="r" data-v="${d}">${E(t)}</button>`).join("")}`, "mz-centro");
+    pulsar(c, { r: v => { votos[v] = (votos[v] || 0) + 1 + Math.random() * .1; k++; sig(); } });
+  };
+  sig();
+}
+function nuevasMisiones() {
+  while (P.misiones.length < 3) {
+    const d = rnd(P.abiertas), D2 = DUNGEONS[d], tipo = pick(["rescate", "rescate", "bandido"]), piso = 2 + rnd(Math.max(1, D2.pisos - (D2.jefe ? 2 : 1)));
+    P.misiones.push({ id: Date.now() + "-" + rnd(1e6), tipo, d, piso, ci: enemigoAlAzar(D2, D2.lv[0] + 3), premio: 100 + d * 80 + piso * 10 + (tipo === "bandido" ? 100 : 0), puntos: 30 + d * 25 + (tipo === "bandido" ? 20 : 0), acepto: false });
+  }
+}
+function aldea() {
+  P.run = null; nuevasMisiones(); guardar();
+  const socios = P.socios.map(i => P.equipo[i]).filter(Boolean);
+  const c = hoja(`<canvas class="mz-paisaje" data-escena="dia"></canvas><h2>🏘️ Aldea de exploradores</h2>
+    <p class="mz-datos"><span>💰 ${P.dinero}</span><span>🏦 ${P.banco}</span><span>🎖️ Rango ${rango()} (${P.puntos})</span></p>
+    <div class="mz-equipo">${[P.lider, ...socios].map(m => `<div>${cara(m.ci)}<div>${fichaTxt(m)}<small>${E(m.mv.join(" · "))}</small></div></div>`).join("")}</div>
+    <div class="mz-menu"><button data-a="ir" class="mz-pri">🗺️ Mazmorras</button><button data-a="misiones">📜 Tablón de misiones</button><button data-a="tienda">🛒 Tienda</button><button data-a="bolsa">🎒 Bolsa y almacén</button><button data-a="equipo">👥 Equipo</button><button data-a="banco">🏦 Banco</button><button data-a="evo">✨ Manantial de evolución</button><button data-a="portada">← Menú</button></div>`);
+  pulsar(c, { ir: () => elegirMazmorra(i => salirExpedicion(i), aldea), misiones, tienda, bolsa: almacen, equipo: pantallaEquipo, banco, evo: manantial, portada });
+}
+function elegirMazmorra(alElegir, volver) {
+  const c = hoja(`<h2>🗺️ ¿A dónde vais?</h2>${DUNGEONS.map((d, i) => `<button data-a="d" data-v="${i}" class="mz-destino" style="--s:${d.suelo};--m:${d.muro}" ${i >= P.abiertas ? "disabled" : ""}>${i >= P.abiertas ? "🔒" : d.ic} <b>${E(d.n)}</b> ${P.superadas.includes(i) ? "✅" : ""}<small>${d.pisos} pisos · nivel ${d.lv[0]}–${d.lv[1]} · ${E(d.t.join(", "))}${d.jefe ? " · jefe al final" : ""}${P.misiones.some(q => q.acepto && q.d === i) ? " · 📜 con misión" : ""}</small></button>`).join("")}<button data-a="v">← Volver</button>`);
+  pulsar(c, { d: v => alElegir(+v), v: volver });
+}
+function misiones() {
+  const c = hoja(`<h2>📜 Tablón de misiones</h2>${P.misiones.map((q, i) => `<button data-a="q" data-v="${i}" class="${q.acepto ? "mz-pri" : ""}">${q.tipo === "bandido" ? "⚔️ Capturar al forajido" : "🆘 Rescatar a"} <b>${E(CRIT[q.ci].n)}</b><small>${E(DUNGEONS[q.d].n)}, piso ${q.piso} · ${q.premio} 💰 · ${q.puntos} puntos · ${q.acepto ? "ACEPTADA" : "toca para aceptar"}</small></button>`).join("")}<button data-a="v">← Volver</button>`);
+  pulsar(c, { q: v => { P.misiones[v].acepto = !P.misiones[v].acepto; guardar(); misiones(); }, v: aldea });
+}
+const lineaObj = (k, extra) => `${OBJ[k].ic} <b>${OBJ[k].n}</b><small>${extra || OBJ[k].d}</small>`;
+function tienda() {
+  const venta = ["aranja", "manzana", "cura", "piedra", "explo", "elixir", "orbeSale", "orbeLuz", "revivir"];
+  const c = hoja(`<h2>🛒 Tienda</h2><p class="mz-datos"><span>💰 ${P.dinero}</span><span>🎒 ${P.bolsa.length}/${TAM_BOLSA}</span></p><h3>Comprar</h3><div class="mz-menu">${venta.map(k => `<button data-a="c" data-v="${k}" ${P.dinero < OBJ[k].p || P.bolsa.length >= TAM_BOLSA ? "disabled" : ""}>${lineaObj(k, OBJ[k].p + " 💰 · " + OBJ[k].d)}</button>`).join("")}</div>
+    <h3>Vender</h3><div class="mz-menu">${P.bolsa.map((k, i) => `<button data-a="s" data-v="${i}">${lineaObj(k, "+" + (OBJ[k].p >> 1) + " 💰")}</button>`).join("") || "<p>La bolsa está vacía.</p>"}</div><button data-a="v">← Volver</button>`);
+  pulsar(c, { c: k => { P.dinero -= OBJ[k].p; P.bolsa.push(k); guardar(); tienda(); }, s: i => { const [k] = P.bolsa.splice(+i, 1); P.dinero += OBJ[k].p >> 1; guardar(); tienda(); }, v: aldea });
+}
+function almacen() {
+  const c = hoja(`<h2>🎒 Bolsa (${P.bolsa.length}/${TAM_BOLSA})</h2><p>Toca para guardar. Lo del almacén no se pierde si caéis.</p><div class="mz-menu">${P.bolsa.map((k, i) => `<button data-a="g" data-v="${i}">${lineaObj(k)}</button>`).join("") || "<p>Vacía.</p>"}</div>
+    <h3>📦 Almacén (${P.almacen.length})</h3><div class="mz-menu">${P.almacen.map((k, i) => `<button data-a="s" data-v="${i}" ${P.bolsa.length >= TAM_BOLSA ? "disabled" : ""}>${lineaObj(k)}</button>`).join("") || "<p>Vacío.</p>"}</div><button data-a="v">← Volver</button>`);
+  pulsar(c, { g: i => { P.almacen.push(...P.bolsa.splice(+i, 1)); guardar(); almacen(); }, s: i => { P.bolsa.push(...P.almacen.splice(+i, 1)); guardar(); almacen(); }, v: aldea });
+}
+function banco() {
+  const c = hoja(`<h2>🏦 Banco</h2><p>El dinero del banco no se pierde si caéis.</p><p class="mz-datos"><span>💰 ${P.dinero}</span><span>🏦 ${P.banco}</span></p><button data-a="d">Ingresar todo</button><button data-a="r">Retirar todo</button><button data-a="v">← Volver</button>`, "mz-centro");
+  pulsar(c, { d: () => { P.banco += P.dinero; P.dinero = 0; guardar(); banco(); }, r: () => { P.dinero += P.banco; P.banco = 0; guardar(); banco(); }, v: aldea });
+}
+function pantallaEquipo() {
+  const c = hoja(`<h2>👥 Equipo</h2><p>Puedes llevar hasta 3 compañeros. Se unen Pokémon al vencerlos, con un poco de suerte.</p>${P.equipo.map((m, i) => `<button data-a="m" data-v="${i}" class="${P.socios.includes(i) ? "mz-pri" : ""}">${cara(m.ci)} ${fichaTxt(m)}<small>${P.socios.includes(i) ? "Va contigo" : "En la aldea"}</small></button>`).join("")}<button data-a="v">← Volver</button>`);
+  pulsar(c, { m: v => { const i = +v, k = P.socios.indexOf(i); if (k >= 0) P.socios.splice(k, 1); else if (P.socios.length < 3) P.socios.push(i); else aviso("Como máximo 3 compañeros."); guardar(); pantallaEquipo(); }, v: aldea });
+}
+function manantial() {
+  const l = [P.lider, ...P.equipo].map((m, i) => { let n = m.ci; try { const r = dpRogueEvolutionPaths(m.ci, m.lv); if (r.length) n = r[0][0]; } catch (e) {} return { m, i, n }; }).filter(x => x.n !== x.m.ci);
+  const c = hoja(`<h2>✨ Manantial de evolución</h2>${l.map(x => `<button data-a="e" data-v="${x.i}">${cara(x.m.ci)} → ${cara(x.n)}<b>${E(CRIT[x.n].n)}</b></button>`).join("") || "<p>Ahora mismo nadie puede evolucionar. Vuelve cuando subáis de nivel.</p>"}<button data-a="v">← Volver</button>`, "mz-centro");
+  pulsar(c, { e: v => { const x = l.find(x => x.i === +v); x.m.ci = x.n; guardar(); manantial(); }, v: aldea });
+}
+
+/* ---- expedición ---- */
+function salirExpedicion(d, invitados) {
+  G = { d, piso: 1, ents: [], nid: 0, pisoId: 0, turno: 0, log: [], fx: [], tripa: 100, dinero: 0, puntos: 0, bolsa: P.bolsa.slice(), reclutas: [], tactica: "seguir", revelado: -1,
+    misiones: P.misiones.filter(q => q.acepto).map(q => ({ ...q, hecha: false })) };
+  G.ents.push(entidad(P.lider, "a", { dueno: "A", jug: NET ? NET.nombre : "" }));
+  (invitados || []).forEach(j => G.ents.push(entidad(j.mon, "a", { dueno: j.id, jug: j.nombre })));
+  P.socios.map(i => [P.equipo[i], i]).filter(x => x[0]).slice(0, Math.max(0, 4 - G.ents.length)).forEach(([m, i]) => G.ents.push(entidad(m, "a", { socio: i })));
+  decir(`Entráis en ${DUNGEONS[d].n}.`);
+  montarPiso(); autoguardar(); empezarVista();
+}
+function autoguardar() { if (NET || !P || !G) return; P.run = G; guardar(); }
+function reanudar() { G = P.run; G.fx = []; empezarVista(); }
+function empezarVista() { yo = NET && NET.rol === "invitado" ? NET.id : "A"; pendientes = {}; enviado = false; vistoPiso = -1; cerrarHoja(); refrescar(); difundir(); }
+function terminar(res) {                                 // el anfitrión aplica el resultado al perfil y avisa a los invitados
+  const d = DUNGEONS[G.d], a = G.ents.filter(e => e.lado === "a");
+  const volcar = (m, e) => Object.assign(m, { lv: e.lv, xp: e.xp, mv: e.mv.map(s => s.n) });
+  a.forEach(e => { if (e.dueno === "A") volcar(P.lider, e); else if (e.socio != null && P.equipo[e.socio]) volcar(P.equipo[e.socio], e); });
+  let texto = "", ganado = G.dinero;
+  if (res === "derrota") { P.dinero >>= 1; P.bolsa = G.bolsa.filter(() => Math.random() < .5); ganado = 0; texto = "Habéis perdido la mitad del dinero y parte de la bolsa. Los niveles se conservan."; }
+  else { P.bolsa = G.bolsa.slice(); P.dinero += ganado; texto = `Traéis ${ganado} monedas.`; }
+  P.puntos += G.puntos;
+  if (res === "victoria") {
+    const premio = 200 + G.d * 150, pts = 50 + G.d * 40; P.dinero += premio; P.puntos += pts; texto += ` Premio por superarla: ${premio} monedas y ${pts} puntos.`;
+    if (!P.superadas.includes(G.d)) P.superadas.push(G.d);
+    P.abiertas = Math.max(P.abiertas, Math.min(DUNGEONS.length, G.d + 2));
+  }
+  const hechas = new Set(G.misiones.filter(q => q.hecha).map(q => q.id)); P.misiones = P.misiones.filter(q => !hechas.has(q.id));
+  if (res !== "derrota") G.reclutas.forEach(r => { if (!P.equipo.some(m => CRIT[m.ci].dex === CRIT[r.ci].dex) && P.equipo.length < 30) { P.equipo.push(nuevoMon(r.ci, r.lv)); texto += ` ${CRIT[r.ci].n} se une al equipo.`; } });
+  P.run = null; guardar();
+  const titulo = res === "victoria" ? `🏆 ¡${d.n} superada!` : res === "huida" ? "🔮 Habéis escapado" : "💀 La expedición ha fracasado";
+  if (NET) NET.conns.forEach((j, con) => { const e = a.find(e => e.dueno === j.id); if (e) { volcar(j.mon, e); enviar(con, { k: "fin", titulo, texto: res === "derrota" ? "El equipo ha caído. Tus niveles se conservan." : "Vuelves a la aldea con tu experiencia.", mon: j.mon }); } });
+  G = null; vista = null;
+  const c = hoja(`<h2>${E(titulo)}</h2><p>${E(texto)}</p><button data-a="ok" class="mz-pri">Volver</button>`, "mz-centro");
+  pulsar(c, { ok: () => NET ? sala() : aldea() });
+}
+
+/* ---- acciones del jugador ---- */
+function accion(a) {
+  if (!vista || !$m("#mzHoja").hidden) return;
+  const e = vista.ents.find(e => e.dueno === yo); if (!e) return;
+  if (NET && NET.rol === "invitado") { if (e.hp > 0 && !enviado) { enviado = true; enviar(NET.host, { k: "act", a, turno: vista.turno }); pintarHud(); } return; }
+  recibirAccion(yo, a);
+}
+function recibirAccion(id, a) {
+  if (!G) return;
+  const e = G.ents.find(e => e.dueno === id); if (!e || e.hp <= 0) return;
+  if (a.t === "aprender") {                              // no gasta turno
+    const n = e.pend.shift(); if (n && e.mv[a.i]) { decir(`${nombreDe(e)} olvida ${e.mv[a.i].n} y aprende ${n}.`); e.mv[a.i] = { n, pp: ppMax(MOVN().get(n)) }; }
+    return tras();
+  }
+  if (a.t === "comprar") {
+    const k = G.tienda && G.tienda.stock[a.i];
+    if (k && e.x === G.tienda.x && e.y === G.tienda.y && G.bolsa.length < TAM_BOLSA && G.dinero + P.dinero >= OBJ[k].p) {
+      const de = Math.min(G.dinero, OBJ[k].p); G.dinero -= de; P.dinero -= OBJ[k].p - de; G.bolsa.push(k); G.tienda.stock.splice(a.i, 1); decir(`${nombreDe(e)} compra ${OBJ[k].n}.`);
+    }
+    return tras();
+  }
+  if (a.t === "atk" && a.i != null && !(e.mv[a.i] && e.mv[a.i].pp > 0)) return;
+  pendientes[id] = a;
+  const faltan = G.ents.filter(e => e.dueno && e.hp > 0 && !pendientes[e.dueno]);
+  if (!faltan.length) resolver();
+  else { G.esperando = faltan.map(e => e.dueno); if (!reloj) reloj = setTimeout(resolver, 15000); tras(); }
+}
+function resolver() {
+  clearTimeout(reloj); reloj = 0;
+  if (!G) return;
+  const a = pendientes; pendientes = {}; G.esperando = [];
+  turno(a);
+  if (G.fin) { const r = G.fin; refrescar(); return terminar(r); }
+  autoguardar(); tras();
+}
+const tras = () => { refrescar(); difundir(); };
+
+/* ============ 6. DIBUJO Y CONTROLES ============ */
+const imgs = new Map();
+const imagen = ci => { let i = imgs.get(ci); if (!i) { i = new Image(); i.src = sprite(ci); imgs.set(ci, i); } return i.complete && i.naturalWidth ? i : null; };
+let visibles = new Set();
+function refrescar() {
+  if (G && !(NET && NET.rol === "invitado")) vista = G;
+  if (!vista) return;
+  if (vista.pisoId !== vistoPiso) { visto = new Set(); vistoPiso = vista.pisoId; }
+  visibles = new Set();
+  const mios = vista.ents.filter(e => e.lado === "a" && e.hp > 0 && (e.dueno === yo || !e.dueno)), ojos = mios.find(e => e.dueno === yo) || vista.ents.find(e => e.lado === "a" && e.hp > 0);
+  if (ojos) {
+    const s = vista.salas.findIndex(r => ojos.x >= r.x && ojos.y >= r.y && ojos.x < r.x + r.w && ojos.y < r.y + r.h);
+    if (s >= 0) { const r = vista.salas[s]; for (let y = r.y - 1; y <= r.y + r.h; y++) for (let x = r.x - 1; x <= r.x + r.w; x++) visibles.add(x + "," + y); }
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) visibles.add(ojos.x + dx + "," + (ojos.y + dy));
+  }
+  visibles.forEach(k => visto.add(k));
+  pintarHud(); dibujar();
+}
+/* ---- escenario: casillas dibujadas una vez por mazmorra ---- */
+const TEMAS = [
+  { suelo: ["#8fae62", "#86a65b"], muro: ["#2f5a34", "#1d3b24", "#4f8a48"], deco: ["flor", "hierba", "hierba", "piedra", "seta"], aire: "hoja" },
+  { suelo: ["#8d8a86", "#848280"], muro: ["#46566b", "#2a3546", "#647a94"], deco: ["charco", "piedra", "cristal", "piedra", "seta"], aire: "gota" },
+  { suelo: ["#a8705a", "#9e6753"], muro: ["#5c2e24", "#3a1a15", "#86432f"], deco: ["lava", "piedra", "grieta", "grieta", "hueso"], aire: "ascua" },
+  { suelo: ["#8f95a8", "#878da1"], muro: ["#343a5e", "#20243d", "#535c8c"], deco: ["cable", "tuerca", "placa", "cristal", "placa"], aire: "chispa" },
+  { suelo: ["#c9e0ea", "#bfd8e4"], muro: ["#4c7597", "#2f5272", "#a8d0e8"], deco: ["nieve", "nieve", "cristal", "piedra", "grieta"], aire: "nieve" },
+  { suelo: ["#7d6d90", "#756689"], muro: ["#2d2344", "#1a1329", "#4a3a6b"], deco: ["vela", "grieta", "hueso", "runa", "placa"], aire: "anima" }
+];
+const azar = (x, y, s) => { const n = Math.sin(x * 127.1 + y * 311.7 + (s || 0) * 74.7) * 43758.5453; return n - Math.floor(n); };
+const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+const elipse = (g, x, y, rx, ry, color) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+const poli = (g, color, p) => { g.fillStyle = color; g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
+const linea = (g, color, ancho, p) => { g.strokeStyle = color; g.lineWidth = ancho; g.lineCap = "round"; g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+function decorar(g, tipo, T, r) {
+  const u = T / 20, x = T * (.25 + r * .5), y = T * (.3 + ((r * 7) % 1) * .45);
+  if (tipo === "flor") { const c = ["#ffe566", "#ff9ec4", "#ffffff", "#b7a1ff"][Math.floor(r * 40) % 4]; for (let i = 0; i < 5; i++) elipse(g, x + Math.cos(i * 1.257) * 2 * u, y + Math.sin(i * 1.257) * 2 * u, 1.5 * u, 1.5 * u, c); elipse(g, x, y, 1.1 * u, 1.1 * u, "#e39b1f"); }
+  if (tipo === "hierba") for (let i = -2; i <= 2; i++) linea(g, i % 2 ? "#5f8a3d" : "#b5d17a", 1.1 * u, [[x + i * u, y + 3 * u], [x + i * 2 * u, y - 2 * u + Math.abs(i) * u]]);
+  if (tipo === "piedra") { elipse(g, x, y + u, 3.2 * u, 2.2 * u, "#00000030"); elipse(g, x, y, 3 * u, 2.2 * u, "#9d9a93"); elipse(g, x - u, y - .7 * u, 1.3 * u, .8 * u, "#d0ccc3"); }
+  if (tipo === "seta") { g.fillStyle = "#eee3cc"; g.fillRect(x - u, y, 2 * u, 3 * u); elipse(g, x, y, 3.4 * u, 2.2 * u, r > .5 ? "#d8523f" : "#7f6ad8"); elipse(g, x - u, y - .6 * u, .7 * u, .6 * u, "#fff"); }
+  if (tipo === "charco") { elipse(g, x, y, 6 * u, 3.4 * u, "#3f7fb0aa"); elipse(g, x - u, y - u, 2.5 * u, .8 * u, "#cbeaff99"); }
+  if (tipo === "cristal") [[0, 1], [-2.6, .65], [2.6, .75]].forEach(([dx, k]) => poli(g, k === 1 ? "#8fe6ff" : "#57b4e0", [[x + dx * u, y - 5 * u * k], [x + (dx + 1.5) * u, y], [x + dx * u, y + 2 * u * k], [x + (dx - 1.5) * u, y]]));
+  if (tipo === "lava") { elipse(g, x, y, 5.5 * u, 3.6 * u, "#5a1a10"); elipse(g, x, y, 4.4 * u, 2.7 * u, "#ff6a1f"); elipse(g, x - u, y, 2 * u, 1.2 * u, "#ffd23f"); }
+  if (tipo === "grieta") linea(g, "#00000050", .9 * u, [[x - 5 * u, y - 2 * u], [x - u, y], [x, y + 3 * u], [x + 4 * u, y + 4 * u]]);
+  if (tipo === "hueso") { linea(g, "#e8e0cc", 1.6 * u, [[x - 3 * u, y + u], [x + 3 * u, y - u]]); [[-3, 1.6], [-3.4, .2], [3, -1.6], [3.4, -.2]].forEach(([a, b]) => elipse(g, x + a * u, y + b * u, u, u, "#e8e0cc")); }
+  if (tipo === "cable") { linea(g, "#23263a", 1.8 * u, [[x - 6 * u, y], [x - 2 * u, y + 3 * u], [x + 2 * u, y - 2 * u], [x + 6 * u, y + u]]); elipse(g, x + 6 * u, y + u, 1.4 * u, 1.4 * u, "#ffd23f"); }
+  if (tipo === "tuerca") { elipse(g, x, y, 3 * u, 3 * u, "#5d6274"); elipse(g, x, y, 1.3 * u, 1.3 * u, "#b9bfd0"); }
+  if (tipo === "placa") { g.strokeStyle = "#00000038"; g.lineWidth = u; g.strokeRect(3 * u, 3 * u, T - 6 * u, T - 6 * u); [[5, 5], [15, 5], [5, 15], [15, 15]].forEach(([a, b]) => elipse(g, a * u, b * u, .8 * u, .8 * u, "#00000045")); }
+  if (tipo === "nieve") { elipse(g, x, y, 6 * u, 3 * u, "#ffffffcc"); elipse(g, x + 2 * u, y - u, 3 * u, 1.8 * u, "#fff"); }
+  if (tipo === "vela") { elipse(g, x, y + 3 * u, 3 * u, 1.4 * u, "#00000040"); g.fillStyle = "#e9dfc8"; g.fillRect(x - 1.2 * u, y - 2 * u, 2.4 * u, 5 * u); }
+  if (tipo === "runa") { g.strokeStyle = "#c9a6ff99"; g.lineWidth = .9 * u; g.beginPath(); g.arc(T / 2, T / 2, 6 * u, 0, 7); g.stroke(); linea(g, "#c9a6ff99", .9 * u, [[T / 2, 4 * u], [T * .75, T * .68], [T * .25, T * .68], [T / 2, 4 * u]]); }
+}
+const casillas = new Map();
+function casilla(d, T, tipo, v) {
+  const k = d + "|" + T + "|" + tipo + "|" + v; let c = casillas.get(k); if (c) return c;
+  if (casillas.size > 600) casillas.clear();
+  const t = TEMAS[d], dpr = window.devicePixelRatio || 1; c = lienzo(Math.ceil(T * dpr), Math.ceil(T * dpr));
+  const g = c.getContext("2d"), u = T / 20; g.scale(c.width / T, c.height / T);
+  if (tipo === "s") {
+    g.fillStyle = t.suelo[v % 2]; g.fillRect(0, 0, T, T);
+    for (let i = 0; i < 14; i++) elipse(g, azar(i, v, 1) * T, azar(i, v, 2) * T, u * (.4 + azar(i, v, 3)), u * .5, i % 2 ? "#ffffff16" : "#00000014");
+    g.strokeStyle = "#0000001c"; g.lineWidth = 1; g.strokeRect(.5, .5, T - 1, T - 1);
+    if (v >= 6) decorar(g, t.deco[v % t.deco.length], T, azar(v, d, 4));
+  } else {
+    const [base, sombra, luz] = t.muro, frente = tipo === "f";     // «f»: pared con suelo debajo, se ve su cara
+    g.fillStyle = base; g.fillRect(0, 0, T, T);
+    for (let i = 0; i < 6; i++) { const x = azar(i, v, 5) * T, y = azar(i, v, 6) * T, r = u * (2 + azar(i, v, 7) * 3); elipse(g, x, y, r, r * .8, sombra + "88"); elipse(g, x - u, y - u, r * .6, r * .4, luz + "99"); }
+    if (frente) {
+      g.fillStyle = sombra; g.fillRect(0, T * .45, T, T * .55);
+      for (let f = 0; f < 2; f++) for (let i = -1; i < 2; i++) { const x = i * T * .5 + (f ? T * .25 : 0) + T * .02, y = T * .48 + f * T * .26; g.fillStyle = base; g.fillRect(x, y, T * .46, T * .22); g.fillStyle = "#ffffff1f"; g.fillRect(x, y, T * .46, u); }
+      g.fillStyle = luz; g.fillRect(0, T * .41, T, 1.6 * u);
+      for (let i = 0; i < 4; i++) elipse(g, (i + .5) * T / 4, T * .43, T / 7, u * (1 + azar(i, v, 8) * 2), luz);
+    }
+  }
+  casillas.set(k, c); return c;
+}
+
+/* ---- animación ---- */
+let rafId = 0, fxClave = "", pisoAnim = -1, letrero = 0;
+const posA = new Map(), flotan = [], golpes = new Map(), motas = [];
+function anotar(V, ahora) {
+  if (V.pisoId !== pisoAnim) { pisoAnim = V.pisoId; posA.clear(); flotan.length = 0; golpes.clear(); motas.length = 0; letrero = ahora; }
+  const clave = V.pisoId + ":" + V.turno;
+  if (clave !== fxClave) {
+    fxClave = clave; let n = 0;
+    (V.fx || []).forEach(q => {
+      if (q.atk != null) golpes.set(q.atk, { t: ahora, color: q.color, fuerte: q.fuerte, a: q.a, x: q.x, y: q.y });
+      else flotan.push({ ...q, t: ahora + (n++ % 4) * 70 });
+    });
+  }
+}
+function posicion(e, ahora) {                             // posición suavizada entre la casilla anterior y la nueva
+  let p = posA.get(e.id);
+  if (!p) posA.set(e.id, p = { x: e.x, y: e.y, dx: e.x, dy: e.y, t: 0 });
+  if (p.x !== e.x || p.y !== e.y) { const salto = Math.abs(e.x - p.x) > 2 || Math.abs(e.y - p.y) > 2; p.dx = salto ? e.x : p.cx ?? p.x; p.dy = salto ? e.y : p.cy ?? p.y; p.x = e.x; p.y = e.y; p.t = ahora; }
+  const k = clamp((ahora - p.t) / 120, 0, 1);
+  p.cx = p.dx + (p.x - p.dx) * k; p.cy = p.dy + (p.y - p.dy) * k; p.andando = k < 1;
+  return p;
+}
+function ambiente(tipo, an, al, ahora) {
+  while (motas.length < Math.min(70, an * al / 11000)) motas.push({ x: Math.random() * an, y: Math.random() * al, v: .4 + Math.random(), f: Math.random() * 7 });
+  for (const m of motas) {
+    const s = Math.sin(ahora / 700 + m.f);
+    if (tipo === "hoja") { m.y += m.v * .5; m.x += s * .7; ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(s * 2); elipse(ctx, 0, 0, 4, 1.8, m.f > 3.5 ? "#b9d86a99" : "#e0b04f99"); ctx.restore(); }
+    if (tipo === "gota") { m.y += m.v * 5; ctx.fillStyle = "#9fd4ff55"; ctx.fillRect(m.x, m.y, 1.5, 9); }
+    if (tipo === "ascua") { m.y -= m.v * .7; m.x += s * .5; elipse(ctx, m.x, m.y, 1.8, 1.8, m.f > 3.5 ? "#ffb03acc" : "#ff5a2acc"); }
+    if (tipo === "chispa") { if (Math.sin(ahora / 90 + m.f * 9) > .93) linea(ctx, "#fff27acc", 1.5, [[m.x, m.y], [m.x + 4, m.y + 3], [m.x + 1, m.y + 6], [m.x + 6, m.y + 10]]); if (Math.random() < .004) { m.x = Math.random() * an; m.y = Math.random() * al; } }
+    if (tipo === "nieve") { m.y += m.v * .8; m.x += s * .6 + .2; elipse(ctx, m.x, m.y, m.v * 1.8, m.v * 1.8, "#ffffffbb"); }
+    if (tipo === "anima") { m.y -= m.v * .25; m.x += s * .8; const a = .25 + .25 * s; elipse(ctx, m.x, m.y, 6, 6, `rgba(170,130,255,${a * .4})`); elipse(ctx, m.x, m.y, 2, 2, `rgba(225,205,255,${a + .2})`); }
+    if (m.y > al + 10) m.y = -10; if (m.y < -10) m.y = al + 10; if (m.x > an + 10) m.x = -10; if (m.x < -10) m.x = an + 10;
+  }
+}
+function bucle(ahora) {
+  rafId = requestAnimationFrame(bucle);
+  if (root && !root.hidden && $m("#mzHoja").hidden) dibujar(ahora);
+}
+function dibujar(ahora) {
+  if (!vista || !cv || root.hidden) return;
+  ahora = ahora || performance.now();
+  const V = vista, t = TEMAS[V.d], rc = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const an = cv.clientWidth || rc.width, al = cv.clientHeight || rc.height; if (!an || !al) return;
+  if (cv.width !== Math.round(an * dpr) || cv.height !== Math.round(al * dpr)) { cv.width = Math.round(an * dpr); cv.height = Math.round(al * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
+  anotar(V, ahora);
+  const T = clamp(Math.floor(Math.min(an / 13, al / 9)), 34, 60);
+  const yoE = V.ents.find(e => e.dueno === yo && e.hp > 0) || V.ents.find(e => e.lado === "a" && e.hp > 0);
+  const f = yoE ? posicion(yoE, ahora) : { cx: 0, cy: 0 };
+  const ox = Math.round(an / 2 - (f.cx + .5) * T), oy = Math.round(al / 2 - (f.cy + .5) * T), todo = V.revelado === V.pisoId;
+  const sabe = (x, y) => todo || visto.has(x + "," + y), pared = (x, y) => !V.map[y] || V.map[y][x] !== ".";
+  ctx.fillStyle = "#07080c"; ctx.fillRect(0, 0, an, al);
+  const x0 = Math.max(0, Math.floor(-ox / T)), x1 = Math.min(W - 1, Math.ceil((an - ox) / T)), y0 = Math.max(0, Math.floor(-oy / T)), y1 = Math.min(H - 1, Math.ceil((al - oy) / T));
+  const antorchas = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!sabe(x, y)) continue;
+    const px = ox + x * T, py = oy + y * T, muro = pared(x, y), r = azar(x, y, V.d), frente = muro && !pared(x, y + 1);
+    const v = muro ? Math.floor(r * 4) : r > .87 ? 6 + Math.floor(azar(x, y, 9) * 10) : Math.floor(r * 6);
+    ctx.drawImage(casilla(V.d, T, muro ? (frente ? "f" : "m") : "s", v), px, py, T, T);
+    if (!muro) {                                          // sombra que proyectan las paredes
+      if (pared(x, y - 1)) { ctx.fillStyle = "#0000003c"; ctx.fillRect(px, py, T, T * .22); }
+      if (pared(x - 1, y)) { ctx.fillStyle = "#0000002a"; ctx.fillRect(px, py, T * .14, T); }
+      if (pared(x + 1, y)) { ctx.fillStyle = "#0000001c"; ctx.fillRect(px + T * .88, py, T * .12, T); }
+      const k = v >= 6 ? t.deco[v % t.deco.length] : "";
+      if ((k === "vela" || k === "lava") && visibles.has(x + "," + y)) antorchas.push([px + T * (.25 + azar(v, V.d, 4) * .5), py + T * (.3 + ((azar(v, V.d, 4) * 7) % 1) * .45), k]);
+    } else if (frente && azar(x, y, 3) > .86) antorchas.push([px + T / 2, py + T * .6, "antorcha"]);
+    if (!visibles.has(x + "," + y)) { ctx.fillStyle = "#05061299"; ctx.fillRect(px, py, T, T); }
+  }
+  antorchas.forEach(([x, y, k], i) => {
+    const p = Math.sin(ahora / 110 + i * 3) * .5 + Math.sin(ahora / 47 + i) * .3, r = T * (k === "lava" ? .7 : 1.15) + p * T * .08;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, "#ffb04a55"); g.addColorStop(1, "#ffb04a00"); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    if (k === "lava") return;
+    const u = T / 20, fy = k === "vela" ? y - 3 * u : y - u;
+    if (k === "antorcha") { ctx.fillStyle = "#6b4524"; ctx.fillRect(x - u, y - u, 2 * u, 6 * u); }
+    elipse(ctx, x + p * u * .6, fy - u, 1.8 * u, (3 + p) * u, "#ff7a1f"); elipse(ctx, x, fy, u, 1.8 * u, "#ffe56b");
+  });
+  if (V.esc && sabe(V.esc[0], V.esc[1])) {
+    const px = ox + V.esc[0] * T, py = oy + V.esc[1] * T, lat = .5 + Math.sin(ahora / 300) * .5;
+    const g = ctx.createRadialGradient(px + T / 2, py + T / 2, 0, px + T / 2, py + T / 2, T * 1.1); g.addColorStop(0, `rgba(120,240,255,${.25 + lat * .25})`); g.addColorStop(1, "rgba(120,240,255,0)"); ctx.fillStyle = g; ctx.fillRect(px - T, py - T, T * 3, T * 3);
+    ctx.fillStyle = "#c9b896"; ctx.fillRect(px + 2, py + 2, T - 4, T - 4); ctx.fillStyle = "#171310"; ctx.fillRect(px + 5, py + 5, T - 10, T - 10);
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = ["#e0cfa8", "#b7a681", "#8d7e62", "#645943"][i]; ctx.fillRect(px + 6 + i * T * .06, py + 6 + i * (T - 12) / 4, T - 12 - i * T * .12, (T - 12) / 6); }
+  }
+  const emoji = (txt, px, py, s) => { ctx.font = `${Math.round(T * s)}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(txt, px, py); };
+  const centro = (x, y) => [ox + (x + .5) * T, oy + (y + .55) * T];
+  V.trampas.forEach(q => { if (!q.visto || !sabe(q.x, q.y)) return; const [x, y] = centro(q.x, q.y); elipse(ctx, x, y, T * .36, T * .3, "#4a1f1f"); elipse(ctx, x, y, T * .28, T * .23, "#8a3434"); for (let i = -1; i <= 1; i++) poli(ctx, "#e8e2d6", [[x + i * T * .14 - T * .05, y + T * .08], [x + i * T * .14, y - T * .16], [x + i * T * .14 + T * .05, y + T * .08]]); });
+  V.items.forEach((it, i) => {
+    if (!sabe(it.x, it.y)) return; const [x, y] = centro(it.x, it.y), bote = Math.sin(ahora / 320 + i) * T * .05;
+    elipse(ctx, x, y + T * .25, T * .22 - bote * .4, T * .08, "#00000055"); emoji(it.k === "$" ? "💰" : OBJ[it.k].ic, x, y + bote, .56);
+    if (visibles.has(it.x + "," + it.y) && Math.sin(ahora / 260 + i * 2) > .8) emoji("✨", x + T * .25, y - T * .25, .26);
+  });
+  if (V.tienda && sabe(V.tienda.x, V.tienda.y)) {
+    const [x, y] = centro(V.tienda.x, V.tienda.y);
+    elipse(ctx, x, y + T * .3, T * .7, T * .2, "#7b3f8a99"); ctx.fillStyle = "#6b4524"; ctx.fillRect(x - T * .42, y - T * .55, T * .08, T * .85); ctx.fillRect(x + T * .34, y - T * .55, T * .08, T * .85);
+    for (let i = 0; i < 5; i++) poli(ctx, i % 2 ? "#f4efe2" : "#d8483c", [[x - T * .55 + i * T * .22, y - T * .62], [x - T * .33 + i * T * .22, y - T * .62], [x - T * .38 + i * T * .22, y - T * .4], [x - T * .5 + i * T * .22, y - T * .4]]);
+    emoji("🛒", x, y, .6);
+  }
+  V.ents.filter(e => e.hp > 0 && (e.lado === "a" || visibles.has(e.x + "," + e.y))).map(e => [e, posicion(e, ahora)]).sort((a, b) => a[1].cy - b[1].cy).forEach(([e, p]) => {
+    let cx = ox + (p.cx + .5) * T, cy = oy + (p.cy + .55) * T;
+    const g = golpes.get(e.id);
+    if (g && ahora - g.t < 220) { const k = Math.sin((ahora - g.t) / 220 * Math.PI) * T * .32; cx += e.dx * k; cy += e.dy * k; }
+    const col = e.lado === "a" ? (e.dueno === yo ? "#ffd23f" : "#4aa8ff") : e.lado === "n" ? "#7ee08a" : "#ff5a48";
+    elipse(ctx, cx, cy + T * .3, T * .38, T * .14, "#00000060");
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, cy + T * .3, T * (.4 + (e.dueno === yo ? Math.sin(ahora / 250) * .03 : 0)), T * .16, 0, 0, 7); ctx.stroke();
+    const a = Math.atan2(e.dy, e.dx); ctx.save(); ctx.translate(cx + Math.cos(a) * T * .46, cy + T * .3 + Math.sin(a) * T * .2); ctx.rotate(a); poli(ctx, col, [[T * .12, 0], [-T * .03, -T * .08], [-T * .03, T * .08]]); ctx.restore();
+    const salto = p.andando ? Math.abs(Math.sin((ahora - p.t) / 120 * Math.PI)) * T * .12 : (Math.sin(ahora / 380 + e.id) + 1) * T * .02;
+    const im = imagen(e.ci), s = T * (e.jefe ? 2.3 : 1.6);
+    if (im) ctx.drawImage(im, cx - s / 2, cy - s * .62 - salto, s, s);
+    else { elipse(ctx, cx, cy - salto, T * .34, T * .34, colTipo(CRIT[e.ci].t[0])); ctx.fillStyle = "#fff"; ctx.font = `700 ${T * .36}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(CRIT[e.ci].n.slice(0, 2), cx, cy - salto); }
+    if (e.jefe) emoji("👑", cx, cy - T * 1.25 - salto, .42);
+    if (e.lado !== "n") { const w = T * (e.jefe ? 1.4 : .8), y = cy + T * .44; ctx.fillStyle = "#000c"; ctx.fillRect(cx - w / 2 - 1, y - 1, w + 2, 6); ctx.fillStyle = e.hp > e.mhp / 2 ? "#5fd96a" : e.hp > e.mhp / 4 ? "#f2c23a" : "#ff5340"; ctx.fillRect(cx - w / 2, y, w * e.hp / e.mhp, 4); }
+    if (e.est || e.dormido) emoji(e.est ? ESTADOS[e.est][0] : "💤", cx + T * .34, cy - T * .42 + Math.sin(ahora / 300) * 3, .34);
+    if (e.lado === "n") emoji("🆘", cx, cy - T * .8 + Math.sin(ahora / 200) * 3, .42);
+    if (e.jug && e.dueno !== yo) { ctx.font = "700 11px system-ui"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "#000b"; ctx.strokeText(e.jug, cx, cy - T * .75); ctx.fillStyle = "#fff"; ctx.fillText(e.jug, cx, cy - T * .75); }
+  });
+  golpes.forEach((g, id) => {                             // proyectil e impacto con el color del tipo
+    const k = (ahora - g.t) / 380; if (k >= 1) return void golpes.delete(id);
+    g.a.forEach(([x, y]) => {
+      if (!visibles.has(x + "," + y)) return;
+      const [ax, ay] = centro(g.x, g.y), [bx, by] = centro(x, y);
+      if (g.fuerte && k < .45) { const q = k / .45; for (let i = 0; i < 5; i++) { const h = Math.max(0, q - i * .07); elipse(ctx, ax + (bx - ax) * h, ay + (by - ay) * h, T * (.14 - i * .022), T * (.14 - i * .022), g.color); } }
+      else { const q = g.fuerte ? (k - .45) / .55 : k; ctx.globalAlpha = 1 - q; ctx.strokeStyle = g.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(bx, by, T * (.15 + q * .45), 0, 7); ctx.stroke(); for (let i = 0; i < 8; i++) { const a = i * .785, r = T * (.2 + q * .5); linea(ctx, i % 2 ? "#fff" : g.color, 2.5, [[bx + Math.cos(a) * r * .6, by + Math.sin(a) * r * .6], [bx + Math.cos(a) * r, by + Math.sin(a) * r]]); } ctx.globalAlpha = 1; }
+    });
+  });
+  if (yoE) { const [x, y] = [ox + (f.cx + .5) * T, oy + (f.cy + .5) * T], g = ctx.createRadialGradient(x, y, T * 2.5, x, y, Math.max(an, al) * .65); g.addColorStop(0, "#00000000"); g.addColorStop(1, "#000000a0"); ctx.fillStyle = g; ctx.fillRect(0, 0, an, al); }
+  ambiente(t.aire, an, al, ahora);
+  for (let i = flotan.length - 1; i >= 0; i--) {
+    const q = flotan[i], k = (ahora - q.t) / 900; if (k >= 1) { flotan.splice(i, 1); continue; } if (k < 0 || !visibles.has(q.x + "," + q.y)) continue;
+    ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1; ctx.font = `900 ${Math.round(T * (.4 + (k < .15 ? (.15 - k) * 1.2 : 0)))}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 4; ctx.strokeStyle = "#000d";
+    const x = ox + (q.x + .5) * T, y = oy + q.y * T - k * T * .6; ctx.strokeText(q.txt, x, y); ctx.fillStyle = q.color; ctx.fillText(q.txt, x, y); ctx.globalAlpha = 1;
+  }
+  const mm = an < 600 ? 2 : an < 1000 ? 3 : 4, mx = an - W * mm - 10, my = 10;
+  ctx.fillStyle = "#0b0e18d9"; ctx.fillRect(mx - 5, my - 5, W * mm + 10, H * mm + 10); ctx.strokeStyle = "#d9b85a"; ctx.lineWidth = 2; ctx.strokeRect(mx - 5, my - 5, W * mm + 10, H * mm + 10);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (V.map[y][x] !== "#" && sabe(x, y)) { ctx.fillStyle = "#aab6d6"; ctx.fillRect(mx + x * mm, my + y * mm, mm, mm); }
+  const punto = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(mx + x * mm - 1, my + y * mm - 1, mm + 2, mm + 2); };
+  if (V.esc && sabe(V.esc[0], V.esc[1])) punto(V.esc[0], V.esc[1], "#5ff0ff");
+  V.ents.filter(e => e.hp > 0 && (e.lado === "a" || visibles.has(e.x + "," + e.y))).forEach(e => punto(e.x, e.y, e.lado === "a" ? "#ffd23f" : "#ff5040"));
+  const l = (ahora - letrero) / 1600;                     // cartel al entrar en cada piso
+  if (l < 1) {
+    ctx.globalAlpha = l > .7 ? (1 - l) / .3 : 1; ctx.fillStyle = "#07080ce0"; ctx.fillRect(0, al * .36, an, 92); ctx.fillStyle = "#d9b85a"; ctx.fillRect(0, al * .36, an, 3); ctx.fillRect(0, al * .36 + 89, an, 3);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#ffe9a8"; ctx.font = `700 ${an < 500 ? 24 : 34}px Georgia,serif`; ctx.fillText(DUNGEONS[V.d].n, an / 2, al * .36 + 36); ctx.fillStyle = "#fff"; ctx.font = "600 15px system-ui"; ctx.fillText(`Piso ${V.piso} de ${DUNGEONS[V.d].pisos}`, an / 2, al * .36 + 68); ctx.globalAlpha = 1;
+  }
+}
+function pintarHud() {
+  const V = vista; if (!V) return;
+  const e = V.ents.find(e => e.dueno === yo); if (!e) return;
+  const d = DUNGEONS[V.d];
+  $m("#mzTop").innerHTML = `<b>${d.ic} ${E(d.n)} · P${V.piso}/${d.pisos}</b><span>💰 ${V.dinero}</span><span class="${V.tripa <= 20 ? "mz-mal" : ""}">🍗 ${V.tripa}</span><span>🎒 ${V.bolsa.length}</span>
+    ${V.ents.filter(x => x.lado === "a").map(x => `<span class="mz-pj ${x.hp <= 0 ? "mz-caido" : ""}">${E(x.jug || nombreDe(x))} Nv${x.lv} <i style="--p:${Math.round(100 * x.hp / x.mhp)}%"></i> ${x.hp}/${x.mhp}${x.est ? ESTADOS[x.est][0] : ""}</span>`).join("")}`;
+  $m("#mzLog").innerHTML = V.log.slice(-4).map(t => `<div>${E(t)}</div>`).join("");
+  const espera = e.hp <= 0 ? "Has caído. Volverás en el siguiente piso." : (NET && (enviado || (V.esperando && V.esperando.length && !V.esperando.includes(yo)))) ? "Esperando a los demás jugadores…" : NET && V.esperando && V.esperando.includes(yo) ? "¡Te toca! (15 s)" : "";
+  $m("#mzEspera").textContent = espera; $m("#mzEspera").hidden = !espera;
+  $m("#mzMovs").innerHTML = e.mv.map((s, i) => { const m = MOVN().get(s.n); return `<button data-a="mv" data-v="${i}" style="--c:${E(colTipo(m.el))}" ${s.pp <= 0 ? "disabled" : ""} title="${E(m.e)}"><b>${i + 1}. ${E(s.n)}</b><small>${E(m.el)} · ${E(m.ar)} · PP ${s.pp}</small></button>`; }).join("");
+  const enEsc = V.esc && e.x === V.esc[0] && e.y === V.esc[1], enT = V.tienda && e.x === V.tienda.x && e.y === V.tienda.y;
+  $m("#mzBajar").hidden = !enEsc; $m("#mzTienda").hidden = !enT;
+  $m("#mzTactica").hidden = !V.ents.some(x => x.lado === "a" && !x.dueno) || !!(NET && NET.rol === "invitado");
+  $m("#mzTactica").textContent = { seguir: "👣 Seguidme", atacar: "⚔️ A por ellos", esperar: "✋ Quietos" }[V.tactica];
+  if (e.pend && e.pend.length && $m("#mzHoja").hidden) preguntarAtaque(e);
+}
+function preguntarAtaque(e) {
+  const n = e.pend[0], m = MOVN().get(n);
+  const c = hoja(`<h2>${E(nombreDe(e))} quiere aprender ${E(n)}</h2><p>${E(m.el)} · potencia ${m.d} · ${E(m.e)}</p><p>¿Qué ataque olvida?</p>${e.mv.map((s, i) => `<button data-a="o" data-v="${i}">${E(s.n)}</button>`).join("")}<button data-a="o" data-v="-1">No aprender ${E(n)}</button>`, "mz-centro");
+  pulsar(c, { o: v => { cerrarHoja(); if (NET && NET.rol === "invitado") { enviar(NET.host, { k: "act", a: { t: "aprender", i: +v } }); e.pend.shift(); } else recibirAccion(yo, { t: "aprender", i: +v }); } });
+}
+function menuBolsa() {
+  if (!vista) return;
+  const c = hoja(`<h2>🎒 Bolsa</h2><p>Usar un objeto gasta tu turno.</p><div class="mz-menu">${vista.bolsa.map((k, i) => `<button data-a="u" data-v="${i}" ${k === "revivir" ? "disabled" : ""}>${lineaObj(k)}</button>`).join("") || "<p>No lleváis nada.</p>"}</div><button data-a="v">Cerrar</button>`);
+  pulsar(c, { u: v => { cerrarHoja(); accion({ t: "obj", i: +v }); }, v: cerrarHoja });
+}
+function menuTienda() {
+  const c = hoja(`<h2>🛒 Mercader</h2>${vista.tienda.stock.map((k, i) => `<button data-a="c" data-v="${i}">${lineaObj(k, OBJ[k].p + " 💰")}</button>`).join("") || "<p>No queda nada.</p>"}<button data-a="v">Cerrar</button>`, "mz-centro");
+  pulsar(c, { v: cerrarHoja, c: v => { cerrarHoja(); if (NET && NET.rol === "invitado") enviar(NET.host, { k: "act", a: { t: "comprar", i: +v } }); else { const n = G.bolsa.length; recibirAccion(yo, { t: "comprar", i: +v }); if (G && G.bolsa.length === n) aviso("No llega el dinero o la bolsa está llena."); } } });
+}
+function menuPausa() {
+  const inv = NET && NET.rol === "invitado";
+  const c = hoja(`<h2>Pausa</h2><p>Flechas o WASD para moverte (Q, E, Z, C en diagonal), <b>Espacio</b> ataque básico, <b>1-4</b> ataques, <b>B</b> bolsa, <b>.</b> esperar, <b>Intro</b> bajar. Para girarte no hace falta nada: el ataque apunta solo.</p>
+    <button data-a="v" class="mz-pri">Seguir</button>${inv ? "" : `<button data-a="rendir">🏳️ Abandonar la expedición</button>`}<button data-a="salir">${NET ? "Salir de la partida" : "💾 Guardar y salir"}</button>`, "mz-centro");
+  pulsar(c, { v: () => { cerrarHoja(); refrescar(); }, rendir: () => { if (confirm("Cuenta como derrota. ¿Abandonar?")) { cerrarHoja(); terminar("derrota"); } }, salir: () => { autoguardar(); cerrar(); } });
+}
+const TECLAS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], q: [-1, -1], e: [1, -1], z: [-1, 1], c: [1, 1],
+  "8": null, Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1] };
+function tecla(ev) {
+  if (!root || root.hidden) return;
+  ev.stopImmediatePropagation();
+  if (ev.target.tagName === "INPUT") return;
+  if (ev.key === "Escape") { ev.preventDefault(); if (vista) { if ($m("#mzHoja").hidden) menuPausa(); else cerrarHoja(); } return; }
+  if (!vista || !$m("#mzHoja").hidden || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key, dir = TECLAS[k];
+  if (dir) accion({ t: "mover", dx: dir[0], dy: dir[1] });
+  else if (k === " ") accion({ t: "atk", i: null });
+  else if (/^[1-4]$/.test(k)) accion({ t: "atk", i: +k - 1 });
+  else if (k === "b") menuBolsa();
+  else if (k === ".") accion({ t: "esperar" });
+  else if (k === "Enter") { if (!$m("#mzBajar").hidden) accion({ t: "bajar" }); }
+  else return;
+  ev.preventDefault();
+}
+const CSS = `body.mz-abierto #contadorFps{display:none!important}
+#mz{position:fixed;inset:0;z-index:2147483000;background:#07080c;color:#eef0f6;font:14px/1.35 system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#mz[hidden],#mz [hidden]{display:none!important}
+#mz canvas{position:absolute;inset:0;width:100%;height:100%}
+#mz button{font:inherit;color:#eef0f6;background:#283049;border:2px solid #47537a;border-radius:11px;padding:8px 12px;cursor:pointer;min-height:40px}
+#mz button:disabled{opacity:.4;cursor:default}
+#mz button:focus-visible{outline:3px solid #ffd23f;outline-offset:1px}
+#mz small{display:block;color:#b9c0d4;font-size:11px;font-weight:400}
+#mzTop{position:absolute;left:8px;top:8px;right:200px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;pointer-events:none}
+#mzTop>*{background:#10131ccc;border-radius:8px;padding:3px 8px}
+.mz-pj i{display:inline-block;width:44px;height:7px;border-radius:4px;background:linear-gradient(90deg,#5fd96a var(--p),#4a2222 var(--p))}
+.mz-caido{opacity:.5}.mz-mal{color:#ff8a70}
+#mzLog{position:absolute;left:8px;bottom:172px;max-width:min(460px,70%);pointer-events:none;font-size:13px}
+#mzLog div{background:#10131cc4;border-radius:6px;padding:1px 8px;margin-top:2px;width:fit-content}
+#mzEspera{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:#ffd23f;color:#17191d;font-weight:700;border-radius:999px;padding:5px 14px;white-space:nowrap}
+#mzPad{position:absolute;left:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px);gap:3px}
+#mz #mzPad button{padding:0;font-size:20px;min-height:0;background:#283049dd}
+#mzAcc{position:absolute;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:min(430px,calc(100% - 180px));display:flex;flex-direction:column;gap:5px}
+#mzMovs{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#mz #mzMovs button{border-left:7px solid var(--c);text-align:left;padding:4px 8px;min-height:46px;overflow:hidden;background:#283049ee}
+#mzBot{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}
+#mz #mzBot button{flex:1 1 auto;background:#3a466bee}
+#mz #mzBajar,#mz #mzTienda{background:#b98a1e;border-color:#ffd23f}
+#mzHoja{position:absolute;inset:0;overflow:auto;background:#0b0e17;padding:16px;z-index:5;overscroll-behavior:contain}
+.mz-caja{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:9px}
+.mz-caja h1,.mz-caja h2,.mz-caja h3{margin:6px 0 2px}.mz-caja p{margin:0;color:#c3c9da}
+.mz-centro{max-width:460px;min-height:100%;justify-content:center;text-align:center}.mz-centro .mz-cara{align-self:center}
+#mz .mz-pri{background:#b4472f;border-color:#ff8a6b}
+.mz-caja input{font:inherit;padding:10px;border-radius:10px;border:2px solid #47537a;background:#151a29;color:#fff;user-select:text;-webkit-user-select:text}
+.mz-rej{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px}
+#mz .mz-rej button{display:flex;flex-direction:column;align-items:center}
+.mz-menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:7px}
+.mz-fila{display:flex;gap:7px;flex-wrap:wrap}.mz-fila>*{flex:1}
+.mz-datos{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-weight:700}
+.mz-cara{display:inline-block;width:56px;height:56px;border-radius:50%;background:var(--c);vertical-align:middle;flex:none;overflow:hidden}
+.mz-cara img{width:100%;height:100%;transform:scale(1.35);image-rendering:pixelated}
+.mz-equipo{display:flex;flex-direction:column;gap:6px}.mz-equipo>div{display:flex;gap:10px;align-items:center;background:#171d2e;border-radius:12px;padding:6px 10px}
+.mz-aviso{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:9;background:#ffd23f;color:#17191d;font-weight:700;border-radius:10px;padding:8px 14px;max-width:90%}
+@media (max-width:1000px){#mzTop{right:150px}}
+@media (max-width:700px){#mzTop{right:96px;font-size:12px}#mzPad{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px)}#mzAcc{width:calc(100% - 156px)}#mz #mzMovs button{min-height:42px;font-size:12px}#mz #mzBot button{padding:5px 7px;font-size:12px;min-height:36px}#mzLog{bottom:200px;font-size:11px;max-width:92%}#mzEspera{top:110px}}
+#mzHoja{background:radial-gradient(circle at 50% 0,#27305a 0,#121629 45%,#0b0e17 100%)}
+#mzHoja::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(#ffffff14 1px,transparent 1.5px);background-size:28px 28px}
+.mz-caja{position:relative}
+#mzHoja .mz-caja h2{display:block;text-align:center;font-size:23px;border:0;margin:8px 0 4px}
+.mz-caja h1,.mz-caja h2,.mz-caja h3{font-family:Georgia,serif;color:#ffe9a8;text-shadow:0 2px 0 #0008;text-align:center}
+.mz-caja h1.mz-titulo{font-size:clamp(28px,7vw,42px);letter-spacing:.5px;background:linear-gradient(#fff6cf,#f2b63d);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 0 #5a2a12)}
+#mz .mz-paisaje{position:static;display:block;width:100%;height:160px;flex:none;border:3px solid #d9b85a;border-radius:16px;box-shadow:0 8px 24px #000a}
+#mz button{background:linear-gradient(#39446b,#252c47);border-color:#5b6899;box-shadow:0 3px 0 #0008,inset 0 1px 0 #ffffff22;transition:transform .08s,filter .12s}
+#mz button:not(:disabled):hover{filter:brightness(1.18)}
+#mz button:not(:disabled):active{transform:translateY(3px);box-shadow:0 0 0 #0008}
+#mz .mz-pri{background:linear-gradient(#e06a3f,#a63b27);border-color:#ffb08a}
+#mz .mz-destino{text-align:left;border:3px solid var(--s);background:linear-gradient(100deg,var(--m) 0 62%,var(--s));padding:12px 16px;font-size:16px;text-shadow:0 1px 3px #000}
+#mz .mz-destino small{color:#fff}
+.mz-datos span{background:#0008;border:1px solid #d9b85a88;border-radius:999px;padding:4px 14px}
+.mz-equipo>div{border:1px solid #d9b85a66;background:linear-gradient(100deg,#2a3254,#171d2e)}
+.mz-cara{border:3px solid #ffffffcc;box-shadow:0 3px 8px #0008}
+#mzTop>*{border:1px solid #d9b85a77;background:#111527e6;box-shadow:0 2px 6px #0008}
+#mzTop>b{font-family:Georgia,serif;color:#ffe9a8}
+#mzLog div{border-left:3px solid #d9b85a;animation:mzEntra .25s ease-out}
+@keyframes mzEntra{from{opacity:0;transform:translateX(-10px)}}
+#mz #mzPad button{border-radius:14px;background:linear-gradient(#39446bdd,#252c47dd)}
+#mz #mzMovs button{border-left:9px solid var(--c);background:linear-gradient(100deg,color-mix(in srgb,var(--c) 45%,#222944),#222944 75%)}
+#mz #mzBajar,#mz #mzTienda{background:linear-gradient(#e0ac2c,#9a6d12)}
+`;
+function montar() {
+  if (root) return;
+  const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
+  root = document.createElement("div"); root.id = "mz"; root.hidden = true; root.setAttribute("role", "application"); root.setAttribute("aria-label", "Mazmorra misteriosa");
+  root.innerHTML = `<canvas></canvas><div id="mzTop"></div><div id="mzLog" aria-live="polite"></div><div id="mzEspera" hidden></div>
+    <div id="mzPad">${[["↖", -1, -1], ["↑", 0, -1], ["↗", 1, -1], ["←", -1, 0], ["⏳", 0, 0], ["→", 1, 0], ["↙", -1, 1], ["↓", 0, 1], ["↘", 1, 1]].map(([t, x, y]) => `<button type="button" data-dx="${x}" data-dy="${y}" aria-label="${x || y ? "Mover " + t : "Esperar un turno"}">${t}</button>`).join("")}</div>
+    <div id="mzAcc"><div id="mzBot"><button type="button" id="mzBajar" hidden>🪜 Bajar</button><button type="button" id="mzTienda" hidden>🛒 Tienda</button><button type="button" id="mzTactica">👣</button><button type="button" id="mzAtk">👊 Atacar</button><button type="button" id="mzBolsa">🎒 Bolsa</button><button type="button" id="mzPausa">☰</button></div><div id="mzMovs"></div></div>
+    <div id="mzHoja" hidden></div>`;
+  document.body.appendChild(root);
+  cv = root.querySelector("canvas"); ctx = cv.getContext("2d");
+  $m("#mzPad").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; const dx = +b.dataset.dx, dy = +b.dataset.dy; accion(dx || dy ? { t: "mover", dx, dy } : { t: "esperar" }); };
+  $m("#mzMovs").onclick = ev => { const b = ev.target.closest("button"); if (b) accion({ t: "atk", i: +b.dataset.v }); };
+  $m("#mzAtk").onclick = () => accion({ t: "atk", i: null });
+  $m("#mzBajar").onclick = () => accion({ t: "bajar" });
+  $m("#mzTienda").onclick = menuTienda;
+  $m("#mzBolsa").onclick = menuBolsa;
+  $m("#mzPausa").onclick = menuPausa;
+  $m("#mzTactica").onclick = () => { if (!G) return; const l = ["seguir", "atacar", "esperar"]; G.tactica = l[(l.indexOf(G.tactica) + 1) % 3]; tras(); };
+  window.addEventListener("keydown", tecla, true);
+  window.addEventListener("resize", dibujar);
+  window.addEventListener("pagehide", () => { if (NET && NET.rol === "invitado") enviar(NET.host, { k: "adios" }); });
+}
+function abrir() { montar(); root.hidden = false; document.body.classList.add("mz-abierto"); portada(); cancelAnimationFrame(rafId); rafId = requestAnimationFrame(bucle); }
+function cerrar() {
+  cortar(); G = null; vista = null; cerrarHoja(); root.hidden = true; document.body.classList.remove("mz-abierto"); cancelAnimationFrame(rafId);
+}
+
+/* ============ 7. MULTIJUGADOR (el anfitrión calcula todo; los invitados envían acciones) ============ */
+const enviar = (con, msg) => { try { if (con && con.open) con.send(JSON.stringify(msg)); } catch (e) { console.warn(e); } };
+function cortar() { clearTimeout(reloj); reloj = 0; if (NET) { const n = NET; if (n.rol === "invitado") enviar(n.host, { k: "adios" }); clearInterval(n.latido); NET = null; try { n.peer && n.peer.destroy(); } catch (e) {} } }
+function difundir() {
+  if (!NET || NET.rol !== "anfitrion" || !G) return;
+  NET.conns.forEach((j, con) => enviar(con, { k: "snap", s: G }));
+}
+const opciones = () => window.MZ_PEER_OPTS || opcionesPeer();
+function menuMulti() {
+  cortar();
+  let nombre = ""; try { nombre = localStorage.getItem(KEY + "n") || ""; } catch (e) {}
+  P = cargar();
+  const c = hoja(`<h2>🔗 Multijugador</h2><p>De 2 a 4 jugadores, cada uno en su dispositivo. Hace falta internet.</p>
+    <input id="mzNom" maxlength="14" placeholder="Tu nombre" value="${E(nombre)}">
+    <button data-a="crear" class="mz-pri" ${P ? "" : "disabled"}>Crear sala ${P ? "" : "(primero empieza una aventura)"}</button>
+    <input id="mzCod" maxlength="5" placeholder="Código de sala" autocapitalize="characters" autocomplete="off">
+    <button data-a="unir">Unirme</button><button data-a="v">← Volver</button>`, "mz-centro");
+  const nom = () => { const n = $m("#mzNom").value.trim() || "Jugador"; try { localStorage.setItem(KEY + "n", n); } catch (e) {} return n; };
+  pulsar(c, { v: portada, crear: () => {
+    if (P.run && !confirm("Tienes una expedición en solitario a medias y se perderá su avance. ¿Crear la sala?")) return;
+    P.run = null; crearSala(nom());
+  }, unir: () => { const cod = $m("#mzCod").value.trim().toUpperCase(), n = nom(); if (cod.length < 5) return aviso("El código tiene 5 letras."); elegirMiMon(mon => unirse(cod, n, mon)); } });
+}
+function elegirMiMon(cb) {
+  let m = null; try { m = JSON.parse(localStorage.getItem(KEY + "inv")); } catch (e) {}
+  if (!m || !esPk(m.ci)) { const p = cargar(); m = p ? p.lider : null; }
+  if (!m) return elegirEspecie("Elige quién serás", ci => cb(nuevoMon(ci, 5)), menuMulti);
+  const c = hoja(`<h2>¿Con quién juegas?</h2>${cara(m.ci)}<p>${fichaTxt(m)}</p><button data-a="si" class="mz-pri">Con este</button><button data-a="otro">Elegir otro (nivel 5)</button>`, "mz-centro");
+  pulsar(c, { si: () => cb(m), otro: () => elegirEspecie("Elige quién serás", ci => cb(nuevoMon(ci, 5)), menuMulti) });
+}
+async function crearSala(nombre) {
+  hoja(`<p>Creando la sala…</p>`, "mz-centro");
+  try { await cargarPeer(); } catch (e) { aviso(e.message); return menuMulti(); }
+  const codigo = Array.from({ length: 5 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[rnd(32)]).join("");
+  const peer = new Peer(PREF + codigo, opciones());
+  const n = NET = { rol: "anfitrion", peer, codigo, nombre, conns: new Map(), sig: 1 };
+  peer.on("open", () => { if (NET === n) sala(); });
+  n.latido = setInterval(() => n.conns.forEach((j, con) => { if (Date.now() - con.mzVisto > 30000 && con.mzFuera) con.mzFuera(); }), 5000);
+  peer.on("error", e => { if (NET !== n) return; aviso("No se pudo abrir la sala (" + e.type + ")."); if (!G && !peer.open) menuMulti(); });
+  peer.on("connection", con => {
+    con.on("data", raw => { if (NET === n) delAnfitrion(n, con, raw); });
+    const fuera = () => {
+      if (NET !== n) return; const j = n.conns.get(con); if (!j) return; n.conns.delete(con); aviso(j.nombre + " se ha desconectado.");
+      if (G) { const e = G.ents.find(e => e.dueno === j.id); if (e) { e.dueno = null; e.jug = ""; decir(`${j.nombre} se ha ido: la CPU lleva a ${nombreDe(e)}.`); } delete pendientes[j.id]; if (G.ents.some(e => e.dueno && e.hp > 0) && G.ents.filter(e => e.dueno && e.hp > 0).every(e => pendientes[e.dueno])) resolver(); else tras(); }
+      else if (!$m("#mzCodigo")) return; else sala();
+    };
+    con.on("close", fuera); con.on("error", fuera); con.mzFuera = () => { fuera(); try { con.close(); } catch (e) {} };
+  });
+}
+function delAnfitrion(n, con, raw) {
+  let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
+  con.mzVisto = Date.now();
+  if (msg.k === "adios") return void con.mzFuera();
+  if (msg.k === "hola") {
+    const m = msg.mon || {};
+    if (G || n.conns.size >= 3 || !esPk(m.ci)) { enviar(con, { k: "no", motivo: G ? "La expedición ya ha empezado." : "La sala está llena." }); return; }
+    const lv = clamp(Math.floor(+m.lv) || 5, 1, 100);
+    const mv = (Array.isArray(m.mv) ? m.mv : []).filter(x => util(MOVN().get(x))).slice(0, 4);
+    n.conns.set(con, { id: "J" + n.sig++, nombre: String(msg.nombre || "Jugador").slice(0, 14), mon: { ci: m.ci, lv, xp: clamp(+m.xp || lv ** 3, lv ** 3, (lv + 1) ** 3), mv: mv.length ? mv : ataquesPara(m.ci, lv), nick: "" } });
+    sala();
+  } else if (msg.k === "act" && G) {
+    const j = n.conns.get(con), a = msg.a || {}; if (!j) return;
+    const t = ["mover", "atk", "obj", "bajar", "esperar", "aprender", "comprar"].includes(a.t) ? a.t : null; if (!t) return;
+    if (msg.turno != null && msg.turno !== G.turno) return void enviar(con, { k: "snap", s: G });
+    const i = a.i == null ? null : Math.floor(+a.i);
+    recibirAccion(j.id, { t, i, dx: Math.sign(+a.dx || 0), dy: Math.sign(+a.dy || 0) });
+  }
+}
+function sala() {
+  if (!NET || NET.rol !== "anfitrion") return;
+  G = null; vista = null; P = cargar();
+  const lista = [{ nombre: NET.nombre, mon: P.lider }, ...NET.conns.values()];
+  NET.conns.forEach((j, con) => enviar(con, { k: "sala", id: j.id, lista: lista.map(x => ({ nombre: x.nombre, ci: x.mon.ci, lv: x.mon.lv })) }));
+  const c = hoja(`<h2>Sala <b id="mzCodigo" style="letter-spacing:4px">${NET.codigo}</b></h2><p>Comparte el código. Los huecos libres los llenan tus compañeros de la aldea.</p>
+    ${lista.map(x => `<div>${cara(x.mon.ci)} <b>${E(x.nombre)}</b> · ${fichaTxt(x.mon)}</div>`).join("")}
+    <button data-a="ir" class="mz-pri">🗺️ Elegir mazmorra y empezar</button><button data-a="v">Cerrar la sala</button>`, "mz-centro");
+  pulsar(c, { v: () => { cortar(); portada(); }, ir: () => elegirMazmorra(d => salirExpedicion(d, [...NET.conns.values()]), sala) });
+}
+async function unirse(codigo, nombre, mon) {
+  hoja(`<p>Conectando con la sala ${E(codigo)}…</p><button data-a="v">Cancelar</button>`, "mz-centro");
+  pulsar($m("#mzHoja").firstChild, { v: menuMulti });
+  cortar();
+  try { await cargarPeer(); } catch (e) { aviso(e.message); return menuMulti(); }
+  const peer = new Peer(opciones());
+  const n = NET = { rol: "invitado", peer, nombre, id: null, host: null };
+  const fallo = t => { if (NET !== n) return; aviso(t); menuMulti(); };
+  const limite = setTimeout(() => { if (NET === n && !n.id) fallo("No hay respuesta. Revisa el código."); }, 20000);
+  peer.on("error", e => { clearTimeout(limite); fallo(e.type === "peer-unavailable" ? "No existe ninguna sala con ese código." : "Error de conexión (" + e.type + ")."); });
+  peer.on("open", () => {
+    const con = n.host = peer.connect(PREF + codigo, { reliable: true });
+    con.on("open", () => { enviar(con, { k: "hola", nombre, mon }); n.latido = setInterval(() => enviar(con, { k: "vivo" }), 4000); });
+    con.on("close", () => fallo("Se ha cerrado la sala."));
+    con.on("data", raw => {
+      if (NET !== n) return;
+      let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
+      clearTimeout(limite);
+      if (msg.k === "no") return fallo(msg.motivo);
+      if (msg.k === "sala") {
+        n.id = msg.id; n.lista = msg.lista;
+        if (vista || $m("#mzHoja .mz-fin")) return;
+        hoja(`<h2>En la sala ${E(codigo)}</h2>${msg.lista.map(x => `<div>${cara(x.ci)} <b>${E(x.nombre)}</b> · ${E(CRIT[x.ci].n)} Nv. ${x.lv}</div>`).join("")}<p>Esperando a que el anfitrión elija mazmorra…</p><button data-a="v">Salir</button>`, "mz-centro");
+        pulsar($m("#mzHoja").firstChild, { v: () => { cortar(); portada(); } });
+      }
+      if (msg.k === "snap") {
+        const primera = !vista, cambio = !vista || msg.s.turno !== vista.turno || msg.s.pisoId !== vista.pisoId;
+        vista = msg.s; if (cambio) enviado = false; yo = n.id;
+        if (primera) { vistoPiso = -1; cerrarHoja(); }
+        refrescar();
+      }
+      if (msg.k === "fin") {
+        vista = null; try { localStorage.setItem(KEY + "inv", JSON.stringify(msg.mon)); } catch (e) {}
+        hoja(`<h2>${E(msg.titulo)}</h2><p>${E(msg.texto)}</p><button data-a="ok" class="mz-pri">Volver a la sala</button>`, "mz-centro mz-fin");
+        pulsar($m("#mzHoja").firstChild, { ok: () => hoja(`<p>Esperando a que el anfitrión elija mazmorra…</p><button data-a="v">Salir</button>`, "mz-centro") && pulsar($m("#mzHoja").firstChild, { v: () => { cortar(); portada(); } }) });
+      }
+    });
+  });
+}
+
+/* ============ ENTRADAS DESDE EL JUEGO ============ */
+const boton = document.getElementById("btnModoMazmorra");
+if (boton) boton.addEventListener("click", abrir);
+window.Mazmorra = { abrir, estado: () => G, vista: () => vista };   // para depurar
 })();
 </script>
 <!-- #endregion -->
