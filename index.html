@@ -35348,6 +35348,8 @@ if (window.BroadcastChannel) (() => {
 #mpDlg .mp-lista button{display:flex;flex-direction:column;align-items:center;overflow:hidden}#mpDlg .mp-lista img{width:48px;height:48px;object-fit:contain}
 #mpDlg .mp-pie{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;margin:12px -16px 0;padding:10px 16px;background:#22252e;border-top:1px solid #3d4150}
 #mpDlg .mp-pie p{width:100%}
+#mpDlg details{margin-top:12px;padding:10px 12px;border:1px solid #3d4150;border-radius:12px}#mpDlg summary{cursor:pointer;color:#f2c35b;font-weight:700}
+#mpDlg .mp-chips{display:flex;flex-wrap:wrap;gap:6px}#mpMods>p{margin:6px 0}
 #mpDlg .mp-tipos{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;font-size:.65rem}
 #mpDlg .mp-jug img{width:32px;height:32px;object-fit:contain;vertical-align:middle;margin-right:4px}
 #mpTurno{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;padding:10px 12px;border-radius:10px;background:#2b2f3b;color:#eee;border:1px solid #4a4f5e}
@@ -35362,7 +35364,7 @@ if (window.BroadcastChannel) (() => {
   const dlg = document.getElementById("mpDlg");
   let ficha = "";   // identifica a esta pestaña, aunque se recargue
   try { ficha = sessionStorage.getItem("mpFicha") || Math.random().toString(36).slice(2); sessionStorage.setItem("mpFicha", ficha); } catch (e) {}
-  const VERSION_MP = "v9";
+  const VERSION_MP = "v11";
   let mios = [], porJugador = 1, eraInvitado = false, solo = false, vista = "", sala = null, elegidos = {}, mio = { ci: null, mv: [] }, nombre = "", entrar = false, firma = "";
   try { nombre = localStorage.getItem("mpNombre") || ""; } catch (e) {}
   const el = (tag, texto, padre) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (padre) padre.append(e); return e; };
@@ -35373,6 +35375,7 @@ if (window.BroadcastChannel) (() => {
 
   function abrir() {
     firma = "";
+    if (enAventura()) return pintarReabrir();
     if (soyAnfitrion()) return abrirSala();
     if (red.rol === "invitado") { vista = ""; pintarSala(); }
     else pintarInicio();
@@ -35413,6 +35416,37 @@ if (window.BroadcastChannel) (() => {
     boton("Cerrar", caja("mp-pie", dlg), cerrar);
   }
 
+  const enAventura = () => {
+    const g = estado.dpGame;
+    return red.rol !== "invitado" && !!g && g.mode === "rogue" && !g.rogueOver && !!estado.dpCoop && dpRogueMembers(g).some(m => m.f.dpJug && m.f.dpJug !== "master");
+  };
+  function invitacion(texto) {
+    const c = caja("mp-invita", dlg), t = caja("", c); el("small", texto, t); el("div", red.codigo, t).className = "mp-cod";
+    const copiar = boton("📋 Copiar", c, () => { try { navigator.clipboard.writeText(red.codigo).then(() => { copiar.textContent = "✔ Copiado"; }); } catch (e) {} });
+  }
+  function pintarReabrir() {
+    vista = "reabrir"; firma = ""; dlg.replaceChildren(); cabecera("Aventura en marcha", `Piso ${estado.dpGame.floor || 1}`);
+    if (soyAnfitrion()) invitacion("Código para volver a entrar");
+    else boton("🔗 Reabrir la conexión", dlg, () => { vista = "reabriendo"; redAlojar(); }).className = "mp-oro";
+    el("p", "Cada amigo entra con el mismo nombre que tenía.", dlg);
+    el("div", "", dlg).id = "mpPresentes"; el("p", "", dlg).id = "mpMsg";
+    boton("Volver al juego", caja("mp-pie", dlg), () => { vista = ""; dlg.close(); });
+    pintarPresentes(); if (!dlg.open) dlg.showModal();
+  }
+  function pintarPresentes() {
+    const z = document.getElementById("mpPresentes"); if (!z || !estado.dpCoop) return;
+    const lista = estado.dpCoop.jugs.map(id => [nombreDe(id), conectados().some(i => i.jug === id)]);
+    const nueva = JSON.stringify(lista); if (nueva === firma) return; firma = nueva; z.replaceChildren();
+    lista.forEach(([n, dentro]) => { const f = caja(dentro ? "mp-jug listo" : "mp-jug", z); el("b", n, f); el("em", dentro ? "Conectado" : "Falta", f); });
+  }
+  const cargarBase = dpRogueLoad;
+  dpRogueLoad = function () {   // al cargar una aventura de varios jugadores se ofrece reconectar
+    const antes = estado, r = cargarBase.apply(this, arguments);
+    if (estado !== antes && enAventura()) pintarReabrir();
+    return r;
+  };
+  $("btnRogueLoadSettings").onclick = () => dpRogueLoad();
+
   function abrirSala() {
     if (estado.dpGame) return alert("Sal primero del combate o aventura actual.");
     if ($("dpDialog").open) $("dpDialog").close();
@@ -35421,10 +35455,7 @@ if (window.BroadcastChannel) (() => {
   }
   function pintarSala() {
     vista = "sala"; firma = ""; dlg.replaceChildren(); cabecera("Sala de espera", soyAnfitrion() ? "Eres el anfitrión" : "Esperando a que el anfitrión empiece");
-    if (soyAnfitrion()) {
-      const c = caja("mp-invita", dlg), t = caja("", c); el("small", "Código para tus amigos", t); el("div", red.codigo, t).className = "mp-cod";
-      const copiar = boton("📋 Copiar", c, () => { try { navigator.clipboard.writeText(red.codigo).then(() => { copiar.textContent = "✔ Copiado"; }); } catch (e) {} });
-    }
+    if (soyAnfitrion()) invitacion("Código para tus amigos");
     el("div", "", dlg).id = "mpJugadores";
     if (soyAnfitrion()) {
       const f = caja("mp-fila", dlg); el("span", "Pokémon por jugador", f); const s = caja("mp-seg", f);
@@ -35433,17 +35464,19 @@ if (window.BroadcastChannel) (() => {
         porJugador = k; s.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.textContent === k))); actualizarSala(); pintarMios();
       }).setAttribute("aria-pressed", String(k === porJugador)));
     }
-    el("h4", "Elige tu equipo", dlg);
-    el("div", "", dlg).id = "mpMios"; pintarMios();
-    const ayudas = caja("mp-seg", dlg);
+    el("div", "", dlg).id = "mpMods"; pintarModos();
+    const z = caja("mp-equipo", dlg); z.hidden = !!modos().azar;
+    el("h4", "Elige tu equipo", z);
+    el("div", "", z).id = "mpMios"; pintarMios();
+    const ayudas = caja("mp-seg", z);
     boton("🎲 Al azar", ayudas, () => {
-      const libres = dpRogueStarterPool(), x = libres[Math.floor(Math.random() * libres.length)];
+      const libres = iniciales(), x = libres[Math.floor(Math.random() * libres.length)];
       if (x) { mio = { ci: x.i, mv: [] }; pintarLista.marcar(); pintarMovs(); }
     });
     boton("🗑 Vaciar equipo", ayudas, vaciar);
-    const q = el("input", "", dlg); q.type = "search"; q.placeholder = "🔎 Buscar por nombre o tipo";
-    const lista = el("div", "", dlg); lista.className = "mp-lista";
-    const movs = el("div", "", dlg); movs.className = "mp-movs";
+    const q = el("input", "", z); q.type = "search"; q.placeholder = "🔎 Buscar por nombre o tipo";
+    const lista = el("div", "", z); lista.className = "mp-lista";
+    const movs = el("div", "", z); movs.className = "mp-movs";
     const pintarMovs = () => {
       movs.replaceChildren(); if (mio.ci == null) return;
       el("h4", `Movimientos de ${CRIT[mio.ci].n}`, movs);
@@ -35458,7 +35491,7 @@ if (window.BroadcastChannel) (() => {
     const pintarLista = () => {
       const t = sinTilde(q.value).toLowerCase().trim();
       lista.replaceChildren();
-      dpRogueStarterPool().filter(({ c }) => sinTilde(c.n + " " + c.t.join(" ")).toLowerCase().includes(t)).forEach(({ c, i }) => {
+      iniciales().filter(({ c }) => sinTilde(c.n + " " + c.t.join(" ")).toLowerCase().includes(t)).forEach(({ c, i }) => {
         const b = boton("", lista, () => { mio = { ci: i, mv: [] }; pintarLista.marcar(); pintarMovs(); });
         b.innerHTML = `${dpRogueSprite(i)}<span>${esc(c.n)}</span><span class="mp-tipos">${dpTiposChips(c.t)}</span>`; b.dataset.ci = i; b.title = c.t.filter(Boolean).join(" / ");
       });
@@ -35480,6 +35513,46 @@ if (window.BroadcastChannel) (() => {
   const campo = (texto, padre) => { const l = el("label", texto, padre); return el("input", "", l); };
   function cabecera(titulo, sub) {
     const c = caja("mp-cab", dlg), t = caja("", c); el("h3", titulo, t); el("small", sub, t); el("b", VERSION_MP, c);
+  }
+  // Modificadores: los elige el anfitrión y los ven todos
+  let modsAbierto = false;
+  const nombreIA = () => (DP_ROGUE_IAS.find(x => x[0] === dpRogueModos.dificultad) || DP_ROGUE_IAS[1]);
+  function infoModos() {
+    const m = dpRogueModos, meta = dpRogueMeta(), suma = o => Object.values(o).reduce((a, b) => a + (Number(b) || 0), 0);
+    return { mono: m.mono, azar: !!m.azar,
+      txt: ["IA " + nombreIA()[1], ...DP_ROGUE_RETOS.filter(([k]) => m[k]).map(([k, n]) => k === "mono" ? `${n} ${m.mono}` : n)].join(", "),
+      mejoras: m.puro ? "Mejoras permanentes desactivadas" : `Mejoras permanentes del anfitrión: ${suma(meta.gen) + Object.values(meta.mon).reduce((a, x) => a + suma(x), 0)} niveles, para todo el grupo` };
+  }
+  const modos = () => soyAnfitrion() ? infoModos() : sala && sala.m || {};
+  const iniciales = () => dpRogueStarterPool().filter(({ c }) => !modos().mono || c.t.includes(modos().mono));
+  function cambiarModo(cambio) {
+    const antes = dpRogueModos.mono + "|" + dpRogueModos.azar;
+    cambio(dpRogueModos); dpRogueGuardarModos();
+    if (antes !== dpRogueModos.mono + "|" + dpRogueModos.azar) { mios = []; mio = { ci: null, mv: [] }; elegidos = {}; pintarSala(); }
+    else pintarModos();
+    actualizarSala();
+  }
+  function pintarModos() {
+    const z = document.getElementById("mpMods"); if (!z) return;
+    const info = modos(); z.replaceChildren();
+    if (!soyAnfitrion()) { el("p", `⚙️ ${info.txt || ""}`, z); el("p", `🌟 ${info.mejoras || ""}`, z); return; }
+    const d = el("details", "", z), m = dpRogueModos; d.open = modsAbierto; d.ontoggle = () => { modsAbierto = d.open; };
+    el("summary", `⚙️ Modificadores: ${info.txt}`, d);
+    el("h4", "IA rival", d); const ia = caja("mp-chips", d);
+    DP_ROGUE_IAS.forEach(([k, n, t]) => { const b = boton(n, ia, () => cambiarModo(x => { x.dificultad = k; })); b.title = t; b.setAttribute("aria-pressed", String(k === nombreIA()[0])); });
+    el("h4", "Retos", d); const retos = caja("mp-chips", d), tipos = [...new Set(dpRogueStarterPool().flatMap(({ c }) => c.t))].filter(Boolean);
+    DP_ROGUE_RETOS.forEach(([k, n, t]) => { const b = boton(n, retos, () => cambiarModo(x => { x[k] = k === "mono" ? (x.mono ? "" : tipos[0]) : !x[k]; })); b.title = t; b.setAttribute("aria-pressed", String(!!m[k])); });
+    if (m.mono) { const sel = el("select", "", d); tipos.forEach(t => sel.add(new Option(t, t))); sel.value = m.mono; sel.onchange = () => cambiarModo(x => { x.mono = sel.value; }); }
+    DP_ROGUE_RETOS.filter(([k]) => m[k]).forEach(([, n, t]) => el("p", `${n}: ${t}`, d));
+    el("p", `🌟 ${info.mejoras}`, z);
+    boton("🌟 Ver o comprar mejoras", z, verMejoras);
+  }
+  function verMejoras() {
+    vista = "mejoras"; dlg.close(); dpOpen();
+    const d = $("dpDialog"); if (!d.open) d.showModal();
+    d.addEventListener("close", () => { if (!sala) return; pintarSala(); actualizarSala(); if (!dlg.open) dlg.showModal(); }, { once: true });
+    dpRogueShowPermanentes(() => d.close());
+    $("dpTitle").textContent = "Mejoras permanentes"; $("dpSubtitle").textContent = "Se aplican a todo el grupo al empezar";
   }
   function pintarMios() {
     const z = document.getElementById("mpMios"); if (!z) return;
@@ -35526,10 +35599,11 @@ if (window.BroadcastChannel) (() => {
   const difundir = m => red.conns.forEach((_, c) => c.open && c.send(m));
   function actualizarSala() {
     if (!sala) return;
-    const fila = (id, n) => { const e = elegidos[id] || []; return { id, nombre: n, listo: e.length === porJugador, pokemon: e.map(x => x.especie).join(", "), cis: e.map(x => x.ci) }; };
-    sala.n = porJugador;
+    const fila = (id, n) => { const e = elegidos[id] || []; if (dpRogueModos.azar) return { id, nombre: n, listo: true, pokemon: "Equipo al azar" };
+      return { id, nombre: n, listo: e.length === porJugador, pokemon: e.map(x => x.especie).join(", "), cis: e.map(x => x.ci) }; };
+    sala.n = porJugador; sala.m = infoModos();
     sala.jugadores = [fila("master", nombre || "Anfitrión"), ...conectados().map(i => fila(i.jug, i.nombre))];
-    difundir({ t: "mp", op: "sala", abierta: true, jugadores: sala.jugadores, n: porJugador });
+    difundir({ t: "mp", op: "sala", abierta: true, jugadores: sala.jugadores, n: porJugador, m: sala.m });
     pintarJugadores();
   }
 
@@ -35537,9 +35611,11 @@ if (window.BroadcastChannel) (() => {
     actualizarSala();
     const js = sala.jugadores;
     if (js.length < 2 || js.length * porJugador > 6 || !js.every(j => j.listo)) return;
-    const picks = js.flatMap(j => elegidos[j.id]), duenos = js.flatMap(j => elegidos[j.id].map(() => j.id)), previos = dpRogueModos;
+    const libres = iniciales(), sorteo = () => { const x = libres[Math.floor(Math.random() * libres.length)]; return { ci: x.i, mv: dpRogueAvailableMoves(x.i, 6, 1).slice(0, 3).map(m => m.n) }; };
+    const picks = js.flatMap(j => dpRogueModos.azar ? Array.from({ length: porJugador }, sorteo) : elegidos[j.id]);
+    const duenos = js.flatMap(j => Array(porJugador).fill(j.id)), previos = dpRogueModos;
     dpOpen();
-    dpRogueModos = { ...previos, dificultad: previos.dificultad || dpDifficulty, formato: picks.length, mono: "", azar: false };
+    dpRogueModos = { ...previos, dificultad: previos.dificultad || dpDifficulty, formato: picks.length };
     const equipo = picks.map(p => {
       const mon = dpRogueStarterTeam([p.ci])[0]; if (!mon) return null;
       mon.mv = [...p.mv, "", "", ""]; mon.ficha.mv = mon.mv.slice(); return mon;
@@ -35600,7 +35676,7 @@ if (window.BroadcastChannel) (() => {
       } else if (m.op === "elijo") {
         const i = red.conns.get(conn);
         const vale = e => {
-          const c = e && CRIT[e.ci]; if (!c || c.n !== e.especie || !Array.isArray(e.mv)) return false;
+          const c = e && CRIT[e.ci]; if (c && dpRogueModos.mono && !c.t.includes(dpRogueModos.mono)) return false; if (!c || c.n !== e.especie || !Array.isArray(e.mv)) return false;
           const validos = new Set(dpRogueAvailableMoves(e.ci, 6, 1).map(x => x.n));
           return e.mv.length === 3 && new Set(e.mv).size === 3 && e.mv.every(x => validos.has(x));
         };
@@ -35611,7 +35687,11 @@ if (window.BroadcastChannel) (() => {
     } else if (red.rol === "invitado" && conn === red.host && m.op === "sala") {
       if (!m.abierta) { if (dlg.open) dlg.close(); vista = ""; sala = null; return; }
       if (sala && sala.n !== m.n) mios = [];
-      sala = { jugadores: m.jugadores, n: m.n };
+      const a = sala && sala.m, b = m.m || {};
+      if (a && (a.mono !== b.mono || a.azar !== b.azar)) { mios = []; mio = { ci: null, mv: [] }; vista = ""; }
+      const repintar = !a || a.txt !== b.txt || a.mejoras !== b.mejoras;
+      sala = { jugadores: m.jugadores, n: m.n, m: b };
+      if (repintar && vista === "sala") pintarModos();
       if (!dlg.open) { vista = ""; dlg.showModal(); }
       if (vista !== "sala") pintarSala();
       pintarJugadores();
@@ -35625,6 +35705,8 @@ if (window.BroadcastChannel) (() => {
     if (invitado && !eraInvitado && $("elegirModo").open) $("elegirModo").close();
     eraInvitado = invitado;
     if (vista === "creando" && soyAnfitrion()) abrirSala();
+    if (vista === "reabriendo" && soyAnfitrion()) pintarReabrir();
+    if (vista === "reabrir") pintarPresentes();
     if (entrar && red.rol === "eligiendo") { entrar = false; red.host.send({ t: "mp", op: "entrar", nombre, ficha }); }
     if (vista === "uniendo" && red.rol === "invitado") { vista = ""; dlg.close(); }   // si hay sala de espera, se vuelve a abrir sola
     const msg = document.getElementById("mpMsg"); if (msg) msg.textContent = $("redMsg").textContent;
@@ -35679,7 +35761,8 @@ if (window.BroadcastChannel) (() => {
   }, 500);
 
   // Los menús del roguelike son los de 1 jugador y los ve cada uno; las recompensas van por turnos
-  let turno = 0, piso = "", filtrando = false, espejo = "";
+  const turnoDe = () => estado.dpCoop.turno || 0;
+  let filtrando = false, espejo = "";
   const anfitrionMulti = () => soyAnfitrion() && estado.dpGame && estado.dpGame.mode === "rogue" && estado.dpCoop && estado.dpCoop.jugs.length;
   const duenos = () => ["master", ...estado.dpCoop.jugs];
   const enPremios = () => { const g = estado.dpGame; return anfitrionMulti() && g.awaitingReward && !g.pendingZone && !g.pendingShop && !g.pendingEvent && !g.pendingEvolution && !g.pendingMoves; };
@@ -35692,8 +35775,8 @@ if (window.BroadcastChannel) (() => {
   function comoTurno(fn) {   // ejecuta algo viendo solo el equipo de quien elige
     if (!enPremios()) return fn();
     const clave = estado.dpGame.id + ":" + estado.dpGame.floor;
-    if (clave !== piso) { piso = clave; turno = 0; }
-    const antes = filtrando, id = duenos()[turno]; filtrando = id;
+    if (clave !== estado.dpCoop.piso) { estado.dpCoop.piso = clave; estado.dpCoop.turno = 0; }
+    const antes = filtrando, id = duenos()[turnoDe()]; filtrando = id;
     try { return fn(); } finally {
       filtrando = antes;
       if (estado.dpGame) miembrosBase(estado.dpGame).forEach(m => { if (!m.f.dpJug) m.f.dpJug = id; });
@@ -35711,9 +35794,9 @@ if (window.BroadcastChannel) (() => {
   const hechaBase = dpRogueMejoraHecha;
   dpRogueMejoraHecha = function (g, i) {
     const ultima = (g.mejorasQuedan ?? DP_ROGUE_MEJORAS) <= 1;
-    if (anfitrionMulti() && ultima && turno < duenos().length - 1) {
-      miembrosBase(g).forEach(m => { if (!m.f.dpJug) m.f.dpJug = duenos()[turno]; });
-      turno++; delete g.mejorasQuedan; g.rewardChoices = []; g.selectingMoveReward = false;
+    if (anfitrionMulti() && ultima && turnoDe() < duenos().length - 1) {
+      miembrosBase(g).forEach(m => { if (!m.f.dpJug) m.f.dpJug = duenos()[turnoDe()]; });
+      estado.dpCoop.turno = turnoDe() + 1; delete g.mejorasQuedan; g.rewardChoices = []; g.selectingMoveReward = false;
       guardar(); pintarCaja(); dibujar(); return dpRogueShowRewards();
     }
     filtrando = false;
@@ -35730,7 +35813,7 @@ if (window.BroadcastChannel) (() => {
     const hay = !!menuAbierto();
     if (!hay && !habiaMenu) return;
     habiaMenu = hay;
-    const id = hay && enPremios() ? duenos()[turno] : null, orden = id ? duenos().map(x => [x, nombreDe(x)]) : null;
+    const id = hay && enPremios() ? duenos()[turnoDe()] : null, orden = id ? duenos().map(x => [x, nombreDe(x)]) : null;
     franja(orden, id);
     difundir(hay ? { t: "mp", op: "menu", titulo: $("dpTitle").textContent, sub: $("dpSubtitle").textContent, orden,
       html: $("dpBody").innerHTML, turno: id } : { t: "mp", op: "menu", html: null });
@@ -35758,7 +35841,7 @@ if (window.BroadcastChannel) (() => {
   }
   function pulsado(m, conn) {   // un jugador ha tocado algo de su menú
     const i = red.conns.get(conn);
-    if (!i || !menuAbierto() || (enPremios() && duenos()[turno] !== i.jug)) return;
+    if (!i || !menuAbierto() || (enPremios() && duenos()[turnoDe()] !== i.jug)) return;
     const e = mandos()[m.i];
     if (!e || e.textContent !== m.texto) return;
     if (m.valor != null) { e.value = m.valor; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }
