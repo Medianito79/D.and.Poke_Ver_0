@@ -21937,6 +21937,8 @@ function orientarEstado(c, id) {                             // el tablero `id` 
   return r;
 }
 function tableroDeInvitado(c) {
+  const combate = c.dpGame && !c.dpGame.result && fichasConTablero(c).find(({ t }) => t.dpGameId === c.dpGame.id);
+  if (combate) return red.miTab = combate.b.id;                 // en roguelike y duelos, todos miran el tablero del combate (si no, no ven las animaciones)
   if (ES_VISTA_JUG) {                                        // la pestaña de jugador va al tablero donde esté su ficha de movimiento
     const f = fichasConTablero(c).find(({ t }) => t.movDe === red.miJug && t.vida > 0);
     if (f) return red.miTab = f.b.id;
