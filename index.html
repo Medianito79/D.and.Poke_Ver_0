@@ -18527,7 +18527,7 @@ function usarMov(i, donde, aplicado = false, attId = estado.sel, sonambulo = fal
   if (enExploracion()) return log("En exploración no se usan ataques.", true);
   if (!porFase && estado.dpGame && !(att.sonmb != null && att.sonmb === Number(i)) && !(att.f.mv || []).some(n => indiceMov(att, n) === Number(i)))
     return log(`${esc(att.nombre)} solo puede usar los movimientos de su ficha en este modo.`, true);
-  if (!porFase && !puedeActuar(att)) return avisoLocal("Esa criatura no es de tu equipo.");
+  if (!porFase && (!puedeActuar(att) || ataqueDeOtro(att))) return avisoLocal("Ese Pokémon es de otro jugador.");
   if (!porFase && !esSuTurno(att)) return avisoTurno(att);
   if (!porFase && !att.relevo && cuentaAcciones(att) && att.atacado && !usoLibre(att, m)) return log(`⛔ ${esc(att.nombre)} ya ha atacado este turno.`, true);
   if (!porFase && !att.relevo && cuentaAcciones(att) && !accQuedan(att)) return log(`⛔ ${esc(att.nombre)} no tiene acciones: pasa el turno.`, true);
@@ -19373,12 +19373,12 @@ function aplicarConf() {
   if (!c) return;
   if (!att) { estado.confUsr = null; log("El que lanzó este movimiento ya no está en el tablero."); return dibujar(); }
   if (c.fase && !anfitrionFases()) return;
-  if (!c.fase && !puedeActuar(att)) return avisoLocal("Esa criatura no es de tu equipo.");
+  if (!c.fase && (!puedeActuar(att) || ataqueDeOtro(att))) return avisoLocal("Ese Pokémon es de otro jugador.");
   if (!c.fase && !esSuTurno(att)) return avisoTurno(att);
   estado.confUsr = null;
   usarMov(c.mi, c.donde, true, c.att, !!c.sonambulo, !!c.fase);
 }
-const accConf = b => { if (b.dataset.acc === "aplicarU") { aplicarConf(); return true; } if (b.dataset.acc === "borrarU") { if (estado.confUsr && sonambuloFija(estado.confUsr.att, estado.confUsr.mi)) return true; estado.confUsr = null; dibujar(); return true; } return false; };
+const accConf = b => { if (b.dataset.acc === "aplicarU") { aplicarConf(); return true; } if (b.dataset.acc === "borrarU") { if (estado.confUsr && (sonambuloFija(estado.confUsr.att, estado.confUsr.mi) || ataqueDeOtro(buscar(estado.confUsr.att)))) return true; estado.confUsr = null; dibujar(); return true; } return false; };
 
 function pintarZonas() {
   const huerf = estado.areas.filter(a => !document.querySelector(`[data-zid="${a.id}"]`));
@@ -20651,7 +20651,7 @@ function pintarBarraApuntar() {                              // nombre, objetivo
   const z = estado.areas[0], c = z || estado.confUsr, att = c && buscar(c.att);
   const visor = $("visor"), r = visor && visor.getBoundingClientRect();
   const altoVista = innerHeight / (parseFloat(document.body.style.zoom) || 1);   // en píxeles del diseño, como r
-  if (!att || enExploracion() || preparandoAtaque || (z ? !controlaZona(z) : !puedeActuar(att)) || !esSuTurno(att) || !r || !r.width || r.bottom < 80 || r.top > altoVista - 80) { if (barra) barra.hidden = true; return; }
+  if (!att || enExploracion() || preparandoAtaque || (z ? !controlaZona(z) : !puedeActuar(att) || ataqueDeOtro(att)) || !esSuTurno(att) || !r || !r.width || r.bottom < 80 || r.top > altoVista - 80) { if (barra) barra.hidden = true; return; }
   if (!barra) {
     barra = document.createElement("div"); barra.id = "barraApuntar"; barra.setAttribute("role", "toolbar"); barra.setAttribute("aria-label", "Ataque apuntado");
     barra.innerHTML = `<div class="ba-txt"><b></b><small></small></div><button type="button" class="ba-no">✕ Cancelar</button><button type="button" class="ba-si">Aplicar</button>`;
@@ -20883,7 +20883,7 @@ $("lista").addEventListener("dblclick", e => {            // doble clic en una c
 });
 const cambioZona = e => {
   const sl = e.target.closest("select[data-acc=origen]"), a = sl && estado.areas.find(a => a.id === +sl.dataset.id);
-  if (a) { [a.oi, a.oj] = sl.value.split(",").map(Number); dibujar(); }
+  if (a && controlaZona(a)) { [a.oi, a.oj] = sl.value.split(",").map(Number); dibujar(); }
 };
 $("listaAreas").addEventListener("change", cambioZona);
 $("listaAreas").addEventListener("click", e => {
@@ -22339,12 +22339,16 @@ function zonaAjena(id) {                                    // una zona de ataqu
   if (!a || controlaZona(a)) return false;
   avisoLocal("Esa zona no es de tu equipo."); return true;
 }
+// En red, los ataques de un Pokémon solo los usa y apunta su jugador (si se desconecta, puede el anfitrión).
+function ataqueDeOtro(t) {
+  if (!t || mandoJug || !redActivo()) return false;
+  const g = estado.dpGame, d = g && g.mode === "rogue" && t.f && t.f.dpJug || duenoDe(t), yo = red.rol === "invitado" ? red.miJug : "master";
+  if (!d || d === yo) return false;
+  return red.rol === "invitado" || [...red.conns].some(([c, i]) => i.jug === d && c.open);
+}
 function controlaZona(a) {                                  // si el dueño está conectado, ni el master toca su zona
   const u = a && buscar(a.att);
-  if (!u || !puedeActuar(u)) return false;
-  if (red.rol !== "anfitrion" || mandoJug) return true;
-  const d = duenoDe(u);
-  return !d || ![...red.conns].some(([c, i]) => i.jug === d && c.open);
+  return !!u && puedeActuar(u) && !ataqueDeOtro(u);
 }
 function avisoLocal(txt) {                                  // lo ve solo quien lo provoca: no se envía a los demás
   const antes = red.recibiendoLog; red.recibiendoLog = true;
