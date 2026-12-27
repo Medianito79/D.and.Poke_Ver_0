@@ -22368,13 +22368,14 @@ async function redAlojar(intento = 0) {
   redMensaje("Creando la partida…");
   try { await cargarPeer(); } catch (e) { return redMensaje(e.message, true); }
   let previo = null;
-  try { if (!intento) previo = sessionStorage.getItem("coopCodigo"); } catch (e) {}
+  const deAventura = dpEsCoop(estado) && estado.dpCoop.codigo;
+  try { if (intento < 3) previo = deAventura || (!intento && (sessionStorage.getItem("coopCodigo") || localStorage.getItem("coopCodigo"))); } catch (e) {}
   const codigo = previo || Array.from({ length: 5 }, () => LETRAS[Math.floor(Math.random() * LETRAS.length)]).join("");
   const peer = new Peer(PREFIJO + codigo, opcionesPeer());
   red.peer = peer;
-  peer.on("open", () => { try { sessionStorage.setItem("coopCodigo", codigo); } catch (e) {} red.rol = "anfitrion"; red.codigo = codigo; red.ultimo = redCarga(); redMensaje(""); pintarRed(); log(`Partida coop ${ajRed.modo === "online" ? "online" : "local"} creada. Código: <b>${codigo}</b>`, true); });
+  peer.on("open", () => { try { sessionStorage.setItem("coopCodigo", codigo); localStorage.setItem("coopCodigo", codigo); } catch (e) {} red.rol = "anfitrion"; red.codigo = codigo; red.ultimo = redCarga(); redMensaje(""); pintarRed(); log(`Partida coop ${ajRed.modo === "online" ? "online" : "local"} creada. Código: <b>${codigo}</b>`, true); });
   peer.on("error", err => {
-    if (err.type === "unavailable-id" && intento < 5) { peer.destroy(); return redAlojar(intento + 1); }
+    if (err.type === "unavailable-id" && intento < 5) { peer.destroy(); setTimeout(() => redAlojar(intento + 1), previo ? 2000 : 0); return; }
     if (!red.rol) { red.peer = null; redMensaje("No se pudo crear la partida (" + (err.type || err.message) + ").", true); }
   });
   peer.on("disconnected", () => { if (red.peer === peer && !peer.destroyed) setTimeout(() => { if (red.peer === peer && peer.disconnected && !peer.destroyed) peer.reconnect(); }, 2000); });   // para que puedan seguir entrando jugadores
@@ -26902,6 +26903,10 @@ listarCaja();
 const dpKey = "dueloPokemonEquipoV1";
 const dpReturnKey = "dueloPokemonPartidaAnteriorV1";
 const dpRogueSaveKey = "dueloPokemonRogueSaveV1";
+const dpCoopSaveKey = "dueloPokemonCoopSaveV1";             // la aventura con amigos tiene su propio hueco
+const dpEsCoop = st => !!(st && st.dpGame && st.dpGame.mode === "rogue" && st.dpCoop && (st.tokens || []).concat(st.caja || []).some(t => t.f && t.f.dpJug && t.f.dpJug !== "master"));
+const dpNombresCoop = st => ((st.dpCoop && st.dpCoop.jugs) || []).map(id => ((st.jugadores || []).find(j => j.id === id) || {}).nombre).filter(Boolean).join(", ");
+function dpCoopGuardada() { try { const s = JSON.parse(dpCopias.get(dpCoopSaveKey) || "null"); return s && s.state && s.state.dpGame && !s.state.dpGame.rogueOver ? s : null; } catch (e) { return null; } }
 // Copias grandes: van a localStorage y, si está lleno, a IndexedDB (que admite mucho más)
 const dpCopias = {
   mem: {}, db: null,
@@ -26918,7 +26923,7 @@ try {
   abrir.onupgradeneeded = () => abrir.result.createObjectStore("c");
   abrir.onsuccess = () => {
     dpCopias.db = abrir.result;
-    [dpReturnKey, dpRogueSaveKey].forEach(k => { const r = dpCopias.db.transaction("c").objectStore("c").get(k); r.onsuccess = () => { if (r.result != null) dpCopias.mem[k] = r.result; }; });
+    [dpReturnKey, dpRogueSaveKey, "dueloPokemonCoopSaveV1"].forEach(k => { const r = dpCopias.db.transaction("c").objectStore("c").get(k); r.onsuccess = () => { if (r.result != null) dpCopias.mem[k] = r.result; }; });
   };
 } catch (e) { console.warn(e); }
 const dpSpecies = (() => {
@@ -27010,6 +27015,8 @@ function dpRogueSaveAvailable() {
 }
 function dpRogueAutoSave() {
   if (!(estado && estado.dpGame && estado.dpGame.mode === "rogue")) return false;
+  if (red && red.rol === "invitado") return false;          // la partida es del anfitrión: no se pisa la aventura propia
+  if (red && red.rol === "anfitrion" && red.codigo && estado.dpCoop) { estado.dpCoop.codigo = red.codigo; estado.dpCoop.modo = ajRed.modo; }
   sincVidasCaja();
   const snapshot = {
     state: estado,
@@ -27019,7 +27026,9 @@ function dpRogueAutoSave() {
     savedAt: Date.now()
   };
   try {
-    dpCopias.set(dpRogueSaveKey, JSON.stringify(snapshot));
+    const texto = JSON.stringify(snapshot);
+    dpCopias.set(dpRogueSaveKey, texto);
+    if (dpEsCoop(estado)) { if (estado.dpGame.rogueOver) dpCopias.remove(dpCoopSaveKey); else dpCopias.set(dpCoopSaveKey, texto); }
     const loadButton = $("btnRogueLoadSettings");
     if (loadButton) loadButton.disabled = !!estado.dpGame.rogueOver;
     return true;
@@ -27034,10 +27043,10 @@ function dpRogueSave() {
   alert("No se pudo guardar la aventura roguelike.");
   return false;
 }
-function dpRogueLoad() {
+function dpRogueLoad(texto) {
   let snapshot;
   try {
-    snapshot = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null");
+    snapshot = JSON.parse((typeof texto === "string" && texto) || dpCopias.get(dpRogueSaveKey) || "null");
   } catch (e) { snapshot = null; }
   if (!snapshot || !snapshot.state || !Array.isArray(snapshot.state.tokens) || !Array.isArray(snapshot.state.tableros) ||
       !snapshot.state.dpGame || snapshot.state.dpGame.mode !== "rogue")
@@ -32577,7 +32586,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       const s = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null"), g = s?.state?.dpGame;
       if (!g || g.rogueOver) return null;
       const equipo = s.state.tokens.filter(t => t.dpGameId === g.id && !t.dpCpu).map(t => t.nombre).join(", ");
-      return { info: `Piso ${g.floor || 1} · ${equipo}`, piso: g.floor, datos: JSON.stringify(s) };
+      return { info: `Piso ${g.floor || 1} · ${equipo}${dpEsCoop(s.state) ? " · 👥 " + dpNombresCoop(s.state) : ""}`, piso: g.floor, datos: JSON.stringify(s) };
     }
     let d;
     if (estado.dpGame) d = JSON.parse(dpCopias.get(dpReturnKey) || "null")?.state;     // en combate, la partida normal es la que quedó aparte
@@ -32685,6 +32694,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     modo = m || (estado.dpGame?.mode === "rogue" ? "rogue" : "normal");
     await pintar(); if (!dlg.open) dlg.showModal();
   }
+
+  window.copiarAventuraActual = motivo => copia("rogue", motivo);
 
   // Accesos: pestañas Guardado y Ajustes, «Cargar partida» del roguelike y Ctrl+S
   for (const p of ["guardado", "ajustes"]) {
@@ -35394,6 +35405,7 @@ if (window.BroadcastChannel) (() => {
     if (!dlg.open) dlg.showModal();
   }
   function cerrar() {
+    redOlvidar();
     if (vista === "sala" && soyAnfitrion()) { sala = null; difundir({ t: "mp", op: "sala", abierta: false }); }
     if (red.rol === "conectando" || red.rol === "eligiendo") redSalir(true);
     entrar = false; vista = ""; dlg.close();
@@ -35424,9 +35436,53 @@ if (window.BroadcastChannel) (() => {
       $("redCodigo").value = cod.value; entrar = true; vista = "uniendo"; redUnirse();
     });
     cod.onkeydown = e => { if (e.key === "Enter") ir.click(); };
+    pintarContinuar(dos);
     el("p", "", dlg).id = "mpMsg";
     boton("Cerrar", caja("mp-pie", dlg), cerrar);
   }
+
+  // Continuar sin volver a escribir nada: el anfitrión recupera la aventura y su código; el invitado, nombre y código
+  const CLAVE_ULTIMA = "mpUltima";
+  const ultima = () => { try { return JSON.parse(localStorage.getItem(CLAVE_ULTIMA)); } catch (e) { return null; } };
+  let porSala = false;
+  function pintarContinuar(antes) {
+    const g = dpCoopGuardada(), u = ultima();
+    if (!g && !u) return;
+    const c = caja("mp-caja", dlg); dlg.insertBefore(c, antes); el("h4", "Continuar", c);
+    if (g) boton(`▶ Seguir mi aventura · Piso ${g.state.dpGame.floor || 1} · con ${dpNombresCoop(g.state) || "amigos"}`, c, continuarAnfitrion).className = "mp-oro";
+    if (u) boton(`🔗 Volver a la partida ${u.codigo}${u.nombre ? " como " + u.nombre : ""}`, c, continuarInvitado);
+  }
+  async function continuarAnfitrion() {
+    if (estado.dpGame) return alert("Sal primero del combate o aventura actual.");
+    const g = dpCoopGuardada(); if (!g) return alert("No hay ninguna aventura con amigos guardada.");
+    try { if (window.copiarAventuraActual) await window.copiarAventuraActual("Antes de continuar con amigos"); } catch (e) {}
+    if (red.rol) redSalir(true);
+    ajRed.modo = g.state.dpCoop.modo === "online" ? "online" : "local"; guardarAjRed();
+    dpRogueLoad(JSON.stringify(g));
+    if (enAventura()) { vista = "reabriendo"; redAlojar(); }
+  }
+  function continuarInvitado() {
+    const u = ultima(); if (!u) return;
+    if (red.rol) redSalir(true);
+    ajRed.modo = u.modo === "online" ? "online" : "local"; guardarAjRed();
+    $("redCodigo").value = u.codigo;
+    redOlvidar(); redVolver = { codigo: u.codigo, jug: u.sala ? null : u.jug, intentos: 0 };   // si el anfitrión aún no ha abierto, se reintenta solo
+    if (u.sala && !dlg.open) { pintarInicio(); dlg.showModal(); }   // para que se vea el estado de la conexión
+    if (u.sala) { nombre = u.nombre; ficha = u.ficha || ficha; entrar = true; vista = "uniendo"; porSala = true; }
+    else { porSala = false; dlg.close(); }
+    redUnirse(true);
+  }
+  const volverMesa = el("button", "", $("redInicio")); volverMesa.type = "button"; volverMesa.style.width = "100%"; volverMesa.hidden = true; volverMesa.onclick = continuarInvitado;
+  let guardadaUltima = "";
+  setInterval(() => {
+    if (red.rol === "invitado" && red.codigo) {
+      const j = (estado.jugadores || []).find(x => x.id === red.miJug);
+      const txt = JSON.stringify({ codigo: red.codigo, modo: ajRed.modo, jug: red.miJug, nombre: (j && j.nombre) || nombre, ficha, sala: porSala });
+      if (txt !== guardadaUltima) try { localStorage.setItem(CLAVE_ULTIMA, txt); guardadaUltima = txt; } catch (e) {}
+    }
+    const u = ultima(); volverMesa.hidden = !u;
+    if (u) volverMesa.textContent = `🔗 Volver a la partida ${u.codigo}${u.nombre ? " como " + u.nombre : ""}`;
+  }, 1000);
 
   const enAventura = () => {
     const g = estado.dpGame;
@@ -35719,7 +35775,7 @@ if (window.BroadcastChannel) (() => {
     if (vista === "creando" && soyAnfitrion()) abrirSala();
     if (vista === "reabriendo" && soyAnfitrion()) pintarReabrir();
     if (vista === "reabrir") pintarPresentes();
-    if (entrar && red.rol === "eligiendo") { entrar = false; red.host.send({ t: "mp", op: "entrar", nombre, ficha }); }
+    if (entrar && red.rol === "eligiendo") { entrar = false; porSala = true; red.host.send({ t: "mp", op: "entrar", nombre, ficha }); }
     if (vista === "uniendo" && red.rol === "invitado") { vista = ""; dlg.close(); }   // si hay sala de espera, se vuelve a abrir sola
     const msg = document.getElementById("mpMsg"); if (msg) msg.textContent = $("redMsg").textContent;
     if (vista === "sala" && soyAnfitrion()) actualizarSala();
