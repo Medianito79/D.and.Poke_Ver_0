@@ -22083,7 +22083,6 @@ window.redAnim = (att, m, objetivos) => {                   // avisa a los demá
 };
 const redAnimPendientes = [];
 function redVerAnim(m, conn, reenviada = false) {           // dibuja la animación de un ataque lanzado por otro
-  if (!reenviada) avisoAnim(m.tb && m.tb !== estado.tabAct ? `descartada: el ataque es en el tablero ${m.tb} y aquí se ve ${estado.tabAct}` : !buscar(+m.a) ? "en espera: aún no está el atacante" : document.body.classList.contains("sin-anim") ? "descartada: animaciones desactivadas aquí" : !$("tablero").getClientRects().length ? "recibida, pero el tablero no está visible" : "recibida y dibujada");
   if (!Array.isArray(m.o) || !m.m || typeof m.m !== "object") return;
   if (!reenviada && red.rol === "anfitrion") red.conns.forEach((_, c) => c !== conn && c.open && c.send(m));   // el master la reparte a los demás
   if (m.tb && m.tb !== estado.tabAct) return;                // el ataque ocurrió en un tablero que este jugador no está viendo
@@ -35286,7 +35285,6 @@ if (window.BroadcastChannel) (() => {
     const d = estado.fxAtaque; if (!d || d.id === vistoFx) return;
     vistoFx = d.id;
     const att = d.tb === estado.tabAct && buscar(d.a);
-    avisoAnim(att ? "recibida con el estado" : "descartada: aquí se ve otro tablero o falta el atacante");
     if (att) animarAtaque(att, d.m, d.o.map(id => buscar(id)).filter(Boolean), true, true);
   }, 200);
   canal.onmessage = ({ data: d }) => setTimeout(() => {               // espera a que llegue el estado del tablero
@@ -35297,16 +35295,8 @@ if (window.BroadcastChannel) (() => {
   }, 150);
 })();
 </script>
-<div style="position:fixed;right:6px;bottom:4px;z-index:99;font:11px system-ui;color:#fff;background:#000a;padding:1px 6px;border-radius:4px;pointer-events:none" id="diagAnim">diagnóstico 4</div>
 <script>
-// Diagnóstico temporal de animaciones en multijugador
-function avisoAnim(texto) {
-  const d = document.getElementById("diagAnim");
-  d.textContent = "diagnóstico 4 · animación " + texto;
-}
-</script>
-<script>
-// Resto de efectos (etiquetas, críticos, casillas) + aviso en la pantalla que envía
+// Resto de efectos (etiquetas, críticos, casillas)
 (() => {
   const vistos = new Set((estado.fxCola || []).map(e => e.id)), hechos = new Map();
   let repitiendo = false;
@@ -35317,25 +35307,18 @@ function avisoAnim(texto) {
       reciente(k);
       const e = { id: Date.now() + "-" + Math.random(), f: nombre, a, set: args[0] instanceof Set };
       vistos.add(e.id); estado.fxCola = [...(estado.fxCola || []), e].slice(-12); setTimeout(guardar, 0);
-      avisoAnim("enviada: " + nombre);
     }
     return base(...args);
   };
   etiquetaEfecto = envolver("etiqueta", etiquetaEfecto);
   efectoCritico = envolver("critico", efectoCritico);
   destelloCasillas = envolver("casillas", destelloCasillas);
-  const atacar = animarAtaque;
-  animarAtaque = function (att, m, objetivos, remoto) {
-    if (!remoto) avisoAnim("enviada: ataque " + m.n);
-    return atacar.apply(this, arguments);
-  };
   setInterval(() => (estado.fxCola || []).forEach(e => {
     if (vistos.has(e.id)) return;
     vistos.add(e.id);
     if (reciente(e.f + JSON.stringify(e.a))) return;
     const fn = { etiqueta: etiquetaEfecto, critico: efectoCritico, casillas: destelloCasillas }[e.f];
     if (!fn) return;
-    avisoAnim("recibida: " + e.f);
     repitiendo = true;
     try { fn(...(e.set ? [new Set(e.a[0])] : e.a)); } catch (x) { console.warn(x); } finally { repitiendo = false; }
   }), 200);
