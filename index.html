@@ -35348,6 +35348,11 @@ if (window.BroadcastChannel) (() => {
 #mpDlg .mp-lista button{display:flex;flex-direction:column;align-items:center;overflow:hidden}#mpDlg .mp-lista img{width:48px;height:48px;object-fit:contain}
 #mpDlg .mp-pie{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;margin:12px -16px 0;padding:10px 16px;background:#22252e;border-top:1px solid #3d4150}
 #mpDlg .mp-pie p{width:100%}
+#mpDlg .mp-tipos{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;font-size:.65rem}
+#mpDlg .mp-jug img{width:32px;height:32px;object-fit:contain;vertical-align:middle;margin-right:4px}
+#mpTurno{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;padding:10px 12px;border-radius:10px;background:#2b2f3b;color:#eee;border:1px solid #4a4f5e}
+#mpTurno.mio{border:2px solid #f2c35b;background:#4a3f22}#mpTurno b{margin-right:auto}
+#mpTurno span{padding:2px 10px;border-radius:99px;border:1px solid #5a6072;font-size:.85rem}#mpTurno span.ahora{background:#f2c35b;color:#1b1c22;border-color:#f2c35b}
 @media (max-width:700px){#coopBtn{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
 </style>
 <dialog id="mpDlg"></dialog>
@@ -35357,7 +35362,7 @@ if (window.BroadcastChannel) (() => {
   const dlg = document.getElementById("mpDlg");
   let ficha = "";   // identifica a esta pestaña, aunque se recargue
   try { ficha = sessionStorage.getItem("mpFicha") || Math.random().toString(36).slice(2); sessionStorage.setItem("mpFicha", ficha); } catch (e) {}
-  const VERSION_MP = "v8";
+  const VERSION_MP = "v9";
   let mios = [], porJugador = 1, eraInvitado = false, solo = false, vista = "", sala = null, elegidos = {}, mio = { ci: null, mv: [] }, nombre = "", entrar = false, firma = "";
   try { nombre = localStorage.getItem("mpNombre") || ""; } catch (e) {}
   const el = (tag, texto, padre) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (padre) padre.append(e); return e; };
@@ -35424,11 +35429,18 @@ if (window.BroadcastChannel) (() => {
     if (soyAnfitrion()) {
       const f = caja("mp-fila", dlg); el("span", "Pokémon por jugador", f); const s = caja("mp-seg", f);
       [1, 2, 3].forEach(k => boton(String(k), s, () => {
+        if (k !== porJugador) { mios = []; delete elegidos.master; }
         porJugador = k; s.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.textContent === k))); actualizarSala(); pintarMios();
       }).setAttribute("aria-pressed", String(k === porJugador)));
     }
     el("h4", "Elige tu equipo", dlg);
     el("div", "", dlg).id = "mpMios"; pintarMios();
+    const ayudas = caja("mp-seg", dlg);
+    boton("🎲 Al azar", ayudas, () => {
+      const libres = dpRogueStarterPool(), x = libres[Math.floor(Math.random() * libres.length)];
+      if (x) { mio = { ci: x.i, mv: [] }; pintarLista.marcar(); pintarMovs(); }
+    });
+    boton("🗑 Vaciar equipo", ayudas, vaciar);
     const q = el("input", "", dlg); q.type = "search"; q.placeholder = "🔎 Buscar por nombre o tipo";
     const lista = el("div", "", dlg); lista.className = "mp-lista";
     const movs = el("div", "", dlg); movs.className = "mp-movs";
@@ -35448,7 +35460,7 @@ if (window.BroadcastChannel) (() => {
       lista.replaceChildren();
       dpRogueStarterPool().filter(({ c }) => sinTilde(c.n + " " + c.t.join(" ")).toLowerCase().includes(t)).forEach(({ c, i }) => {
         const b = boton("", lista, () => { mio = { ci: i, mv: [] }; pintarLista.marcar(); pintarMovs(); });
-        b.innerHTML = `${dpRogueSprite(i)}<span>${esc(c.n)}</span>`; b.dataset.ci = i; b.title = c.t.filter(Boolean).join(" / ");
+        b.innerHTML = `${dpRogueSprite(i)}<span>${esc(c.n)}</span><span class="mp-tipos">${dpTiposChips(c.t)}</span>`; b.dataset.ci = i; b.title = c.t.filter(Boolean).join(" / ");
       });
       pintarLista.marcar();
     };
@@ -35487,7 +35499,7 @@ if (window.BroadcastChannel) (() => {
     el("h4", `Jugadores (${sala.jugadores.length}) · ${cuantos()} Pokémon cada uno`, zona);
     sala.jugadores.forEach(j => {
       const f = caja(j.listo ? "mp-jug listo" : "mp-jug", zona);
-      el("b", j.nombre + (j.id === miId() ? " (tú)" : ""), f); el("span", j.pokemon || "Eligiendo…", f); el("em", j.listo ? "Listo" : "Pendiente", f);
+      el("b", j.nombre + (j.id === miId() ? " (tú)" : ""), f); const eq = el("span", j.pokemon || "Eligiendo…", f); if (j.cis && j.cis.length) eq.insertAdjacentHTML("afterbegin", j.cis.map(dpRogueSprite).join("")); el("em", j.listo ? "Listo" : "Pendiente", f);
     });
     const b = document.getElementById("mpEmpezar");
     if (b) {
@@ -35495,6 +35507,11 @@ if (window.BroadcastChannel) (() => {
       const motivo = sala.jugadores.length < 2 ? "Falta al menos otro jugador." : total > 6 ? `Son ${total} Pokémon y el máximo es 6: baja los Pokémon por jugador.` : !sala.jugadores.every(j => j.listo) ? "Faltan equipos por elegir." : "";
       b.disabled = !!motivo; document.getElementById("mpMotivo").textContent = motivo || "Todo listo.";
     }
+  }
+  function vaciar() {
+    mios = []; pintarMios();
+    if (soyAnfitrion()) { delete elegidos.master; actualizarSala(); }
+    else red.host.send({ t: "mp", op: "elijo", equipo: [] });
   }
   function confirmar() {
     const e = { ci: mio.ci, especie: CRIT[mio.ci].n, mv: mio.mv.slice() };
@@ -35509,7 +35526,7 @@ if (window.BroadcastChannel) (() => {
   const difundir = m => red.conns.forEach((_, c) => c.open && c.send(m));
   function actualizarSala() {
     if (!sala) return;
-    const fila = (id, n) => { const e = elegidos[id] || []; return { id, nombre: n, listo: e.length === porJugador, pokemon: e.map(x => x.especie).join(", ") }; };
+    const fila = (id, n) => { const e = elegidos[id] || []; return { id, nombre: n, listo: e.length === porJugador, pokemon: e.map(x => x.especie).join(", "), cis: e.map(x => x.ci) }; };
     sala.n = porJugador;
     sala.jugadores = [fila("master", nombre || "Anfitrión"), ...conectados().map(i => fila(i.jug, i.nombre))];
     difundir({ t: "mp", op: "sala", abierta: true, jugadores: sala.jugadores, n: porJugador });
@@ -35587,6 +35604,7 @@ if (window.BroadcastChannel) (() => {
           const validos = new Set(dpRogueAvailableMoves(e.ci, 6, 1).map(x => x.n));
           return e.mv.length === 3 && new Set(e.mv).size === 3 && e.mv.every(x => validos.has(x));
         };
+        if (i && sala && Array.isArray(m.equipo) && !m.equipo.length) { delete elegidos[i.jug]; actualizarSala(); return; }
         if (!i || !sala || !Array.isArray(m.equipo) || m.equipo.length !== porJugador || !m.equipo.every(vale)) return;
         elegidos[i.jug] = m.equipo.map(e => ({ ci: e.ci, especie: e.especie, mv: e.mv.slice() })); actualizarSala();
       }
@@ -35712,12 +35730,24 @@ if (window.BroadcastChannel) (() => {
     const hay = !!menuAbierto();
     if (!hay && !habiaMenu) return;
     habiaMenu = hay;
-    const id = hay && enPremios() ? duenos()[turno] : null;
-    difundir(hay ? { t: "mp", op: "menu", titulo: $("dpTitle").textContent, sub: (id ? `Elige ${nombreDe(id)}. ` : "") + $("dpSubtitle").textContent,
+    const id = hay && enPremios() ? duenos()[turno] : null, orden = id ? duenos().map(x => [x, nombreDe(x)]) : null;
+    franja(orden, id);
+    difundir(hay ? { t: "mp", op: "menu", titulo: $("dpTitle").textContent, sub: $("dpSubtitle").textContent, orden,
       html: $("dpBody").innerHTML, turno: id } : { t: "mp", op: "menu", html: null });
   }, 700);
+  function franja(orden, turno) {
+    let f = document.getElementById("mpTurno");
+    if (!turno || !orden) { if (f) f.remove(); return; }
+    if (!f) { f = document.createElement("div"); f.id = "mpTurno"; f.setAttribute("role", "status"); $("dpBody").before(f); }
+    const clave = JSON.stringify([orden, turno]); if (f.dataset.k === clave) return; f.dataset.k = clave;
+    const actual = orden.find(([id]) => id === turno);
+    f.className = turno === miId() ? "mio" : ""; f.replaceChildren();
+    el("b", turno === miId() ? "⭐ Te toca elegir" : `⏳ Está eligiendo ${actual ? actual[1] : "otro jugador"}`, f);
+    orden.forEach(([id, n]) => { el("span", n, f).className = id === turno ? "ahora" : ""; });
+  }
   function verMenu(m) {
     const d = $("dpDialog");
+    franja(m.orden, m.turno);
     if (m.html == null) { if (espejo) { espejo = ""; d.close(); } return; }
     const firmaMenu = m.turno + m.sub + m.html;
     if (firmaMenu !== espejo) {
