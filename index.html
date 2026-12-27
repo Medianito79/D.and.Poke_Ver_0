@@ -35436,7 +35436,7 @@ if (window.BroadcastChannel) (() => {
     }
     if (soyAnfitrion()) boton("Pantalla normal (solo o cargar)", dlg, () => { cerrar(); solo = true; dpOpen(); dpStartRogue(); });
     boton("Salir", dlg, cerrar);
-    el("small", " v5", dlg);
+    el("small", " v6", dlg);
     pintarJugadores();
   }
   const cuantos = () => sala && sala.n || 1;
@@ -35495,7 +35495,30 @@ if (window.BroadcastChannel) (() => {
     });
   }
 
+  // Manda a cada jugador al mapa del combate y repite el envío hasta que confirma que está en él
+  const enCombate = () => estado.dpGame && estado.dpGame.mode === "rogue" && estado.tokens.some(t => t.dpGameId === estado.dpGame.id);
+  setInterval(() => {
+    if (!soyAnfitrion() || !enCombate()) return;
+    const clave = estado.dpGame.id + ":" + estado.dpGame.floor;
+    red.conns.forEach((i, c) => {
+      if (!c.open || !i.jug || i.enMapa === clave) return;
+      if (i.clave !== clave) { i.clave = clave; i.envios = 0; }
+      if (i.envios >= 5) return;
+      if (++i.envios === 5) log(`⚠️ ${esc(i.nombre)} no llega al mapa: que abra la misma versión que tú y recargue la página.`, true);
+      c.send({ t: "mp", op: "ir", clave, tab: estado.tabAct, s: redCarga() });
+    });
+  }, 2000);
+  function irAlMapa(m, conn) {
+    if (typeof m.s !== "string") return;
+    document.querySelectorAll("dialog[open]").forEach(d => d.close()); vista = ""; sala = null;
+    red.miTab = m.tab; redPoner(m.s); red.ultimo = redCarga();
+    abrirPestana("pokemons"); dibujar(); dpRogueEncajar();
+    conn.send({ t: "mp", op: "aqui", clave: m.clave });
+  }
+
   function recibir(m, conn) {
+    if (m.op === "ir") { if (red.rol === "invitado" && conn === red.host) irAlMapa(m, conn); return; }
+    if (m.op === "aqui") { const i = soyAnfitrion() && red.conns.get(conn); if (i) i.enMapa = m.clave; return; }
     if (soyAnfitrion()) {
       if (m.op === "entrar" && red.pend.has(conn)) {
         const n = String(m.nombre || "").trim().slice(0, 20) || "Jugador";
@@ -35601,7 +35624,7 @@ if (window.BroadcastChannel) (() => {
   const carta = $("btnModoRoguelike").cloneNode(true);
   carta.id = "btnModoRogueMulti"; carta.removeAttribute("data-solo-anfitrion"); carta.hidden = false; carta.inert = false;
   carta.querySelector(".dp-mode-icon").textContent = "👥";
-  carta.querySelector("strong").textContent = "Roguelike multijugador";
+  carta.querySelector("strong").textContent = "Roguelike multijugador · v6";
   carta.onclick = abrir;
   $("btnModoRoguelike").after(carta);
   $("btnModoRoguelike").addEventListener("click", () => { solo = false; }, true);
