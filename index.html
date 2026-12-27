@@ -11215,6 +11215,14 @@ function estadisticas(f, velMul = 1) {
 }
 
 const tiposDef = t => { const tp = t && t.f && t.f.teraOn && t.f.tera && TIPOS[t.f.tera] ? t.f.tera : null; return tp ? [tp] : ((t && t.tipos) || []); };   // teracristalizado: se defiende con su teratipo
+// Animaximun y Ulti que hacen daño son de los dos tipos de quien los usa (las efectividades se multiplican)
+const esDoble = m => !!m && (m.c === "Animaximun" || m.c === "Ulti") && m.d > 0;
+function conTiposPropios(att, m) {
+  const tp = att && att.tipos ? att.tipos.filter(Boolean) : [];
+  return esDoble(m) && tp.length ? { ...m, el: tp[0], el2: tp[1] !== tp[0] ? tp[1] : undefined } : m;
+}
+const multMov = (m, def) => multTipo(m.el, def) * (m.el2 ? multTipo(m.el2, def) : 1);
+const tiposMov = m => m.el2 ? `${m.el} + ${m.el2}` : m.el;
 const multTipo = (tipoAtq, def) => {
   const suelo = gravedadActiva() || (def.est && def.est.derribado) || objTiene(def, "bola ferrea");      // Bola férrea y Gravedad: como derribado (la Tierra golpea a Volador)
   let base = tiposDef(def).reduce((m, t) => m * (tipoAtq === "Tierra" && t === "Volador" && suelo ? 1 : (((TIPOS[tipoAtq] || {})[t]) ?? 1)), 1);
@@ -11263,11 +11271,11 @@ function rangoDano(att, m, obj) {
   const nada = { f: 1, txt: [] }, refuerzo = tiene(att, "refuerzo") ? 1 + 0.5 * Math.min(3, att.est.refuerzo.cargas || 1) : 1;
   let mt = 1;
   if (obj) {
-    const mt0 = m.el === "Tierra" && vigente(t, "levitando") && !gravedadActiva() && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multTipo(m.el, t);
+    const mt0 = (m.el === "Tierra" || m.el2 === "Tierra") && vigente(t, "levitando") && !gravedadActiva() && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multMov(m, t);
     const mt1 = E.tipo ? E.tipo(att, m, t, mt0) : mt0;
     mt = climaNombre() === "turbulencias" && t.tipos.includes("Volador") && mt1 > 1 ? 1 : mt1;
     const ab = HAB_ABSORBE[habDef(t)];
-    if (ab && ab.tipo === sinTilde(m.el)) return [0, 0];
+    if (ab && (ab.tipo === sinTilde(m.el) || m.el2 && ab.tipo === sinTilde(m.el2))) return [0, 0];
   }
   const topar = v => obj && E.noMata && v >= t.vida ? Math.max(0, t.vida - 1) : v;
   if (E.danoFijo) {
@@ -11318,7 +11326,7 @@ function textoPrec(m, att) {
 /* Piezas de los avisos de ataque. Van dentro del propio texto del registro, así llegan igual a los demás jugadores. */
 const NOMBRE_TIPO_AVISO = { Electrico: "Eléctrico", Psiquico: "Psíquico", Dragon: "Dragón" };
 const cabeceraAtaque = (att, m) => `<b class="gp-quien" style="--eq:${colorEq(att)}">${esc(att.nombre)}</b> usa <b class="gp-mov">${esc(m.n)}</b>` +
-  (m.el ? ` <span class="gp-tipo" style="--tc:${COLOR[m.el] || "#888"}">${esc(NOMBRE_TIPO_AVISO[m.el] || m.el)}</span>` : "");
+  [m.el, m.el2].filter(Boolean).map(x => ` <span class="gp-tipo" style="--tc:${COLOR[x] || "#888"}">${esc(NOMBRE_TIPO_AVISO[x] || x)}</span>`).join("");
 const objetivoAviso = t => `→ <b class="gp-quien" style="--eq:${colorEq(t)}">${esc(t.nombre)}</b>`;
 const insignia = (clase, texto) => `<span class="gp-ins gp-${clase}">${texto}</span>`;
 function vidaAviso(t, antes, despues) {                 // barrita y PS que quedan; si tiene barra extra, el golpe se lo lleva ella
@@ -11334,7 +11342,7 @@ function tiradaPuntual(att, m, t) {
   const D = E.ignoraDef ? defensasBase(t) : t, baseDefensa = mag ? D.cam : D.ca,
     bonoCobertura = !pegadoPara(att, m, t) && terrenoEnHuella(t, t.x, t.y, "hierba") ? 2 : 0,
     defensa = baseDefensa + bonoCobertura, pkm = pokemonModo(), d20 = pkm ? d100() : tirarDado("1d20").total;
-  const precT = prec - evaContra(att, t, E, objEvasion), total = d20 + (pkm ? 0 : precT), cpU = cpEfectivo(att, m);
+  const precT = prec - evaContra(att, t, E, objEvasion, !mag), total = d20 + (pkm ? 0 : precT), cpU = cpEfectivo(att, m);
   const precisionPokemon = Math.max(1, Math.round(m.pc * pokemonEtapa(E.ignoraPrec ? 0 : att.prec || 0, att.f.sinLimite) / pokemonEtapa(evaContra(att, t, E, evaDe), t.f.sinLimite)) + 5 * (objPrecBata(att) + objPrecFija(att)));   // modo Pokémon: precisión en %, se tira 1d100
   const crit = !pkm && (E.critSiempre || (tiene(att, "critgarantizado") || tiene(att, "hipergarantizado") || espT(att, "critseguro") || espT(att, "hiperseguro")) || d20 >= cpU || habCritForz(att, t)) && !habNoCrit(t), nat1 = !pkm && d20 === 1;
   const acierta = (E.ignoraEvasion || !habEsquiva(att, t)) && (pielMilagro ? pielD100 <= 50 : auto || habIndef(att, t) || (pkm ? d20 <= precisionPokemon : (total >= defensa || (!nat1 && crit))));
@@ -12297,11 +12305,11 @@ const yaActuo = (att, t) => {                          // el objetivo ya ha actu
 const conProblemaEstado = t => PRIMARIOS.some(p => tiene(t, p));
 function danoFijo(att, m, obj, n) {                    // daño fijo (Furia dragón, Tinirblas): ignora tirada, tipo (salvo inmunidad) y defensa
   obj.filter(t => t.id !== att.id && t.vida > 0).forEach(t => {
-    if (multTipo(m.el, t) === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
+    if (multMov(m, t) === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
     perderVida(t, n, m.n);
   });
 }
-const descansa = att => { if (att.vida > 0) { const l = ponerEstado(att, "recarga", att); if (l) log(l, true); } };
+const descansa = (att, m, r) => { if (r && r.fallo) return log(`${esc(att.nombre)} falla <b>${esc(m.n)}</b>: no tiene que descansar.`, true); if (att.vida > 0) { const l = ponerEstado(att, "recarga", att); if (l) log(l, true); } };
 const retroceso = (att, r, fr, txt) => { if (r.total > 0 && habAct(att) !== "cabeza roca") perderVida(att, Math.max(1, Math.floor(r.total * fr)), txt); };
 const dobleSiAntes = (att, m, t) => atacaAntes(att, t) ? { f: 2, why: "el usuario ataca antes que el objetivo" } : null;
 const desaparecer = nombre => ({ inicia: att => !tiene(att, "desaparecido"), pre: att => {         // Golpe fantasma / Golpe umbrío: desaparece un turno y ataca en el siguiente
@@ -12328,7 +12336,7 @@ function tiradaPuntaria(att, m, t) {                    // movimientos sin tirad
     log(`→ ${esc(t.nombre)}: precisión ${precision}% [${roll}] → ${ok ? "acierta" : "falla"} (sin dados).`, true);
     return ok;
   }
-  const mag = m.o === "Magi", def = mag ? t.cam : t.ca, d20 = tirarDado("1d20").total, prec = Math.round(m.pc / 10) + bonoNivel(att.f) + (E.ignoraPrec ? 0 : 2 * (att.prec || 0)) - evaContra(att, t, E, objEvasion), total = d20 + prec;
+  const mag = m.o === "Magi", def = mag ? t.cam : t.ca, d20 = tirarDado("1d20").total, prec = Math.round(m.pc / 10) + bonoNivel(att.f) + (E.ignoraPrec ? 0 : 2 * (att.prec || 0)) - evaContra(att, t, E, objEvasion, !mag), total = d20 + prec;
   const ok = total >= def || (d20 !== 1 && d20 >= cpEfectivo(att, m));
   if (!ok) fallar(t.id);
   log(`→ ${esc(t.nombre)}: <b>${ok ? "acierta" : "falla"}</b> · sacó ${total}, necesitaba ${def}` + det([`Dado ${d20} ${sg(prec)} de precisión · ${mag ? "MA" : "FA"} ${def}`]), true);
@@ -12768,7 +12776,7 @@ const ESP_ALIADO = {
     return null;
   } },
   "Lobato puch": cargaTurno("Lobato puch", "🐺"),
-  "Driving in my car": { post: att => descansa(att) },
+  "Driving in my car": { post: descansa },
   "Sneak atack": { golpes: (att, m, objetivos) => {
     const t = objetivos.find(o => o.vida > 0 && !mismoBando(o, att));
     return t && !yaActuo(att, t) ? { n: m.g + 1, why: "Sneak atack: añade un golpe contra un objetivo que aún no ha actuado" } : null;
@@ -13349,7 +13357,7 @@ const ESP = {
   "Envite acuatico": { mueve: true, post: (att, m, r) => { if (r.total > 0) perderVida(att, Math.max(1, Math.floor(r.total / 3)), "retroceso de Envite acuático (1/3 del daño)"); } },
   "Gota vital": { uso: (att, m, obj) => [att, ...obj.filter(t => t.id !== att.id && mismoBando(t, att))].forEach(t => curarVida(t, pctPS(t, 25), "Gota vital")) },
   "Hidroariete": { mueve: true },
-  "Hidrocañon": { post: att => { if (att.vida > 0) { const l = ponerEstado(att, "recarga", att); if (l) log(l, true); } } },
+  "Hidrocañon": { post: descansa },
   "Hidrochorro": { uso: () => { estado.chorro = (estado.ronda || 1) + 5; guardar(); log(`💦 Hidrochorro: los ataques de tipo fuego hacen la mitad de daño durante 5 rondas (hasta la ronda ${estado.chorro}).`, true); } },
   "Hidrovapor": { mult: () => haySol() ? { f: 1.5, why: "día soleado +50%" } : null },
   "Puño jet": { prio: 1, mueve: true },
@@ -13664,7 +13672,7 @@ const ESP = {
   "Carga": { uso: att => { const l = ponerEstado(att, "cargado", att); if (l) log(l, true); } },
   "Carga parabola": { post: (att, m, r) => { if (r.total > 0) curarVida(att, Math.max(1, Math.floor(r.total / 2)), "Carga parábola (50% del daño)"); } },
   "Electrificacion": { uso: (att, m, obj) => estadoLote(att, m, obj.filter(t => t.id !== att.id), "electrificado") },
-  "Electroderrape": { mueve: true, mult: (att, m, t) => multTipo(m.el, t) > 1 ? { f: 4 / 3, why: "supereficaz: +1/3 de daño" } : null },
+  "Electroderrape": { mueve: true, mult: (att, m, t) => multMov(m, t) > 1 ? { f: 4 / 3, why: "supereficaz: +1/3 de daño" } : null },
   "Electropalmas": { post: att => {
     if (!att.tipos.includes("Electrico")) return;
     att.tiposOrig ||= att.tipos.slice(); att.tipos = att.tipos.filter(x => x !== "Electrico");
@@ -13773,7 +13781,7 @@ const ESP = {
     log(`🔒 <b>Cerrojo feérico</b>: nadie puede ser cambiado hasta el final de la ronda ${estado.cerrojo}.`, true); } },
   "Cura floral": { uso: (att, m, obj) => obj.filter(t => t.vida > 0).forEach(t => curarVida(t, pctPS(t, 50), "Cura floral")) },
   "Furia natural": { precisionEstado: true, uso: (att, m, obj) => obj.filter(t => t.id !== att.id && t.vida > 0).forEach(t => {
-    if (multTipo(m.el, t) === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
+    if (multMov(m, t) === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
     perderVida(t, Math.max(1, Math.floor(t.vida / 2)), "Furia natural (mitad de sus PS actuales)"); }) },
   "Geocontrol": cargaTurno("Geocontrol", "🌌"),
   "Ojitos tiernos": { prio: 1 },
@@ -13788,7 +13796,7 @@ const ESP = {
   "Esquirla helada": { prio: 1, sinTirada: true },
   "Fría acogida": { uso: () => ponerClima("Nieve"), cambia: true },
   "Frío polar": { uso: (att, m, obj) => obj.filter(t => t.id !== att.id && t.vida > 0).forEach(t => {
-    if (multTipo(m.el, t) === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
+    if (multMov(m, t) === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
     if (!tiradaPuntaria(att, m, t)) return;
     const p = Math.round(m.pr * 100), r = d100();
     if (r > p) return log(`❄️ ${esc(t.nombre)} resiste <b>${esc(m.n)}</b>.` + det([`Probabilidad ${p}%: salió ${r} (se aplica con ${p} o menos)`]), true);
@@ -13823,7 +13831,7 @@ const ESP = {
   "Contraataque": { prio: -5, uso: (att, m) => {
     const g = att.golpeU, o = g && buscar(g.de);
     if (!g || g.c !== "FIS" || !o || o.vida <= 0) return log(`${att.nombre} no tiene ningún ataque físico reciente que devolver.`);
-    if (multTipo(m.el, o) === 0) return log(`→ ${esc(o.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
+    if (multMov(m, o) === 0) return log(`→ ${esc(o.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
     const n = g.dano * 2;
     log(`🔁 ${esc(att.nombre)} devuelve a ${esc(o.nombre)} el último golpe físico recibido al doble.` + det([`Daño recibido ${g.dano} × 2 = ${n}`]), true);
     att.golpeU = null; perderVida(o, n, m.n); } },
@@ -13836,7 +13844,7 @@ const ESP = {
   "Inversión": { sinTirada: true, mult: att => {
     const pct = att.vida / att.vidaMax, f = Math.max(0.05, (1 - pct) * 1.5);
     return { f, why: `vida del usuario ${Math.round(pct * 100)}%: (100% − ${Math.round(pct * 100)}%) × 1,5 = ${Math.round(f * 100)}% de la potencia (mínimo 5%)` }; } },
-  "Nitrochoque": { mueve: true, sinTirada: true, mult: (att, m, t) => multTipo(m.el, t) > 1 ? { f: 1.33, why: "supereficaz: +33% de potencia" } : null },
+  "Nitrochoque": { mueve: true, sinTirada: true, mult: (att, m, t) => multMov(m, t) > 1 ? { f: 1.33, why: "supereficaz: +33% de potencia" } : null },
   "Onda vacío": { prio: 1, sinTirada: true },
   "Palma rauda": { prio: 3, valido: (att, m, t) => yaActuo(att, t) ? "el objetivo ya ha actuado en esta ronda: solo golpea si todavía va a usar un ataque" : "" },   // el amedrentar lo pone el lector de estados
   "Patada baja": { sinTirada: true,
@@ -13859,7 +13867,7 @@ const ESP = {
   "Sacrificio": { uso: (att, m, obj) => {
     const t = obj.find(x => x.id !== att.id && x.vida > 0);
     if (!t) return log(`${att.nombre} no tiene ningún objetivo para Sacrificio.`);
-    if (multTipo(m.el, t) === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
+    if (multMov(m, t) === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
     if (!tiradaPuntaria(att, m, t)) return;
     const n = att.vida;
     perderVida(t, n, `${m.n} (los ${n} PS del usuario)`);
@@ -13885,7 +13893,7 @@ const ESP = {
     log(`☄️ ${esc(att.nombre)} carga <b>Rayo meteórico</b>: +1 Ataque esp. y lo lanza en su siguiente turno (debe volver a usarlo).` + det([l]), true);
     return "fin"; } },
   "Roca veloz": { prio: 1, mueve: true, sinTirada: true },
-  "Romperrocas": { sinTirada: true, post: att => descansa(att) },
+  "Romperrocas": { sinTirada: true, post: descansa },
   "Salazon": { sinTirada: true, post: (att, m, r) => { if (r.golpeados.length) estadoLote(att, m, r.golpeados, "salado"); } },
   "Testarazo": { sinTirada: true, post: (att, m, r) => retroceso(att, r, 1 / 2, "retroceso de Testarazo (la mitad del daño)") },
   "Tormenta de arena": { uso: () => ponerClima("Tormenta de arena") },
@@ -13959,7 +13967,7 @@ const ESP = {
   "Fisura": { sinTirada: true, uso: (att, m, obj) => {
     const t = obj.find(x => x.id !== att.id && x.vida > 0 && !mismoBando(x, att));
     if (!t) return log(`🕳️ <b>${esc(m.n)}</b> necesita un objetivo enemigo.`, true);
-    const mt = m.el === "Tierra" && tiene(t, "levitando") && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multTipo(m.el, t);
+    const mt = (m.el === "Tierra" || m.el2 === "Tierra") && tiene(t, "levitando") && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multMov(m, t);
     if (mt === 0) return log(`→ ${esc(t.nombre)}: <b>${esc(m.n)}</b> no le afecta (inmune al tipo ${esc(m.el)}).`, true);
     if (!tiradaPuntaria(att, m, t)) return;
     const prob = Math.min(100, Math.round(m.pr * 100) * (habAct(att) === "dicha" ? 2 : 1)), r = d100();
@@ -13969,7 +13977,7 @@ const ESP = {
     perderVida(t, n, `${m.n} (99% de sus PS actuales)`);
   } },
   "Mill flechas": { sinTirada: true, ignoraDesaparecido: true,
-    tipo: (att, m, t) => multTipo(m.el, { ...t, est: { ...(t.est || {}), derribado: true } }),
+    tipo: (att, m, t) => multMov(m, { ...t, est: { ...(t.est || {}), derribado: true } }),
     mult: multEnVuelo,
     post: (att, m, r) => r.golpeados.forEach(t => {
       if (tiene(t, "desaparecido") && MOVS_AEREOS.has(t.est.desaparecido.mov)) {
@@ -13984,8 +13992,8 @@ const ESP = {
     }) },
   "Mil temblores": { sinTirada: true, post: (att, m, r) => {
     const afectados = r.golpeados.filter(t => t.id !== att.id && t.vida > 0 &&
-      !(m.el === "Tierra" && tiene(t, "levitando") && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o))) &&
-      multTipo(m.el, t) !== 0);
+      !((m.el === "Tierra" || m.el2 === "Tierra") && tiene(t, "levitando") && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o))) &&
+      multMov(m, t) !== 0);
     estadoLote(att, m, afectados, "atrapado");
   } },
   "Puas": { uso: (att, m, obj) => ponerTrampaPuas(att, m, obj) },
@@ -14030,7 +14038,7 @@ const ESP = {
   "Moluscañón": { sinTirada: true, categoria: att => att.bF > att.bE ? { c: "FIS", o: "CA" } : { c: "ESP", o: "Magi" },
     bono: att => Math.max(att.bF, att.bE), bonoTxt: "Usa el mayor entre Ataque y Ataque esp." },
   "Niebla clara": { sinTirada: true, post: (att, m, r) => {
-    const l = r.golpeados.filter(t => t.vida > 0 && multTipo(m.el, t) !== 0).map(limpiarEtapas).filter(Boolean);
+    const l = r.golpeados.filter(t => t.vida > 0 && multMov(m, t) !== 0).map(limpiarEtapas).filter(Boolean);
     log(l.length ? `🌫️ <b>${esc(m.n)}</b> restablece los cambios de estadísticas:` + det(l) : `🌫️ <b>${esc(m.n)}</b>: no había cambios de estadísticas que restablecer.`, true);
   } },
   "Polvo veneno": { tipoInmune: true },
@@ -14393,7 +14401,7 @@ const ESP_YOKAI = {
   "Animar": regenYokai(10, 3),
   "Aire de felicidad": regenYokai(10, 4),
   "Cuaderno de muerte": { post: (att, m, r) => r.golpeados.forEach(t => {     // Instakill: mata aunque tenga Banda/Cinta aguante (salvo inmunidad al tipo)
-    if (t.vida > 0 && multTipo(m.el, t) !== 0) { log(`📓 <b>${esc(m.n)}</b>: ${esc(t.nombre)} muere al instante.`, true); perderVida(t, t.vida, m.n); }
+    if (t.vida > 0 && multMov(m, t) !== 0) { log(`📓 <b>${esc(m.n)}</b>: ${esc(t.nombre)} muere al instante.`, true); perderVida(t, t.vida, m.n); }
   }) }
 };
 MOV_YOKAI_DATA.forEach(m => {                         // "(N turnos)" en el texto + un cambio de estadísticas = ese cambio dura N rondas
@@ -14533,6 +14541,7 @@ function filtrarObjetivos(att, m, obj, E) {            // protecciones, Buceo y 
 // Tipo con el que se MUESTRA un ataque: teracristalizado, los de tipo Normal se ven (nombre, color y dado) con el teratipo. Sin efectos secundarios.
 function tipoDanza(att) { return att.f && att.f.teraOn && TIPOS[att.f.tera] ? att.f.tera : att.tipos[1] || att.tipos[0] || "Normal"; }
 function movVisto(att, m) {
+  if (esDoble(m) && att && (att.tipos || []).some(Boolean)) return conTiposPropios(att, m);
   if (m && att && att.tipos && m.n === "Danza despertar") return { ...m, el: tipoDanza(att) };
   if (m && att && att.f && m.n === "Poder oculto" && TIPOS[att.f.tipoOculto]) m = { ...m, el: att.f.tipoOculto };
   const tera = att && att.f && att.f.teraOn && att.f.tera;
@@ -14545,6 +14554,7 @@ function movVisto(att, m) {
 }
 const claseTera = (att, base) => base && att && att.f && att.f.teraOn && movVisto(att, base).el !== base.el ? " mvtera" : "";
 function tipoEfectivo(att, m) {
+  if (esDoble(m) && att && (att.tipos || []).some(Boolean)) return conTiposPropios(att, m);   // nada cambia sus tipos
   m = habTipoMov(att, m);
   if (m && m.n === "Poder oculto" && att.f && TIPOS[att.f.tipoOculto]) m = { ...m, el: att.f.tipoOculto };                       // Electrificación y Puños plasma cambian el tipo del ataque a eléctrico
   if (m && m.n === "Teraexplosión" && att.f && att.f.teraOn && att.f.tera) return { ...m, el: att.f.tera };
@@ -15390,11 +15400,14 @@ function resolverAtaque(att, m, objetivos, nota) {           // envoltorio: efec
     log(`🧱 ${esc(t.nombre)} está protegido por una barrera: el ataque de ${esc(att.nombre)} no puede atravesarla.`, true);
     return false;
   });
+  if (!HACEN_DANO.includes(m.c) && RE_SONIDO.test(sinTilde(m.n))) objetivos = objetivos.filter(t => {   // Insonorizar: tampoco le afectan los sonidos de estado
+    if (t.id === att.id || !(["insonoriar", "insonorizar"].includes(habDef(t)) || conHabDef(t, "insonorizar"))) return true;
+    log(`🛡 ${esc(t.nombre)} (Insonorizar) es inmune a los movimientos de sonido.`, true); return false; });
   if (!HACEN_DANO.includes(m.c)) objetivos = objetivos.filter(t => {     // Cuerpo áureo: inmune a movimientos de estado
     if (t.id === att.id || habAct(t) !== "cuerpo aureo") return true;
     log(`🛡 ${esc(t.nombre)} (${esc(habNombre(t))}) es inmune a movimientos de estado.`, true); return false; });
   if (E.tipoInmune) objetivos = objetivos.filter(t => {   // movimientos de estado que no afectan a quien es inmune al tipo (Onda trueno)
-    if (t.id === att.id || multTipo(m.el, t) !== 0) return true;
+    if (t.id === att.id || multMov(m, t) !== 0) return true;
     log(`🛡 <b>${esc(m.n)}</b> no afecta a ${esc(t.nombre)} (inmune al tipo ${esc(m.el)}).`, true); return false; });
   ignorarHab = (typeof E.ignoraHab === "function" ? !!E.ignoraHab(att, m, objetivos) : !!E.ignoraHab) || ["rompemoldes", "terravoltaje", "turbollama"].includes(habAct(att));   // Rompemoldes y similares ignoran la habilidad del defensor
   if (habAct(att) === "poder fungico" && !(m.d > 0)) { ignorarHab = true; log(`${habPre(att)}: movimiento de estado con prioridad −6 que ignora habilidades.`, true); }
@@ -16086,7 +16099,7 @@ function resolverDanoFijo(att, m, objetivos, E) {
   const golpeados = []; let total = 0;
   log(cabeceraAtaque(att, m) + det(["Daño fijo", `Probabilidad del efecto: ${prob}%`]), true);
   objetivos.filter(t => t.id !== att.id && t.vida > 0 && !mismoBando(t, att)).forEach(t => {
-    const mt = multTipo(m.el, t);
+    const mt = multMov(m, t);
     if (mt === 0) { log(`→ ${esc(t.nombre)} es inmune al tipo ${esc(m.el)} de ${esc(m.n)}.`, true); return; }
     if (!tiradaPuntual(att, m, t)) return;
     const r = d100();
@@ -16187,7 +16200,7 @@ function resolverBase(att, m, objetivos, nota) {
       bonoCobertura = !pegadoPara(att, m, t) && terrenoEnHuella(t, t.x, t.y, "hierba") ? 2 : 0,
       defensa = baseDefensa + bonoCobertura;
     const d20 = pokemonModo() ? d100() : tirarDado("1d20").total;
-    const precT = prec - evaContra(att, t, E, objEvasion), total = d20 + (pokemonModo() ? 0 : precT);
+    const precT = prec - evaContra(att, t, E, objEvasion, !magT), total = d20 + (pokemonModo() ? 0 : precT);
     const critStage = pokemonModo() ? pokemonCritStage(att, m) : 0;
     const crit = (forzar && !habNoCrit(t)) || (pokemonModo()
       ? !habNoCrit(t) && (E.critSiempre || (tiene(att, "critgarantizado") || tiene(att, "hipergarantizado") || espT(att, "critseguro") || espT(att, "hiperseguro")) || habCritForz(att, t) || (m.cp !== 0 && Math.random() < pokemonCritChance(critStage)))
@@ -16233,7 +16246,7 @@ function resolverBase(att, m, objetivos, nota) {
       t.est.cargando.instantanea = true;
       log(`☀️ ${esc(t.nombre)} recibe un ataque de Luz: su siguiente <b>${esc(t.est.cargando.mov)}</b> será instantáneo.`, true);
     }
-    const mt0 = m.el === "Tierra" && vigente(t, "levitando") && !gravedadActiva() && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multTipo(m.el, t), mt1 = E.tipo ? E.tipo(att, m, t, mt0) : mt0, mt = climaNombre() === "turbulencias" && t.tipos.includes("Volador") && mt1 > 1 ? 1 : mt1, mc = crit ? (pokemonModo() ? 1.5 : cdEf(att, m)) : 1, vsFis = muro || (m.c === "FIS" || E.vsDefensa) !== (hayCampo("zona extrana")), red = pokemonModo() ? 0 : (habAct(att) === "perforacion" ? 0 : reduccionClima(m, t, vsFis ? D.rF : D.rE, vsFis));
+    const mt0 = (m.el === "Tierra" || m.el2 === "Tierra") && vigente(t, "levitando") && !gravedadActiva() && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multMov(m, t), mt1 = E.tipo ? E.tipo(att, m, t, mt0) : mt0, mt = climaNombre() === "turbulencias" && t.tipos.includes("Volador") && mt1 > 1 ? 1 : mt1, mc = crit ? (pokemonModo() ? 1.5 : cdEf(att, m)) : 1, vsFis = muro || (m.c === "FIS" || E.vsDefensa) !== (hayCampo("zona extrana")), red = pokemonModo() ? 0 : (habAct(att) === "perforacion" ? 0 : reduccionClima(m, t, vsFis ? D.rF : D.rE, vsFis));
     const fo = objMult(att, m, t, mt), fh = habMult(att, m, t, mt), fm = E.mult ? E.mult(att, m, t) : null, fc0 = factorCampo(m), fcl = factorClima(m, t), fc = { f: fc0.f * fcl.f, txt: [fc0.txt, fcl.txt].filter(Boolean).join(" × ") }, fv = !crit && vigente(t, "velo") ? 2 / 3 : 1, fr = tiene(att, "refuerzo") ? 1 + 0.5 * Math.min(3, att.est.refuerzo.cargas || 1) : 1;
     const rompeProteccion = habAct(att) === "turbotaladro" && esContacto(att, m) && t.est && t.est.protegido ? 0.25 : 1;
     const spread = pokemonModo() && objetivos.filter(o => o.id !== att.id && o.vida > 0 && !mismoBando(o, att)).length > 1 ? 0.75 : 1;
@@ -18803,7 +18816,7 @@ function probAcierto(att, m, t) {                    // % de acertar este ataque
   const mag = (m.o === "Magi" && !E.vsDefensa) !== (hayCampo("zona extrana"));
   const def = (mag ? t.cam : t.ca) + (!pegadoPara(att, m, t) && terrenoEnHuella(t, t.x, t.y, "hierba") ? 2 : 0);
   const prec = objPrecBata(att) + objPrecFija(att) + habPrec(att, m) + Math.round(Math.round(m.pc / 10) * (E.precFactor ? E.precFactor() : 1))
-    + (E.ignoraPrec ? 0 : 2 * (att.prec || 0)) - evaContra(att, t, E, objEvasion);
+    + (E.ignoraPrec ? 0 : 2 * (att.prec || 0)) - evaContra(att, t, E, objEvasion, !mag);
   const cp = cpEfectivo(att, m), sinCrit = habNoCrit(t);
   let ok = 0;
   for (let d = 1; d <= 20; d++) if (d + prec >= def || (d > 1 && !sinCrit && d >= cp)) ok++;
@@ -18816,7 +18829,7 @@ function eficacia(a, t) {                             // [clase, texto] según e
   const E = reglaMov(att, m) || {};
   if (E.categoria) m = { ...m, ...E.categoria(att, m) };
   if (!HACEN_DANO.includes(m.c) || !(m.d > 0 || E.danoFijo)) return null;
-  const base = multTipo(m.el, t), x = E.tipo ? E.tipo(att, m, t, base) : base;
+  const base = multMov(m, t), x = E.tipo ? E.tipo(att, m, t, base) : base;
   const n = "×" + String(+x.toFixed(2)).replace(".", ",");
   if (x === 0) return ["nula", "No afecta"];
   const pa = probAcierto(att, m, t);
@@ -18836,13 +18849,13 @@ function estimarGolpe(a, t) {
   const i = infoMov(att, m, bono);
   if (!i.da) return null;
   const hab = habDef(t), el = sinTilde(m.el), ab = HAB_ABSORBE[hab], nada = { min: 0, max: 0, ko: 0, capa: null };
-  if ((ab && ab.tipo === el) || ((hab === "insonoriar" || hab === "insonorizar" || conHabDef(t, "insonorizar")) && RE_SONIDO.test(sinTilde(m.n)))
+  if ((ab && (ab.tipo === el || m.el2 && ab.tipo === sinTilde(m.el2))) || ((hab === "insonoriar" || hab === "insonorizar" || conHabDef(t, "insonorizar")) && RE_SONIDO.test(sinTilde(m.n)))
     || (hab === "funda" && /polvo|espora|somnifero|paralizador/.test(sinTilde(m.n)))
     || (hab === "disfraz" && !t.habUsada)
     || (hab === "cara de hielo" && !t.habUsada && sinTilde(CRIT[t.ci] && CRIT[t.ci].n || "").toLowerCase() === "eiscue")
     || (hab === "blanco diminuto" && (m.c === "ESP" || m.c === "Ulti" && m.o === "Magi"))
     || (hab === "fantasmagoria" && (m.c === "FIS" || m.c === "Ulti" && m.o === "CA"))) return nada;
-  const mt0 = m.el === "Tierra" && vigente(t, "levitando") && !gravedadActiva() && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multTipo(m.el, t);
+  const mt0 = (m.el === "Tierra" || m.el2 === "Tierra") && vigente(t, "levitando") && !gravedadActiva() && !tiene(t, "derribado") && !objsDe(t).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multMov(m, t);
   const mt1 = E.tipo ? E.tipo(att, m, t, mt0) : mt0, mt = climaNombre() === "turbulencias" && t.tipos.includes("Volador") && mt1 > 1 ? 1 : mt1;
   const capa = capasDe(t).find(capaVisible) || null;                  // una barra extra para el golpe entero
   const aguanta = !capa && t.vida > 1 && ((habAct(t) === "endurecer" && !(t.habUm && t.habUm.endurecer)) || (tiene(t, "aguante") && vigente(t, "aguante"))
@@ -18899,7 +18912,7 @@ function estimarGolpe(a, t) {
     bases = () => lista;
     // parte de los aciertos que son críticos: se recorren las 20 caras del d20 de ataque
     const prec = objPrecBata(att) + objPrecFija(att) + habPrec(att, m) + Math.round(Math.round(m.pc / 10) * (E.precFactor ? E.precFactor() : 1))
-      + (E.ignoraPrec ? 0 : 2 * (att.prec || 0)) - evaContra(att, t, E, objEvasion);
+      + (E.ignoraPrec ? 0 : 2 * (att.prec || 0)) - evaContra(att, t, E, objEvasion, !(mag && !muro));
     const def = (mag && !muro ? D.cam : D.ca) + (!pegadoPara(att, m, t) && terrenoEnHuella(t, t.x, t.y, "hierba") ? 2 : 0);
     const auto = m.pc >= 999 || !!(E.autoAcierta && E.autoAcierta(att, m)) || habIndef(att, t)
       || (tiene(att, "fijarblanco") && (!att.est.fijarblanco.objetivo || att.est.fijarblanco.objetivo === t.id));
@@ -20346,7 +20359,7 @@ function filaMov(i, att, donde) {
   const uso = estadoUso(att, i);
   return `<div class="mv${claseTera(att, MOV[i])}${uso.clase}" style="--tp:${COLOR[m.el] || "#666"}"${m.e ? ` title="${esc(textoEfecto(m, att))}"` : ""}>
     <b class="mv-n">${esc(m.n)}</b>${uso.html}
-    <div class="mv-meta"><span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}<span>${esc(m.el || "—")}</span><span>${esc(alcance || "—")}</span>${textoCrit(att, m)}</div>
+    <div class="mv-meta"><span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}<span>${esc(tiposMov(m) || "—")}</span><span>${esc(alcance || "—")}</span>${textoCrit(att, m)}</div>
     ${sinEfecto(m.e) ? "" : `<div class="mv-ef">${esc(textoEfecto(m, att))}</div>`}
     <div class="mv-der">${der}${accionesMov(att, i, donde).html || `<button class="usar" data-i="${i}">Usar</button>`}</div></div>`;
 }
@@ -23312,7 +23325,7 @@ const objPrecBata = att => att.vida <= att.vidaMax * 0.25 ? 2 * objCuenta(att, "
 
 const objPrecFija = att => 2 * objCuenta(att, "lupa", "telescopio");          // +2 a la precisión siempre
 // Evasión que cuenta contra este ataque: algunos movimientos la ignoran, y Ojo mental ignora las subidas
-const evaContra = (att, t, E, de) => (t.guardiaOf && t.guardiaOf.obj === att.id && (estado.ronda || 1) <= t.guardiaOf.hasta ? 6 : 0) + (E.ignoraEvasion ? 0 : habAct(att) === "ojo mental" ? Math.min(0, de(t)) : de(t));
+const evaContra = (att, t, E, de, fisico) => (fisico && t.guardiaOf && t.guardiaOf.obj === att.id && (estado.ronda || 1) <= t.guardiaOf.hasta ? 6 : 0) + (E.ignoraEvasion ? 0 : habAct(att) === "ojo mental" ? Math.min(0, de(t)) : de(t));
 const noEsquiva = t => tiene(t, "profecia") || tiene(t, "sinesquiva");   // Profecía y Asalto espadón: no puede esquivar
 const evaDe = t => noEsquiva(t) ? Math.min(0, t.eva || 0) : t.eva || 0;  // la evasión bajada se mantiene
 const objEvasion = t => tiene(t, "profecia") ? 0 : tiene(t, "sinesquiva") ? Math.min(0, t.eva || 0) : objCuenta(t, "incienso suave", "polvo brillo") +
@@ -23746,7 +23759,7 @@ function habAnula(att, t, m, dano) {                   // absorbe el golpe (Abso
   const d = habDef(t), el = sinTilde(m.el), n = habNombre(t), ab = HAB_ABSORBE[d];
   if ((d === "insonoriar" || d === "insonorizar" || conHabDef(t, "insonorizar")) && RE_SONIDO.test(sinTilde(m.n))) return { txt: `${esc(t.nombre)} (Insonorizar) es inmune a los movimientos de sonido` };
   if (d === "funda" && /polvo|espora|somnifero|paralizador/.test(sinTilde(m.n))) return { txt: `${esc(t.nombre)} (${esc(n)}) no se ve afectado por polvos ni esporas` };
-  if (ab && ab.tipo === el) return { txt: `${esc(t.nombre)} (${esc(n)}) absorbe el ataque de tipo ${esc(m.el)}`, tras: () => {
+  if (ab && (ab.tipo === el || m.el2 && ab.tipo === sinTilde(m.el2))) return { txt: `${esc(t.nombre)} (${esc(n)}) absorbe el ataque de tipo ${esc(m.el)}`, tras: () => {
     if (ab.cura) { if (dano > 0) curarVida(t, dano, n); } else if (ab.st != null) log(cambiarEtapas(t, { st: [ab.st], d: ab.d }), true); } };
   if (d === "cara de hielo" && !t.habUsada && dano > 0 &&
       sinTilde(CRIT[t.ci] && CRIT[t.ci].n || "").toLowerCase() === "eiscue") {
@@ -29406,15 +29419,15 @@ function dpCpuProbabilidadImpacto(att, move, target, E) {
   const mag = (move.o === "Magi" && !E.vsDefensa) !== hayCampo("zona extrana");
   const defensaBase = E.ignoraDef ? defensasBase(target) : target;
   const cobertura = distPies(att, target) > 5 && terrenoEnHuella(target, target.x, target.y, "hierba") ? 2 : 0;
-  const defensa = (mag ? defensaBase.cam : defensaBase.ca) + cobertura + evaContra(att, target, E, objEvasion);
+  const defensa = (mag ? defensaBase.cam : defensaBase.ca) + cobertura + evaContra(att, target, E, objEvasion, !mag);
   const minimo = Math.max(2, defensa - precision);
   return Math.max(0.05, Math.min(1, (21 - minimo) / 20));
 }
 function dpCpuDanoEsperado(att, move, target) {
   const E0 = reglaMov(att, move) || {}, m = E0.categoria ? { ...move, ...E0.categoria(att, move) } : move, E = reglaMov(att, m) || E0;
   if (!HACEN_DANO.includes(m.c) || !(m.d > 0 || E.danoFijo)) return 0;
-  const mt0 = m.el === "Tierra" && vigente(target, "levitando") && !gravedadActiva() && !tiene(target, "derribado") &&
-    !objsDe(target).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multTipo(m.el, target);
+  const mt0 = (m.el === "Tierra" || m.el2 === "Tierra") && vigente(target, "levitando") && !gravedadActiva() && !tiene(target, "derribado") &&
+    !objsDe(target).some(o => ["bola ferrea", "blanco"].includes(o)) ? 0 : multMov(m, target);
   const mt1 = E.tipo ? E.tipo(att, m, target, mt0) : mt0;
   const mt = climaNombre() === "turbulencias" && target.tipos.includes("Volador") && mt1 > 1 ? 1 : mt1;
   if (mt <= 0) return 0;
@@ -33080,7 +33093,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     "duelist's parry": E("Acero", "Usuario", 0, "Parry: detiene el próximo ataque.", (a, m) => proteger(a, m, [a])),
     "hideous laughter": E("Hada", "1 Enemigo", 30, "Se ríe tanto que pierde un turno.", (a, m, o) => estadoA(a, [rival(a, o)], "amedrentado"), { pc: 90, o: "Magi" }),
     "deja vu": E("Psiquico", "1 Enemigo", 30, "El objetivo tiene que repetir su último ataque.", (a, m, o) => {
-      const t = rival(a, o); if (!t || !t.ult) return log("No hay un ataque anterior que repetir.", true);
+      const t = rival(a, o); if (!t || !t.ult) { a.f.pf.pm.gasto -= costePM(a, m); return log("No hay un ataque anterior que repetir: no se gastan PM.", true); }
       t.est ||= {}; t.est.otraVez = { mov: t.ult, hastaTurno: (t.nTurnos || 0) + 1 };
       log(`🔁 ${esc(t.nombre)} debe repetir <b>${esc(t.ult)}</b>.`, true); }, { pc: 90, o: "Magi" }),
     "darting duplicate": E("Fantasma", "Usuario", 0, "Doble imagen: +Defensa y +Def. esp. (3 turnos).", (a, m) => cambia(m, [a], [2, 4], 2)),
@@ -33454,6 +33467,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     "Corilar": ["muro especial", "resistencia siniestro y veneno"], "Corilar (PF)": ["muro especial", "resistencia siniestro y veneno"]
   });
   const powerAttack = pf => (pf.efectos || []).find(e => /^power attack$/i.test(e.n));
+  const expertise = pf => (pf.efectos || []).find(e => /^combat expertise$/i.test(e.n));
   // ¿Por qué el objetivo no puede defenderse de un Sneak attack? ("" = sí puede)
   function motivoSneak(att, t) {
     if (mismoBando(att, t) || distPies(att, t) > 30) return "";
@@ -33489,7 +33503,15 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     return r;
   };
   const habPrecBase = habPrec;
-  habPrec = function (att, m) { const w = armaDe(att, m), pa = w && powerAttack(att.f.pf); return habPrecBase.apply(this, arguments) - (pa && pa.on && w.tipo === "cc" ? 3 : 0); };
+  habPrec = function (att, m) { const w = armaDe(att, m), pa = w && powerAttack(att.f.pf); const ce = w && expertise(att.f.pf);
+    return habPrecBase.apply(this, arguments) - (pa && pa.on && w.tipo === "cc" ? 3 : 0) - (ce && ce.on && w.tipo === "cc" ? 3 : 0); };
+  // Combat Expertise: +3 FA (CA) a cambio de −3 de precisión cuerpo a cuerpo
+  const recalcularExpertise = recalcular;
+  recalcular = function (t) {
+    const r = recalcularExpertise.apply(this, arguments), ce = t && t.f && t.f.pf && esPF(t) && expertise(t.f.pf);
+    if (ce && ce.on) t.ca += num(ce.ca) || 3;
+    return r;
+  };
   const registrarBase = registrar;
   registrar = function (p, x) {
     const j = registrarBase.apply(this, arguments), r = ESP["pf:" + clave(x.n)];
@@ -33518,6 +33540,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const pa = powerAttack(t.f.pf);
     if (t.f.pf.sneak) menu.insertAdjacentHTML("beforeend", marca("data-pf-sneak", t.f.pf.sneakOn, "🗡 Forzar Sneak attack", "Se aplica solo si flanqueas, eres invisible o el objetivo está indefenso. Márcalo para los demás casos (por ejemplo, desprevenido)."));
     if (pa) menu.insertAdjacentHTML("beforeend", marca("data-pf-power", pa.on, "💪 Power Attack", "Armas cuerpo a cuerpo: −3 de precisión y +6 de daño"));
+    const ce = expertise(t.f.pf);
+    if (ce) menu.insertAdjacentHTML("beforeend", marca("data-pf-expertise", ce.on, "🤺 Combat Expertise", "+3 FA; −3 de precisión con armas cuerpo a cuerpo"));
     const pas = (PASIVAS[CRIT[t.ci].n] || []).concat(t.f.pf.sneak ? ["sneak attack"] : []);
     if (pas.length) menu.insertAdjacentHTML("beforeend", `<small>Pasivas: ${pas.map(x => esc(x[0].toUpperCase() + x.slice(1))).join(" · ")}</small>`);
   };
@@ -33525,6 +33549,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const t = buscar(estado.sel); if (!t || !t.f.pf) return;
     const x = e.target.closest("[data-pf-sneak]"); if (x) { t.f.pf.sneakOn = x.checked; guardar(); }
     const y = e.target.closest("[data-pf-power]"), pa = powerAttack(t.f.pf); if (y && pa) { pa.on = y.checked; guardar(); dibujar(); }
+    const z = e.target.closest("[data-pf-expertise]"), ce = expertise(t.f.pf); if (z && ce) { ce.on = z.checked; recalcular(t); guardar(); dibujar(); }
   });
   if (CREA) CREA.ent.forEach(c => {
     const h = c.propia && HAB_PF[c.n]; if (!h) return;
@@ -33639,7 +33664,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     if (!v && t.roto && t.roto.de === att.id && vigente(t.roto) && distPies(att, t) <= 30) v = "defensas rotas";
     return v;
   };
-  // Offensive Defense: tras un Sneak attack, +1 CA por dado contra ese objetivo (lo resta «evaContra»)
+  // Offensive Defense: tras un Sneak attack, +1 FA por dado contra ese objetivo (lo resta «evaContra»)
 
   const registrarDotes = registrar;
   registrar = function (p, x) {
@@ -33654,7 +33679,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       if (post) post(att, m, res);
       if (!hechos.length) return;
       const [primero, dano] = hechos[0], ronda = estado.ronda || 1;
-      if (sneak && dote(att, /offensive defense/i)) { att.guardiaOf = { obj: primero.id, hasta: ronda + 1 }; log(`🛡 Offensive Defense: ${esc(att.nombre)} gana +6 CA contra ${esc(primero.nombre)}.`, true); }
+      if (sneak && dote(att, /offensive defense/i)) { att.guardiaOf = { obj: primero.id, hasta: ronda + 1 }; log(`🛡 Offensive Defense: ${esc(att.nombre)} gana +6 FA contra ${esc(primero.nombre)}.`, true); }
       if (dote(att, /shatter defenses/i)) hechos.forEach(([t]) => { if (tiene(t, "amedrentado")) { t.roto = { de: att.id, hasta: ronda + 1 }; log(`💥 Shatter Defenses: ${esc(t.nombre)} queda desprevenido ante ${esc(att.nombre)}.`, true); } });
       if (att.f.pf.cleaveOn && x.arma.tipo === "cc" && dote(att, /cleave/i)) {
         const otro = vivos().find(o => o.id !== att.id && !mismoBando(o, att) && !golpeados.includes(o) && distPies(att, o) <= 5 && o.x <= primero.x + primero.anc && primero.x <= o.x + o.anc && o.y <= primero.y + primero.anc && primero.y <= o.y + o.anc);   // pegados, también en diagonal
@@ -33712,7 +33737,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     listarDotes.apply(this, arguments);
     const t = buscar(estado.sel), menu = $("ataques").querySelector(".pf-menu");
     if (!menu || !t || !t.f.pf) return;
-    if (dote(t, /cleave/i)) menu.insertAdjacentHTML("beforeend", `<label title="Si aciertas cuerpo a cuerpo, atacas a un segundo enemigo pegado al primero; −2 CA hasta tu turno"><input type="checkbox" data-pf-cleave ${t.f.pf.cleaveOn ? "checked" : ""}> 🪓 Cleave</label>`);
+    if (dote(t, /cleave/i)) menu.insertAdjacentHTML("beforeend", `<label title="Si aciertas cuerpo a cuerpo, atacas a un segundo enemigo pegado al primero; −2 FA hasta tu turno"><input type="checkbox" data-pf-cleave ${t.f.pf.cleaveOn ? "checked" : ""}> 🪓 Cleave</label>`);
     if (dote(t, /improved feint/i)) menu.insertAdjacentHTML("beforeend", `<button type="button" data-pf-finta title="Improved Feint: Engañar contra CD 20; si sale, el siguiente golpe lleva Sneak attack. No gasta el ataque">🎭 Fintar</button>`);
   };
   $("ataques").addEventListener("change", e => {
