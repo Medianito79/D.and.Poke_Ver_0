@@ -35267,5 +35267,24 @@ function sonarParalisis() { AUDIO_PARALISIS.currentTime = 0; AUDIO_PARALISIS.pla
   }, 700);
 })();
 </script>
+<script>
+// Las animaciones de ataque llegan también a las demás pestañas y ventanas de este navegador
+if (window.BroadcastChannel) (() => {
+  const canal = new BroadcastChannel("dpAnim"), base = animarAtaque, vistas = new Map();
+  animarAtaque = function (att, m, objetivos, remoto, deCanal) {
+    const clave = [estado.tabAct, att.id, m.n, objetivos.map(t => t.id)].join("|");
+    if (remoto && Date.now() - (vistas.get(clave) || 0) < 1500) return;   // ya llegó por el otro camino
+    vistas.set(clave, Date.now());
+    if (!deCanal) canal.postMessage({ tb: estado.tabAct, a: att.id, m: { n: m.n, el: m.el, c: m.c, ar: m.ar }, o: objetivos.map(t => t.id), z: zonaAtaque ? Array.from(zonaAtaque) : null, zc: zonaCentro && { x: zonaCentro.x, y: zonaCentro.y }, zl: zonaLinea && { ...zonaLinea } });
+    return base.call(this, att, m, objetivos, remoto);
+  };
+  canal.onmessage = ({ data: d }) => setTimeout(() => {               // espera a que llegue el estado del tablero
+    const att = d.tb === estado.tabAct && buscar(d.a); if (!att) return;
+    const z = zonaAtaque, c = zonaCentro, l = zonaLinea;
+    zonaAtaque = d.z; zonaCentro = d.zc; zonaLinea = d.zl;
+    try { animarAtaque(att, d.m, d.o.map(id => buscar(id)).filter(Boolean), true, true); } finally { zonaAtaque = z; zonaCentro = c; zonaLinea = l; }
+  }, 150);
+})();
+</script>
 </body>
 </html>
