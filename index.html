@@ -33348,7 +33348,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     p.pm = { max: 150, gasto: 0 }; p.lanz = { car: "fue", nivel: 8 };
     p.aptSort = "1/día: Salto (duración 1 asalto)";
     Object.assign(p.conjuros[1], { lista: "Robar vida (10)\nPacto de sangre (5)\nMeditar (15)\nElectrico (10)\nEspejo magico (10)" });
-    p.efectos = [{ on: false, n: "Power Attack", atq: -3, dano: 6 }, { on: false, n: "Combat Expertise", atq: -3, ca: 3 }];
+    p.efectos = [{ on: false, n: "Power Attack", atq: -3, dano: 6 }];
     p.auto = { combate: true, curas: false, pm: false, dano: false, alcance: false };
     p.rasgosClase = "Bravery +1, Armor Training, Weapon Training (hojas pesadas)\nDotes: Toughness, Weapon Focus, Shield Focus, Power Attack, Armor Focus, Weapon Specialization, Cleave, Improved Initiative";
     return p;
@@ -33501,7 +33501,11 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     "Corilar": ["muro especial", "resistencia siniestro y veneno"], "Corilar (PF)": ["muro especial", "resistencia siniestro y veneno"]
   });
   const powerAttack = pf => (pf.efectos || []).find(e => /^power attack$/i.test(e.n));
-  const expertise = pf => (pf.efectos || []).find(e => /^combat expertise$/i.test(e.n));
+  const expertise = pf => {
+    // Corilar solo lo tenía apuntado en las notas: se borra también de las fichas ya guardadas
+    if (pf.raza === "Merfolk/Vampiresa" && pf.efectos) pf.efectos = pf.efectos.filter(e => !/^combat expertise$/i.test(e.n));
+    return (pf.efectos || []).find(e => /^combat expertise$/i.test(e.n));
+  };
   // ¿Por qué el objetivo no puede defenderse de un Sneak attack? ("" = sí puede)
   function motivoSneak(att, t) {
     if (mismoBando(att, t) || distPies(att, t) > 30) return "";
