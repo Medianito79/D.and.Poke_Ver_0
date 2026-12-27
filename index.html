@@ -19669,7 +19669,7 @@ const esDuenoValido = id => id === "master" || estado.jugadores.some(j => j.id =
 const esInv = () => !!red && red.rol === "invitado";   // Enemigos ("ce") solo la maneja el master
 const miJugador = () => red && red.rol === "invitado" ? red.miJug : null;
 /* Un jugador (invitado) no ve las estadísticas ni los ataques de los enemigos: enemigo = criatura de un equipo que no es de ningún jugador y que no es "Aliados". */
-const esEnemigoVisto = t => !!t && esInv() && ladoEq(t.bando) === "enemigos" && !puedeActuar(t);   // el jugador sí ve los suyos
+const esEnemigoVisto = t => !!t && esInv() && ladoEq(t.bando) === "enemigos" && !puedeActuar(t) && !(t.dpCpu && estado.dpGame && estado.dpGame.mode === "rogue" && red.rol === "invitado");   // el jugador sí ve los suyos
 const carpetaPropia = c => !!c && !!c.auto && c.jugador === miJugador();   // la carpeta de su perfil
 const carpetaUsable = c => !!c && c.id !== "ce" && !!miJugador() && carpDuenos(c).includes(miJugador());   // la suya y las compartidas con él (puede sacar y editar)
 const carpetaVisibleInv = c => carpetaUsable(c) || (!!c && !c.auto && c.id !== "ce" && !c.jugador);   // además, las carpetas sin dueño (General...) en solo lectura
@@ -35436,7 +35436,7 @@ if (window.BroadcastChannel) (() => {
     }
     if (soyAnfitrion()) boton("Pantalla normal (solo o cargar)", dlg, () => { cerrar(); solo = true; dpOpen(); dpStartRogue(); });
     boton("Salir", dlg, cerrar);
-    el("small", " v6", dlg);
+    el("small", " v7", dlg);
     pintarJugadores();
   }
   const cuantos = () => sala && sala.n || 1;
@@ -35518,6 +35518,8 @@ if (window.BroadcastChannel) (() => {
 
   function recibir(m, conn) {
     if (m.op === "ir") { if (red.rol === "invitado" && conn === red.host) irAlMapa(m, conn); return; }
+    if (m.op === "menu") { if (red.rol === "invitado" && conn === red.host) verMenu(m); return; }
+    if (m.op === "clic") { if (soyAnfitrion()) pulsado(m, conn); return; }
     if (m.op === "aqui") { const i = soyAnfitrion() && red.conns.get(conn); if (i) i.enMapa = m.clave; return; }
     if (soyAnfitrion()) {
       if (m.op === "entrar" && red.pend.has(conn)) {
@@ -35611,6 +35613,93 @@ if (window.BroadcastChannel) (() => {
     abrirPestana("pokemons"); dibujar(); dpRogueEncajar();
   }, 500);
 
+  // Los menús del roguelike son los de 1 jugador y los ve cada uno; las recompensas van por turnos
+  let turno = 0, piso = "", filtrando = false, espejo = "";
+  const anfitrionMulti = () => soyAnfitrion() && estado.dpGame && estado.dpGame.mode === "rogue" && estado.dpCoop && estado.dpCoop.jugs.length;
+  const duenos = () => ["master", ...estado.dpCoop.jugs];
+  const enPremios = () => { const g = estado.dpGame; return anfitrionMulti() && g.awaitingReward && !g.pendingZone && !g.pendingShop && !g.pendingEvent && !g.pendingEvolution && !g.pendingMoves; };
+  const nombreDe = id => id === "master" ? (nombre || "Anfitrión") : (estado.jugadores.find(j => j.id === id) || {}).nombre || "Jugador";
+  const miembrosBase = dpRogueMembers;
+  dpRogueMembers = function (g) {
+    const l = miembrosBase.apply(this, arguments);
+    return filtrando ? l.filter(m => (m.f.dpJug || "master") === filtrando) : l;
+  };
+  function comoTurno(fn) {   // ejecuta algo viendo solo el equipo de quien elige
+    if (!enPremios()) return fn();
+    const clave = estado.dpGame.id + ":" + estado.dpGame.floor;
+    if (clave !== piso) { piso = clave; turno = 0; }
+    const antes = filtrando, id = duenos()[turno]; filtrando = id;
+    try { return fn(); } finally {
+      filtrando = antes;
+      if (estado.dpGame) miembrosBase(estado.dpGame).forEach(m => { if (!m.f.dpJug) m.f.dpJug = id; });
+    }
+  }
+  const premiosBase = dpRogueShowRewards;
+  dpRogueShowRewards = function () {
+    if (!anfitrionMulti()) return premiosBase.apply(this, arguments);
+    const c = estado.dpCoop, jugs = c.jugs; delete c.ofertas;
+    return comoTurno(() => {
+      c.jugs = [];   // así se usa la pantalla normal en vez del panel cooperativo
+      try { premiosBase(); } finally { c.jugs = jugs; }
+    });
+  };
+  const hechaBase = dpRogueMejoraHecha;
+  dpRogueMejoraHecha = function (g, i) {
+    const ultima = (g.mejorasQuedan ?? DP_ROGUE_MEJORAS) <= 1;
+    if (anfitrionMulti() && ultima && turno < duenos().length - 1) {
+      miembrosBase(g).forEach(m => { if (!m.f.dpJug) m.f.dpJug = duenos()[turno]; });
+      turno++; delete g.mejorasQuedan; g.rewardChoices = []; g.selectingMoveReward = false;
+      guardar(); pintarCaja(); dibujar(); return dpRogueShowRewards();
+    }
+    filtrando = false;
+    return hechaBase.apply(this, arguments);
+  };
+  const elegirBase = dpRogueChooseReward;
+  dpRogueChooseReward = function (i) { return comoTurno(() => elegirBase(i)); };
+
+  const mandos = () => [...$("dpBody").querySelectorAll("button,select,input,summary")];
+  const menuAbierto = () => anfitrionMulti() && $("dpDialog").open && (estado.dpGame.awaitingReward || estado.dpGame.rogueOver);
+  let habiaMenu = false;
+  setInterval(() => {
+    if (!soyAnfitrion()) return;
+    const hay = !!menuAbierto();
+    if (!hay && !habiaMenu) return;
+    habiaMenu = hay;
+    const id = hay && enPremios() ? duenos()[turno] : null;
+    difundir(hay ? { t: "mp", op: "menu", titulo: $("dpTitle").textContent, sub: (id ? `Elige ${nombreDe(id)}. ` : "") + $("dpSubtitle").textContent,
+      html: $("dpBody").innerHTML, turno: id } : { t: "mp", op: "menu", html: null });
+  }, 700);
+  function verMenu(m) {
+    const d = $("dpDialog");
+    if (m.html == null) { if (espejo) { espejo = ""; d.close(); } return; }
+    const firmaMenu = m.turno + m.sub + m.html;
+    if (firmaMenu !== espejo) {
+      espejo = firmaMenu; $("dpTitle").textContent = m.titulo; $("dpSubtitle").textContent = m.sub; $("dpBody").innerHTML = m.html;
+    }
+    mandos().forEach(e => { if (m.turno && m.turno !== red.miJug) e.disabled = true; });
+    if (!d.open) d.showModal();
+  }
+  function pulsado(m, conn) {   // un jugador ha tocado algo de su menú
+    const i = red.conns.get(conn);
+    if (!i || !menuAbierto() || (enPremios() && duenos()[turno] !== i.jug)) return;
+    const e = mandos()[m.i];
+    if (!e || e.textContent !== m.texto) return;
+    if (m.valor != null) { e.value = m.valor; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }
+    else comoTurno(() => e.click());
+  }
+  ["click", "change", "input", "cancel"].forEach(tipo => $("dpDialog").addEventListener(tipo, ev => {
+    if (red.rol !== "invitado" || !espejo) return;
+    ev.stopImmediatePropagation();
+    if (tipo === "cancel") return ev.preventDefault();
+    const e = ev.target.closest("button,select,input,summary"), i = mandos().indexOf(e);
+    if (i < 0 || (tipo === "click" && e.tagName !== "BUTTON")) return;
+    ev.preventDefault();
+    red.host.send({ t: "mp", op: "clic", i, texto: e.textContent, valor: tipo === "click" ? null : e.value });
+  }, true));
+  // La ficha completa del rival no se abre: desde ella se podría editar
+  const fichaBase = abrirFicha;
+  abrirFicha = function (id) { const t = buscar(id); if (red.rol === "invitado" && t && t.dpCpu) return; return fichaBase.apply(this, arguments); };
+
   // Botón en la pantalla del roguelike
   const elegirInicial = dpRoguePickStarter;
   dpRoguePickStarter = function () {
@@ -35624,7 +35713,7 @@ if (window.BroadcastChannel) (() => {
   const carta = $("btnModoRoguelike").cloneNode(true);
   carta.id = "btnModoRogueMulti"; carta.removeAttribute("data-solo-anfitrion"); carta.hidden = false; carta.inert = false;
   carta.querySelector(".dp-mode-icon").textContent = "👥";
-  carta.querySelector("strong").textContent = "Roguelike multijugador · v6";
+  carta.querySelector("strong").textContent = "Roguelike multijugador · v7";
   carta.onclick = abrir;
   $("btnModoRoguelike").after(carta);
   $("btnModoRoguelike").addEventListener("click", () => { solo = false; }, true);
