@@ -22083,6 +22083,7 @@ window.redAnim = (att, m, objetivos) => {                   // avisa a los demá
 };
 const redAnimPendientes = [];
 function redVerAnim(m, conn, reenviada = false) {           // dibuja la animación de un ataque lanzado por otro
+  if (!reenviada) avisoAnim(m.tb && m.tb !== estado.tabAct ? `descartada: el ataque es en el tablero ${m.tb} y aquí se ve ${estado.tabAct}` : !buscar(+m.a) ? "en espera: aún no está el atacante" : document.body.classList.contains("sin-anim") ? "descartada: animaciones desactivadas aquí" : !$("tablero").getClientRects().length ? "recibida, pero el tablero no está visible" : "recibida y dibujada");
   if (!Array.isArray(m.o) || !m.m || typeof m.m !== "object") return;
   if (!reenviada && red.rol === "anfitrion") red.conns.forEach((_, c) => c !== conn && c.open && c.send(m));   // el master la reparte a los demás
   if (m.tb && m.tb !== estado.tabAct) return;                // el ataque ocurrió en un tablero que este jugador no está viendo
@@ -35285,6 +35286,14 @@ if (window.BroadcastChannel) (() => {
     try { animarAtaque(att, d.m, d.o.map(id => buscar(id)).filter(Boolean), true, true); } finally { zonaAtaque = z; zonaCentro = c; zonaLinea = l; }
   }, 150);
 })();
+</script>
+<div style="position:fixed;right:6px;bottom:4px;z-index:99;font:11px system-ui;color:#fff;background:#000a;padding:1px 6px;border-radius:4px;pointer-events:none" id="diagAnim">diagnóstico 1</div>
+<script>
+// Diagnóstico temporal de animaciones en multijugador
+function avisoAnim(texto) {
+  const d = document.getElementById("diagAnim");
+  d.textContent = "diagnóstico 1 · animación " + texto;
+}
 </script>
 </body>
 </html>
