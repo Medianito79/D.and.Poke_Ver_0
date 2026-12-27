@@ -26893,6 +26893,25 @@ listarCaja();
 const dpKey = "dueloPokemonEquipoV1";
 const dpReturnKey = "dueloPokemonPartidaAnteriorV1";
 const dpRogueSaveKey = "dueloPokemonRogueSaveV1";
+// Copias grandes: van a localStorage y, si está lleno, a IndexedDB (que admite mucho más)
+const dpCopias = {
+  mem: {}, db: null,
+  idb(k, v) { if (this.db) try { const t = this.db.transaction("c", "readwrite").objectStore("c"); v == null ? t.delete(k) : t.put(v, k); } catch (e) { console.warn(e); } },
+  get(k) { return k in this.mem ? this.mem[k] : localStorage.getItem(k); },
+  set(k, v) {
+    try { localStorage.setItem(k, v); delete this.mem[k]; this.idb(k); }
+    catch (e) { if (!this.db) throw e; this.mem[k] = v; this.idb(k, v); localStorage.removeItem(k); }
+  },
+  remove(k) { delete this.mem[k]; this.idb(k); localStorage.removeItem(k); }
+};
+try {
+  const abrir = indexedDB.open("dpCopias", 1);
+  abrir.onupgradeneeded = () => abrir.result.createObjectStore("c");
+  abrir.onsuccess = () => {
+    dpCopias.db = abrir.result;
+    [dpReturnKey, dpRogueSaveKey].forEach(k => { const r = dpCopias.db.transaction("c").objectStore("c").get(k); r.onsuccess = () => { if (r.result != null) dpCopias.mem[k] = r.result; }; });
+  };
+} catch (e) { console.warn(e); }
 const dpSpecies = (() => {
   const seenDex = new Set();
   return CRIT.map((c, i) => ({ c, i })).filter(({ c }) => {
@@ -26976,7 +26995,7 @@ function dpSave() {
 }
 function dpRogueSaveAvailable() {
   try {
-    const game = JSON.parse(localStorage.getItem(dpRogueSaveKey) || "null")?.state?.dpGame;
+    const game = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null")?.state?.dpGame;
     return !!game && !game.rogueOver;
   } catch (e) { return false; }
 }
@@ -26991,7 +27010,7 @@ function dpRogueAutoSave() {
     savedAt: Date.now()
   };
   try {
-    localStorage.setItem(dpRogueSaveKey, JSON.stringify(snapshot));
+    dpCopias.set(dpRogueSaveKey, JSON.stringify(snapshot));
     const loadButton = $("btnRogueLoadSettings");
     if (loadButton) loadButton.disabled = !!estado.dpGame.rogueOver;
     return true;
@@ -27009,7 +27028,7 @@ function dpRogueSave() {
 function dpRogueLoad() {
   let snapshot;
   try {
-    snapshot = JSON.parse(localStorage.getItem(dpRogueSaveKey) || "null");
+    snapshot = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null");
   } catch (e) { snapshot = null; }
   if (!snapshot || !snapshot.state || !Array.isArray(snapshot.state.tokens) || !Array.isArray(snapshot.state.tableros) ||
       !snapshot.state.dpGame || snapshot.state.dpGame.mode !== "rogue")
@@ -27017,7 +27036,7 @@ function dpRogueLoad() {
   clearTimeout(dpCpuTimer); dpCpuTimer = 0;
   clearTimeout(saltoT); clearTimeout(finTurnoT); saltoT = finTurnoT = 0;
   if (!estado.dpGame) try {
-    localStorage.setItem(dpReturnKey, JSON.stringify({ state: estado, tab: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p || "criaturas" }));
+    dpCopias.set(dpReturnKey, JSON.stringify({ state: estado, tab: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p || "criaturas" }));
   } catch (e) { return alert("No se pudo guardar una copia de la partida actual; no se ha cargado la aventura."); }
   estado = snapshot.state;
   dpBattle = snapshot.dpBattle || null;
@@ -29957,7 +29976,7 @@ function dpLaunchBattle(playerTeam, cpu, options = {}) {
   if (!aliado || !rival) return alert("No se encuentran los equipos aliados y enemigos del tablero.");
   const n = options.mode === "rogue" && options.modos ? options.modos.formato : 2;
   try {
-    localStorage.setItem(dpReturnKey, JSON.stringify({
+    dpCopias.set(dpReturnKey, JSON.stringify({
       state: estado,
       tab: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p || "criaturas"
     }));
@@ -29966,7 +29985,7 @@ function dpLaunchBattle(playerTeam, cpu, options = {}) {
   const tabAnterior = estado.tabAct;
   nuevoTablero();
   if (estado.tabAct === tabAnterior) {
-    localStorage.removeItem(dpReturnKey);
+    dpCopias.remove(dpReturnKey);
     return alert("No se pudo crear el tablero nuevo para el combate.");
   }
   const tableroDuelo = tabActual(), nombres = new Set(estado.tableros.map(t => t.nombre));
@@ -30062,7 +30081,8 @@ function dpBeginRogue(zona) {
     mon.ficha.mv = mon.mv.slice();
   }
   const species = player.map(mon => CRIT[mon.ci].dex);
-  if (!zona && dpRogueSaveAvailable() && !confirm("Ya tienes una aventura guardada y la nueva la sustituirá. ¿Empezar de cero?")) return;
+  const boton = $("dpBody").querySelector("[data-dp-rogue-begin]");   // sin confirm(): algunos visores lo bloquean y no dejaba empezar
+  if (!zona && boton && !boton.dataset.seguro && dpRogueSaveAvailable()) { boton.dataset.seguro = "1"; boton.textContent = "Pulsa otra vez para sustituir la aventura guardada"; return; }
   if (!zona) return dpRogueShowZones(1, dpRogueOfertaZonas(), dpBeginRogue);
   player.forEach(mon => {
     mon.level = Math.min(100, (Number(mon.level) || 5) + 1);
@@ -30071,7 +30091,7 @@ function dpBeginRogue(zona) {
   const cpu = dpRogueWaveTeam(1, species, { ...zona, formato: modos.formato, nivel: (zona.nivel || 0) + (modos.reforzados ? 3 : 0) });
   if (cpu.length < modos.formato) return alert("No se pudo generar el primer equipo rival del roguelike.");
   let anterior = null;
-  try { anterior = JSON.parse(localStorage.getItem(dpRogueSaveKey) || "null")?.state?.dpGame; } catch (e) {}
+  try { anterior = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null")?.state?.dpGame; } catch (e) {}
   dpLaunchBattle(player, cpu, { modos, mode: "rogue", floor: 1, rogueSpecies: species, zona: { ...zona, piso: 1 } });
   if (estado.dpGame && estado.dpGame.mode === "rogue") {
     dpRogueStartingTeam = null; dpRogueElegidos = [];
@@ -30088,7 +30108,7 @@ function dpRogueCancelStarting() {
 function dpSalir() {
   let anterior;
   try {
-    const raw = localStorage.getItem(dpReturnKey);
+    const raw = dpCopias.get(dpReturnKey);
     if (!raw) {
       const game = estado.dpGame;
       if (!game) return;
@@ -30117,7 +30137,7 @@ function dpSalir() {
   let guardado = true;
   try {
     localStorage.setItem("tableroCoso", JSON.stringify(estado));
-    localStorage.removeItem(dpReturnKey);
+    dpCopias.remove(dpReturnKey);
   } catch (e) { guardado = false; }
   pintarClima(); pintarEquipos(); listarCrit(); listarCaja(); dibujar();
   aplicarRolPestanas(); abrirPestana(anterior.tab || "criaturas");
@@ -32537,13 +32557,13 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   function actual(m) {
     if (m === "rogue") {
       if (estado.dpGame?.mode === "rogue") dpRogueAutoSave();
-      const s = leer(dpRogueSaveKey), g = s?.state?.dpGame;
+      const s = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null"), g = s?.state?.dpGame;
       if (!g || g.rogueOver) return null;
       const equipo = s.state.tokens.filter(t => t.dpGameId === g.id && !t.dpCpu).map(t => t.nombre).join(", ");
       return { info: `Piso ${g.floor || 1} · ${equipo}`, piso: g.floor, datos: JSON.stringify(s) };
     }
     let d;
-    if (estado.dpGame) d = leer(dpReturnKey)?.state;     // en combate, la partida normal es la que quedó aparte
+    if (estado.dpGame) d = JSON.parse(dpCopias.get(dpReturnKey) || "null")?.state;     // en combate, la partida normal es la que quedó aparte
     else { sincVidasCaja(); d = exportable(); }
     if (!d) return null;
     const mapa = d.tableros?.find(x => x.id === d.tabAct)?.nombre || "";
@@ -32568,14 +32588,14 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     catch (e) { return alert("No se pudo hacer la copia de seguridad; no se ha cargado nada."); }
     escribirGuardado(); dlg.close();
     if (p.modo === "rogue") {
-      try { localStorage.setItem(dpRogueSaveKey, p.datos); } catch (e) { return alert("No hay espacio para cargar la aventura."); }
+      try { dpCopias.set(dpRogueSaveKey, p.datos); } catch (e) { return alert("No hay espacio para cargar la aventura."); }
       if ($("dpDialog").open) $("dpDialog").close();
       return dpRogueLoad();
     }
     if ($("dpDialog").open) $("dpDialog").close();
     clearTimeout(dpCpuTimer); clearTimeout(saltoT); clearTimeout(finTurnoT); dpCpuTimer = saltoT = finTurnoT = 0;
     dpBattle = dpPending = null;
-    localStorage.removeItem(dpReturnKey);
+    dpCopias.remove(dpReturnKey);
     await $("archivo").onchange({ target: { files: [new Blob([p.datos])], value: "" } });   // misma validación que Importar
     pintarClima(); pintarEquipos(); listarCrit(); listarCaja(); aplicarRolPestanas(); dibujar(); guardar();
   }
@@ -34987,5 +35007,115 @@ window.Mazmorra = { abrir, estado: () => G, vista: () => vista };   // para depu
 })();
 </script>
 <!-- #endregion -->
+<style>
+.lb{container-type:inline-size;width:100%;max-width:760px;margin:auto;padding:8px;box-sizing:border-box;border-radius:12px;background:linear-gradient(145deg,#8a6337,#4e3419);outline-offset:2px}
+.lb-g{display:grid;grid-template-columns:repeat(11,1fr);position:relative;aspect-ratio:11/7;grid-template-rows:repeat(7,1fr)}
+.lb .lb-c,.lb .lb-e{margin:0;padding:0;min-width:0;min-height:0;border:1px solid #0003!important;border-radius:0!important;box-shadow:none!important;cursor:pointer}
+.lb .lb-c{background:#6f9f55!important}.lb .lb-c.par{background:#679650!important}.lb .lb-c.camino{background:#c6a56d!important}
+.lb .lb-c:hover{box-shadow:inset 0 0 0 3px #ffe56b!important}
+.lb .lb-e{background:var(--t)!important;font-size:clamp(16px,4.6cqw,36px)!important;line-height:1!important;position:relative;overflow:visible;display:grid;place-items:center}
+.lb-e span{position:absolute;top:100%;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 clamp(8px,1.8cqw,13px)/1.3 system-ui;color:#fff;background:#23180eee;padding:1px 5px;border-radius:4px;z-index:3}
+.lb .lb-e:hover,.lb .lb-e:focus-visible{outline:3px solid #ffe56b;z-index:4}
+.lb .lb-e:disabled{filter:grayscale(1);opacity:.55;cursor:default}
+.lb-yo{position:absolute;width:9.09%;height:14.28%;display:grid;place-items:center;pointer-events:none;transition:left .09s linear,top .09s linear;z-index:2;font-size:4cqw}
+.lb-yo::before{content:"";position:absolute;inset:8%;border-radius:50%;background:#2b3550;border:3px solid #e0bd63}
+.lb-yo img,.lb-yo b{position:relative;width:100%;height:100%;object-fit:contain;transform:scale(1.5);image-rendering:pixelated}
+.lb-yo b{transform:none;width:auto;height:auto}
+.lb .lb-c,.lb .lb-c.par{font-size:clamp(15px,5cqw,38px)!important;line-height:1!important}
+.lb .lb-c.T{filter:drop-shadow(0 3px 2px #0006)}
+.lb .lb-c.A{background:repeating-linear-gradient(170deg,#3f8fc4 0 7px,#4ea3d6 7px 11px)!important;border-color:transparent!important}
+.lb .lb-c.T,.lb .lb-c.A,.lb .lb-c.R,.lb .lb-c.L{cursor:default}
+.lb .lb-c.A:hover,.lb .lb-c.T:hover{box-shadow:none!important}
+.lb .lb-e{background:linear-gradient(#f3e2bb,#d9bd85)!important;border-radius:6px!important;font-size:clamp(14px,3.6cqw,28px)!important;align-content:end;padding-bottom:2px}
+.lb .lb-e::before{content:"";position:absolute;left:-10%;right:-10%;top:-14%;height:58%;background:linear-gradient(#fff5,#0000),var(--t);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.mz-caja:has(.lb) .mz-equipo{display:flex!important;flex-direction:row!important;flex-wrap:wrap;justify-content:center;gap:8px}
+@media(prefers-reduced-motion:reduce){.lb-yo{transition:none}}
+</style>
+<script>
+// Lobby en forma de tablero: flechas/WASD o toca una casilla; al entrar en un sitio se abre
+function crearLobby(sitios, avatar) {
+  const COLS = 11, FILAS = 7;
+  const el = document.createElement("div"); el.className = "lb"; el.tabIndex = 0;
+  el.setAttribute("aria-label", "Tablero del lobby. Muévete con las flechas o toca una casilla.");
+  const g = document.createElement("div"); g.className = "lb-g"; el.append(g);
+  const yo = document.createElement("div"); yo.className = "lb-yo";
+  const gorra = () => { const b = document.createElement("b"); b.textContent = "🧢"; return b; };
+  if (avatar) { const i = new Image(); i.src = avatar; i.alt = ""; i.onerror = () => i.replaceWith(gorra()); yo.append(i); } else yo.append(gorra());
+  const cosas = new Map(sitios.map(o => [Math.floor(o.x * COLS / 100) + "," + Math.floor(o.y * FILAS / 100), o]));
+  // Decorado: T árbol, A agua, R roca, L farol (bloquean) · F flores (se pisan)
+  const MAPA = ["T.F.T.T.F.T", "T..F...F..T", "F...L.L...F", "...........", "AA..L.L...R", "AA.F...F.RT", "TAF.T.T.FTT"];
+  const deco = (c, f) => cosas.has(c + "," + f) ? "." : MAPA[f][c];
+  const solido = k => { const [c, f] = k.split(",").map(Number); return "TARL".includes(deco(c, f)); };
+  const sendero = (c, f) => f === 3 || c === 5 || ((c === 1 || c === 9) && f === 2) || ((c === 2 || c === 8) && f === 4);
+  let x = 5, y = 3, reloj = 0;
+  const poner = (nx, ny) => { x = nx; y = ny; yo.style.left = x * 100 / COLS + "%"; yo.style.top = y * 100 / FILAS + "%"; };
+  function ruta(meta) {                                    // camino más corto sin atravesar otros sitios
+    const ini = x + "," + y, antes = new Map([[ini, null]]), cola = [[x, y]];
+    for (const [cx, cy] of cola) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx, ny = cy + dy, k = nx + "," + ny;
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= FILAS || antes.has(k) || solido(k) || (cosas.has(k) && k !== meta)) continue;
+      antes.set(k, cx + "," + cy); cola.push([nx, ny]);
+    }
+    const pasos = []; for (let k = meta; k !== ini && antes.has(k); k = antes.get(k)) pasos.unshift(k);
+    return pasos;
+  }
+  function andar(meta) {
+    clearInterval(reloj);
+    const pasos = ruta(meta);
+    reloj = setInterval(() => {
+      const k = pasos.shift();
+      if (!k || !el.isConnected) return clearInterval(reloj);
+      const o = cosas.get(k);
+      if (o) { clearInterval(reloj); if (!o.no) o.ir(); } else poner(...k.split(",").map(Number));
+    }, 90);
+  }
+  for (let f = 0; f < FILAS; f++) for (let c = 0; c < COLS; c++) {
+    const k = c + "," + f, o = cosas.get(k), b = document.createElement("button"); b.type = "button";
+    if (o) {
+      b.className = "lb-e"; b.style.setProperty("--t", o.color); b.disabled = !!o.no; b.textContent = o.ic;
+      const n = document.createElement("span"); n.textContent = o.n; b.append(n);
+    } else {
+      const d = deco(c, f);
+      b.className = "lb-c " + d + (sendero(c, f) ? " camino" : (c + f) % 2 ? " par" : "");
+      b.textContent = { T: (c + f) % 3 ? "🌳" : "🌲", R: "🪨", L: "🏮", F: (c % 2 ? "🌷" : "🌼") }[d] || ""; b.tabIndex = -1; b.setAttribute("aria-label", `Casilla ${c + 1}, ${f + 1}`);
+    }
+    b.onclick = e => { e.stopPropagation(); if (o && e.detail === 0) o.ir(); else andar(k); };   // teclado: entra directo
+    g.append(b);
+  }
+  el.onkeydown = e => {
+    const d = { arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0], arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1] }[e.key.toLowerCase()];
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation(); clearInterval(reloj);
+    const nx = x + d[0], ny = y + d[1], o = cosas.get(nx + "," + ny);
+    if (o) { if (!o.no) o.ir(); } else if (nx >= 0 && ny >= 0 && nx < COLS && ny < FILAS && !solido(nx + "," + ny)) poner(nx, ny);
+  };
+  g.append(yo); poner(x, y); setTimeout(() => el.focus({ preventScroll: true }), 50);
+  return el;
+}
+// Mazmorra: la aldea pasa a ser un lobby; cada edificio pulsa el botón original
+(() => {
+  const SITIOS = { ir: ["Mazmorras", "🕳️", 50, 16, "#5b6470"], misiones: ["Misiones", "📜", 18, 24, "#a8763e"], tienda: ["Tienda", "🛒", 82, 24, "#c94f3d"],
+    bolsa: ["Almacén", "📦", 14, 56, "#8a6a3a"], banco: ["Banco", "🏦", 86, 56, "#3d7fc9"], equipo: ["Equipo", "👥", 26, 84, "#3f9a6b"],
+    evo: ["Manantial", "💧", 74, 84, "#3aa7b8"], portada: ["Salir de la aldea", "🚪", 50, 83, "#6a5ac2"] };
+  function transformar(hoja) {
+    const menu = hoja.querySelector(".mz-menu");
+    if (!menu || menu.dataset.lobby || !menu.querySelector('[data-a="ir"]') || !menu.querySelector('[data-a="banco"]')) return;
+    menu.dataset.lobby = "1";
+    const originales = [...hoja.querySelectorAll("[data-a]")].filter(b => SITIOS[b.dataset.a]);
+    const lobby = crearLobby(originales.map(b => { const [n, ic, x, y, color] = SITIOS[b.dataset.a]; return { n, ic, x, y, color, no: b.disabled, ir: () => b.click() }; }),
+      hoja.querySelector(".mz-equipo img")?.src);
+    originales.forEach(b => { b.hidden = true; b.style.display = "none"; });
+    hoja.querySelector(".mz-paisaje")?.remove();
+    menu.before(lobby);
+  }
+  let visto = false;
+  $("btnModoMazmorra").addEventListener("click", () => {
+    const hoja = document.getElementById("mzHoja");
+    if (!hoja) return;
+    if (!visto) { visto = true; new MutationObserver(() => transformar(hoja)).observe(hoja, { childList: true, subtree: true }); }
+    transformar(hoja);
+  });
+})();
+</script>
 </body>
 </html>
