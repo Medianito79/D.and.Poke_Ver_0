@@ -35274,11 +35274,21 @@ if (window.BroadcastChannel) (() => {
   const canal = new BroadcastChannel("dpAnim"), base = animarAtaque, vistas = new Map();
   animarAtaque = function (att, m, objetivos, remoto, deCanal) {
     const clave = [estado.tabAct, att.id, m.n, objetivos.map(t => t.id)].join("|");
-    if (remoto && Date.now() - (vistas.get(clave) || 0) < 1500) return;   // ya llegó por el otro camino
+    if (remoto && Date.now() - (vistas.get(clave) || 0) < 3000) return;   // ya llegó por el otro camino
     vistas.set(clave, Date.now());
+    if (!remoto) { estado.fxAtaque = { id: Date.now() + "-" + Math.random(), tb: estado.tabAct, a: att.id, m: { n: m.n, el: m.el, c: m.c, ar: m.ar }, o: objetivos.map(t => t.id) }; vistoFx = estado.fxAtaque.id; setTimeout(guardar, 0); }
     if (!deCanal) canal.postMessage({ tb: estado.tabAct, a: att.id, m: { n: m.n, el: m.el, c: m.c, ar: m.ar }, o: objetivos.map(t => t.id), z: zonaAtaque ? Array.from(zonaAtaque) : null, zc: zonaCentro && { x: zonaCentro.x, y: zonaCentro.y }, zl: zonaLinea && { ...zonaLinea } });
     return base.call(this, att, m, objetivos, remoto);
   };
+  // Segundo camino: la animación viaja dentro del estado de la partida, que sí llega a todos
+  let vistoFx = estado.fxAtaque && estado.fxAtaque.id;
+  setInterval(() => {
+    const d = estado.fxAtaque; if (!d || d.id === vistoFx) return;
+    vistoFx = d.id;
+    const att = d.tb === estado.tabAct && buscar(d.a);
+    avisoAnim(att ? "recibida con el estado" : "descartada: aquí se ve otro tablero o falta el atacante");
+    if (att) animarAtaque(att, d.m, d.o.map(id => buscar(id)).filter(Boolean), true, true);
+  }, 200);
   canal.onmessage = ({ data: d }) => setTimeout(() => {               // espera a que llegue el estado del tablero
     const att = d.tb === estado.tabAct && buscar(d.a); if (!att) return;
     const z = zonaAtaque, c = zonaCentro, l = zonaLinea;
@@ -35287,12 +35297,12 @@ if (window.BroadcastChannel) (() => {
   }, 150);
 })();
 </script>
-<div style="position:fixed;right:6px;bottom:4px;z-index:99;font:11px system-ui;color:#fff;background:#000a;padding:1px 6px;border-radius:4px;pointer-events:none" id="diagAnim">diagnóstico 1</div>
+<div style="position:fixed;right:6px;bottom:4px;z-index:99;font:11px system-ui;color:#fff;background:#000a;padding:1px 6px;border-radius:4px;pointer-events:none" id="diagAnim">diagnóstico 2</div>
 <script>
 // Diagnóstico temporal de animaciones en multijugador
 function avisoAnim(texto) {
   const d = document.getElementById("diagAnim");
-  d.textContent = "diagnóstico 1 · animación " + texto;
+  d.textContent = "diagnóstico 2 · animación " + texto;
 }
 </script>
 </body>
