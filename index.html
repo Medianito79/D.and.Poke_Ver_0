@@ -11223,6 +11223,8 @@ function conTiposPropios(att, m) {
 }
 const multMov = (m, def) => multTipo(m.el, def) * (m.el2 ? multTipo(m.el2, def) : 1);
 const tiposMov = m => m.el2 ? `${m.el} + ${m.el2}` : m.el;
+const elsMov = m => [m.el, m.el2].filter(Boolean);
+const esTipo = (m, x) => !!x && elsMov(m).some(e => sinTilde(e) === sinTilde(x));   // ¿es el ataque de ese tipo? (cualquiera de los dos)
 const multTipo = (tipoAtq, def) => {
   const suelo = gravedadActiva() || (def.est && def.est.derribado) || objTiene(def, "bola ferrea");      // Bola férrea y Gravedad: como derribado (la Tierra golpea a Volador)
   let base = tiposDef(def).reduce((m, t) => m * (tipoAtq === "Tierra" && t === "Volador" && suelo ? 1 : (((TIPOS[tipoAtq] || {})[t]) ?? 1)), 1);
@@ -11289,7 +11291,7 @@ function rangoDano(att, m, obj) {
   const fm = E.mult ? seguro(() => E.mult(att, m, t), nada) : nada, fo = seguro(() => objMult(att, m, t, mt), nada), fh = seguro(() => habMult(att, m, t, mt), nada);
   const fv = obj && vigente(t, "velo") ? 2 / 3 : 1;
   const rompe = obj && habAct(att) === "turbotaladro" && esContacto(att, m) && t.est && t.est.protegido ? 0.25 : 1;
-  const fe = fm.f * factorCampo(m).f * factorClima(m, t).f * (m.el === "Electrico" && tiene(att, "cargado") ? 2 : 1) * fv * refuerzo * fo.f * fh.f * rompe;
+  const fe = fm.f * factorCampo(m).f * factorClima(m, t).f * (esTipo(m, "Electrico") && tiene(att, "cargado") ? 2 : 1) * fv * refuerzo * fo.f * fh.f * rompe;
   const vsFis = (m.c === "FIS" || E.vsDefensa) !== hayCampo("zona extrana"), D = obj && (E.ignoraDef || ["directo al alma", "ignorante"].includes(habAct(att))) ? defensasBase(t) : t;
   const red = !obj || pokemonModo() || habAct(att) === "perforacion" ? 0 : reduccionClima(m, t, vsFis ? D.rF : D.rE, vsFis);
   const pantalla = obj && (m.c === "FIS" ? reflejoActivo(t) : m.c === "ESP" ? pantallaLuzActiva(t) : false) ? 0.75 : 1;
@@ -12204,7 +12206,7 @@ function factorClima(m, t) {                           // multiplicador del clim
   if (objTiene(t, "parasol multiuso")) return { f: 1, txt: "" };                   // Parasol multiuso: inmune a los efectos del clima
   const c = climaNombre(), f = [], tx = [], el = sinTilde(m.el);
   const fuentes = [...(c !== "despejado" ? [{ k: c, n: CLIMAS[estado.clima].n }] : []), ...camposActivos()];
-  fuentes.forEach(x => { const ft = (CLIMA_TIPO[x.k] || {})[el]; if (ft != null) { f.push(ft); tx.push(`${ft} (${x.n}: tipo ${m.el})`); } });
+  fuentes.forEach(x => elsMov(m).forEach(e => { const ft = (CLIMA_TIPO[x.k] || {})[sinTilde(e)]; if (ft != null) { f.push(ft); tx.push(`${ft} (${x.n}: tipo ${e})`); } }));
   if (hayCampo("campo de hierba") && /^(terremoto|magnitud|terratemblor)$/.test(sinTilde(m.n))) { f.push(0.5); tx.push("0.5 (Campo de hierba: sismos −50%)"); }
   if (/^(rayo solar|cuchilla solar)$/.test(sinTilde(m.n)) && /^(lluvia|diluvio|tormenta|nieve|ventisca|niebla)$/.test(c)) { f.push(0.5); tx.push(`0.5 (${CLIMAS[estado.clima].n}: −50%)`); }
   return { f: f.reduce((a, b) => a * b, 1), txt: tx.join(" × ") };
@@ -12253,8 +12255,8 @@ function intercambiarBasePropia(t, i, j, nombre) {
   log(`🔄 <b>${esc(nombre)}</b> intercambia Ataque y Defensa base de ${esc(t.nombre)}.`, true);
 }
 function factorCampo(m) {                              // Hidrochorro: los ataques de tipo fuego pierden la mitad de la potencia mientras dura
-  if (m.el === "Fuego" && estado.chorro && (estado.ronda || 1) <= estado.chorro) return { f: 0.5, txt: "0.5 (Hidrochorro: tipo fuego −50%)" };
-  if (m.el === "Electrico" && estado.lodo && (estado.ronda || 1) <= estado.lodo.hasta) return { f: 0.5, txt: "0.5 (Chapoteo lodo: tipo eléctrico −50%)" };
+  if (esTipo(m, "Fuego") && estado.chorro && (estado.ronda || 1) <= estado.chorro) return { f: 0.5, txt: "0.5 (Hidrochorro: tipo fuego −50%)" };
+  if (esTipo(m, "Electrico") && estado.lodo && (estado.ronda || 1) <= estado.lodo.hasta) return { f: 0.5, txt: "0.5 (Chapoteo lodo: tipo eléctrico −50%)" };
   return { f: 1, txt: "" };
 }
 const atacaAntes = (att, t) => {                       // el objetivo todavía no ha actuado en esta ronda
@@ -14552,7 +14554,7 @@ function movVisto(att, m) {
   if (m.el === "Normal" && /^piel (acerrica|celeste|dragontina|feerica|electrica|helada)$/.test(a)) return m;   // manda la habilidad
   return m.el === "Normal" || a === "normalidad" ? { ...m, el: tera } : m;
 }
-const claseTera = (att, base) => base && att && att.f && att.f.teraOn && movVisto(att, base).el !== base.el ? " mvtera" : "";
+const claseTera = (att, base) => base && att && att.f && att.f.teraOn && !esDoble(base) && movVisto(att, base).el !== base.el ? " mvtera" : "";
 function tipoEfectivo(att, m) {
   if (esDoble(m) && att && (att.tipos || []).some(Boolean)) return conTiposPropios(att, m);   // nada cambia sus tipos
   m = habTipoMov(att, m);
@@ -16171,7 +16173,7 @@ function resolverBase(att, m, objetivos, nota) {
     dibujar(); return cerrarUso(att, m, { fallo });
   }
   if (E.danoFijo) return resolverDanoFijo(att, m, objetivos, E);
-  const cargaOn = m.el === "Electrico" && tiene(att, "cargado");                        // Carga: el siguiente ataque eléctrico hace el doble
+  const cargaOn = esTipo(m, "Electrico") && tiene(att, "cargado");                        // Carga: el siguiente ataque eléctrico hace el doble
   const golpeados = [], okIds = new Set();
   let perdido = 0;                                                       // vida que han perdido en total los golpeados (para Chupavidas, Envite acuático...)
   const rd = ponderar(tirarDado(`${i.golpes}d${i.caras}`), E.pesos), crudoBase = rd.total + i.fijo, quemaFis = quemaduraResta(att, m), base = quemaFis ? Math.floor(crudoBase / 2) : crudoBase;
@@ -16242,7 +16244,7 @@ function resolverBase(att, m, objetivos, nota) {
     }
     if (!golpeados.includes(t)) golpeados.push(t);
     if (muro && t.espejo) { delete t.espejo; log(`🪞 El espejo mágico de ${esc(t.nombre)} defiende este ataque especial con su defensa física y se rompe.`, true); } else if (muro) { t.muroTurno = t.nTurnos || 0; log(`🧱 ${habPre(t)}: defiende este ataque especial con su defensa física.`, true); }
-    if (m.el === "Luz" && t.est && t.est.cargando && ["Cuchilla solar", "Rayo solar"].includes(t.est.cargando.mov)) {
+    if (esTipo(m, "Luz") && t.est && t.est.cargando && ["Cuchilla solar", "Rayo solar"].includes(t.est.cargando.mov)) {
       t.est.cargando.instantanea = true;
       log(`☀️ ${esc(t.nombre)} recibe un ataque de Luz: su siguiente <b>${esc(t.est.cargando.mov)}</b> será instantáneo.`, true);
     }
@@ -18875,7 +18877,7 @@ function estimarGolpe(a, t) {
   const fo = objMult(att, m, t, mt), fh = habMult(att, m, t, mt), fm = E.mult ? E.mult(att, m, t) : null;
   const rompe = habAct(att) === "turbotaladro" && esContacto(att, m) && t.est && t.est.protegido ? 0.25 : 1;
   const spread = pkm && objetivos.filter(o => !mismoBando(o, att)).length > 1 ? 0.75 : 1;
-  const fe = (fm ? fm.f : 1) * factorCampo(m).f * factorClima(m, t).f * (m.el === "Electrico" && tiene(att, "cargado") ? 2 : 1) * refuerzo * fo.f * fh.f * rompe * spread;
+  const fe = (fm ? fm.f : 1) * factorCampo(m).f * factorClima(m, t).f * (esTipo(m, "Electrico") && tiene(att, "cargado") ? 2 : 1) * refuerzo * fo.f * fh.f * rompe * spread;
   const final = (base, crit) => {
     const bruto = Math.floor(base * mt * (crit ? (pkm ? 1.5 : cdEf(att, m)) : 1) * fe * (!crit && vigente(t, "velo") ? 2 / 3 : 1));
     const pantalla = !crit && (m.c === "FIS" ? reflejoActivo(t) : m.c === "ESP" ? pantallaLuzActiva(t) : false) ? 0.75 : 1;
@@ -19328,7 +19330,7 @@ function detalleAplicar(m, at) {
     alc ? dato("Alcance", esc(alc)) : "",
     m.o ? dato("Defensa", m.o === "Magi" ? "mágica" : "física", "Contra qué FA tira") : ""
   ].filter(Boolean).join("");
-  return `<div class="zn-d"><div class="zn-chips">${chips([me.el || m.el].filter(Boolean))}<span class="cat ${cat[0]}">${cat[1]}</span></div>`
+  return `<div class="zn-d"><div class="zn-chips">${chips(elsMov(me))}<span class="cat ${cat[0]}">${cat[1]}</span></div>`
     + (datos ? `<div class="zn-datos">${datos}</div>` : "")
     + (sinEfecto(me.e) ? "" : `<div class="zn-ef">${esc(textoEfecto(me))}</div>`) + `</div>`;
 }
@@ -23209,24 +23211,25 @@ function fichaEf(t) {
 }   // ficha con el efecto del objeto
 
 function objMult(att, m, t, mt) {                      // multiplicador de daño por los objetos de atacante y defensor
+  const es = x => esTipo(m, x);
   let f = 1, gema = false; const txt = [], a = objActivo(att), d = objActivo(t), el = sinTilde(m.el); let resiste = false;
   if (a) {
-    if (OBJ_TIPO[a] === el) { f *= 1.2; txt.push(`1.2 (${objNombre(att)}: tipo ${m.el} +20%)`); }
-    if (a === "diamansfera" && nombreCrit(att).includes("dialga") && (el === "acero" || el === "dragon")) { f *= 1.2; txt.push(`1.2 (${objNombre(att)}: tipo ${m.el} +20%)`); }
+    if (es(OBJ_TIPO[a])) { f *= 1.2; txt.push(`1.2 (${objNombre(att)}: tipo ${m.el} +20%)`); }
+    if (a === "diamansfera" && nombreCrit(att).includes("dialga") && (es("acero") || es("dragon"))) { f *= 1.2; txt.push(`1.2 (${objNombre(att)}: tipo ${m.el} +20%)`); }
     if (a === "cinta fuerte" && m.c === "FIS") { f *= 1.1; txt.push(`1.1 (${objNombre(att)}: físicos +10%)`); }
     if (a === "gafas especiales" && m.c === "ESP") { f *= 1.1; txt.push(`1.1 (${objNombre(att)}: especiales +10%)`); }
     if (a === "cinta eleccion" && m.c === "FIS") { f *= 2; txt.push(`2 (${objNombre(att)}: físicos ×2)`); }
     if (a === "gafas eleccion" && m.c === "ESP") { f *= 2; txt.push(`2 (${objNombre(att)}: especiales ×2)`); }
-    const g = /^gema (.+)$/.exec(a); if (g && g[1] === el) { f *= 2; gema = true; txt.push(`2 (${objNombre(att)}: duplica este ataque)`); }
+    const g = /^gema (.+)$/.exec(a); if (g && es(g[1])) { f *= 2; gema = true; txt.push(`2 (${objNombre(att)}: duplica este ataque)`); }
     const sp = OBJ_ESPECIE[a];
-    if (sp && sp[0].some(n => nombreCrit(att).includes(n)) && (!sp[1] || sp[1].includes(el))) { f *= sp[2]; txt.push(`${sp[2]} (${objNombre(att)}: +${Math.round((sp[2] - 1) * 100)}%)`); }
+    if (sp && sp[0].some(n => nombreCrit(att).includes(n)) && (!sp[1] || sp[1].some(es))) { f *= sp[2]; txt.push(`${sp[2]} (${objNombre(att)}: +${Math.round((sp[2] - 1) * 100)}%)`); }
     if (a === "guante de boxeo" && esPuno(m)) { f *= 1.2; txt.push(`1.2 (${objNombre(att)}: puños +20%)`); }
     if (a === "vidasfera") { f *= 1.5; txt.push(`1.5 (${objNombre(att)}: +50%)`); }
     if (a === "metronomo" && att.ult === m.n && att.seg > 0) { const b = 1 + 0.2 * Math.min(att.seg, 3); f *= b; txt.push(`${+b.toFixed(1)} (Metrónomo: ${att.seg} uso(s) seguido(s))`); }
     if (a === "cinta experto" && mt > 1) { f *= 1.2; txt.push(`1.2 (${objNombre(att)}: supereficaz +20%)`); }
   }
   if (d) {
-    if (OBJ_RESIST[d] === el && mt > 1) { f *= 0.5; resiste = true; txt.push(`0.5 (${objNombre(t)}: mitad de daño supereficaz de tipo ${m.el})`); }
+    if (es(OBJ_RESIST[d]) && mt > 1) { f *= 0.5; resiste = true; txt.push(`0.5 (${objNombre(t)}: mitad de daño supereficaz de tipo ${m.el})`); }
     if (d === "bola luminosa" && esElectrico(t)) { f *= 1.25; txt.push(`1.25 (${objNombre(t)}: +25% de daño recibido)`); }
   }
   return { f, txt, resiste, gema };
@@ -23270,6 +23273,7 @@ function objCuraEstado(t, k) {                         // bayas que curan un est
   return `🍒 ${esc(t.nombre)} se come la ${esc(nom)}. ${curarEstados(t, [k])}`;
 }
 function objTrasGolpe(att, t, m, r) {                  // objetos que reaccionan tras un golpe que ha hecho daño (r: { dano, mt, ap, fo })
+  const es = x => esTipo(m, x);
   if (r.ap) log(`🎗 ${esc(r.ap)}.`, true);
   if (r.ap && objActivo(t) === "banda aguante") objGastar(t, "se rompe tras salvarle la vida.");
   if (r.fo && r.fo.gema) att.gemaPend = true;                                           // la gema se gasta al acabar el ataque
@@ -23292,12 +23296,12 @@ function objTrasGolpe(att, t, m, r) {                  // objetos que reaccionan
     log(cambiarEtapas(t, { st: [4], d: 2 * madura }), true); const l = ponerEstado(t, "confuso", t); if (l) log(l, true);
   }
   else if (d === "globo helio") objGastar(t, "explota con el golpe: ya no es inmune a Tierra.");
-  else if (d === "musgo brillante" && el === "agua") { objGastar(t, "+2 Defensa esp."); log(cambiarEtapas(t, { st: [4], d: 2 }), true); }
-  else if (d === "pila" && el === "electrico") { objGastar(t, "+1 Ataque."); log(cambiarEtapas(t, { st: [1], d: 1 }), true); }
-  else if (d === "tuberculo" && el === "agua") { log(`🎒 ${esc(t.nombre)} (${esc(nom)}): +1 Esp.`, true); log(cambiarEtapas(t, { st: [3], d: 1 }), true); }
+  else if (d === "musgo brillante" && es("agua")) { objGastar(t, "+2 Defensa esp."); log(cambiarEtapas(t, { st: [4], d: 2 }), true); }
+  else if (d === "pila" && es("electrico")) { objGastar(t, "+1 Ataque."); log(cambiarEtapas(t, { st: [1], d: 1 }), true); }
+  else if (d === "tuberculo" && es("agua")) { log(`🎒 ${esc(t.nombre)} (${esc(nom)}): +1 Esp.`, true); log(cambiarEtapas(t, { st: [3], d: 1 }), true); }
   else if (d === "seguro debilidad" && r.mt > 1) { log(`🎒 ${esc(t.nombre)} (${esc(nom)}): golpe supereficaz, +2 Ataque y Ataque esp.`, true); log(cambiarEtapas(t, { st: [1, 3], d: 2 }), true); }
   else if (d === "tarjeta roja") { objGastar(t, `${esc(att.nombre)} debe ser cambiado por otro pokemon de su equipo (sustitúyelo a mano).`); }
-  else if (d === "bola de nieve" && el === "hielo") { objGastar(t, "+1 Ataque."); log(cambiarEtapas(t, { st: [1], d: 1 }), true); }
+  else if (d === "bola de nieve" && es("hielo")) { objGastar(t, "+1 Ataque."); log(cambiarEtapas(t, { st: [1], d: 1 }), true); }
 }
 function objTrasAtaque(att, m, perdido, nGolpes) {              // tras el ataque completo: Cascabel concha cura el 10 % del daño hecho
   if (att.gemaPend) { delete att.gemaPend; objGastar(att, "duplicó el daño de este ataque."); }
@@ -23373,7 +23377,7 @@ function objInicioTurno(t) {                           // al empezar el turno: R
   const golpe = objTrasGolpe; objTrasGolpe = (att, t, m, r) => {
     const huecos = OBJ_HUECOS.filter((h, k) => !k || t.f[h] || att.f[h]);
     huecos.forEach((h, k) => enHueco(att, h, () => enHueco(t, h, () => {
-      const d = objActivo(t), fo = r.fo && { ...r.fo, resiste: r.fo.resiste && OBJ_RESIST[d] === sinTilde(m.el), gema: r.fo.gema && /^gema /.test(objActivo(att)) };
+      const d = objActivo(t), fo = r.fo && { ...r.fo, resiste: r.fo.resiste && elsMov(m).some(e => OBJ_RESIST[d] === sinTilde(e)), gema: r.fo.gema && /^gema /.test(objActivo(att)) };
       golpe(att, t, m, { ...r, ap: k ? "" : r.ap, fo });
     })));
   };
@@ -23658,20 +23662,21 @@ function habPrec0(att, m) {                             // ajuste a la precisió
 }
 
 function habMult(att, m, t, mt) {                      // multiplicador de daño por las habilidades de atacante y defensor
+  const es = x => esTipo(m, x);
   let f = 1; const txt = [], a = habAct(att), d = habDef(t), el = sinTilde(m.el), c = m.c, cont = esContacto(att, m);
   const x = (k, why) => { f *= k; txt.push(`${+k.toFixed(2)} (${why})`); };
   const auraRota = vivosHab("rompeaura").length > 0;
   const ally = (h, lim) => estado.tokens.some(o => o.vida > 0 && o.id !== att.id && mismoBando(o, att) && habAct(o) === h && (!lim || distPies(att, o) <= lim));
-  if (el === "agua" && vivosHab("hidratacion yokai").length) x(2, "Hidratación: todo es débil al agua");
-  if (el === "fuego" && vivosHab("poder solar yokai").length) x(2, "Poder solar: todo es débil al fuego");
-  if (el === "hielo" && vivosHab("hielopotenciador").length) x(1.2, "Hielopotenciador: daño de Hielo +20% para todos");
+  if (es("agua") && vivosHab("hidratacion yokai").length) x(2, "Hidratación: todo es débil al agua");
+  if (es("fuego") && vivosHab("poder solar yokai").length) x(2, "Poder solar: todo es débil al fuego");
+  if (es("hielo") && vivosHab("hielopotenciador").length) x(1.2, "Hielopotenciador: daño de Hielo +20% para todos");
   if (ally("cien flexiones", 10)) x(1.15, "Cien flexiones: aliado a ≤10 pies +15%");
   if (a === "sneak attack" && tiene(att, "invisible") && !mismoBando(att, t)) x(4, "Sneak attack: ataca desde la invisibilidad ×4");
   if (a === "perforacion") x(1, "Perforación: ignora la reducción de daño por defensa");
-  if (a === "hidropotenciador" && el === "agua") x(1.2, "Hidropotenciador: agua +20%");
-  if (el === "acero" && vivosHab("alma acerada").some(o => mismoBando(o, att))) x(1.3, "Alma acerada: acero +30%");
-  if (el === "hada" && vivosHab("aura feerica").length) x(auraRota ? 0.75 : 1.3, auraRota ? "Rompeaura invierte Aura feérica" : "Aura feérica: hada +30%");
-  if (el === "siniestro" && vivosHab("aura oscura").length) x(auraRota ? 0.75 : 1.3, auraRota ? "Rompeaura invierte Aura oscura" : "Aura oscura: siniestro +30%");
+  if (a === "hidropotenciador" && es("agua")) x(1.2, "Hidropotenciador: agua +20%");
+  if (es("acero") && vivosHab("alma acerada").some(o => mismoBando(o, att))) x(1.3, "Alma acerada: acero +30%");
+  if (es("hada") && vivosHab("aura feerica").length) x(auraRota ? 0.75 : 1.3, auraRota ? "Rompeaura invierte Aura feérica" : "Aura feérica: hada +30%");
+  if (es("siniestro") && vivosHab("aura oscura").length) x(auraRota ? 0.75 : 1.3, auraRota ? "Rompeaura invierte Aura oscura" : "Aura oscura: siniestro +30%");
   if (c === "ESP" && ally("bateria")) x(1.3, "Batería: especiales de aliados +30%");
   if (ally("fuente energia", 15)) x(1.3, "Fuente energía: aliado a ≤15 pies +30%");
   if (a === "megadisparador" && RE_PULSO.test(sinTilde(m.n))) x(1.3, "Megadisparador: pulso/aura +30%");
@@ -23680,37 +23685,37 @@ function habMult(att, m, t, mt) {                      // multiplicador de daño
   if (d === "puck rock" && RE_SONIDO.test(sinTilde(m.n))) x(0.5, "Puck rock: sonido −50%");
   if (d === "antibalas" && /bomba|bola|esfera|explosion|autodestruccion|misil|canon|balin/.test(sinTilde(m.n))) x(0, "Antibalas: inmune a explosiones y balas");
   if (/explosion|autodestruccion|estallido|bomba/.test(sinTilde(m.n)) && vivosHab("humedad").length) x(0, "Humedad: inhabilita los movimientos explosivos");
-  if (d === "piel seca" && el === "fuego") x(1.5, "Piel seca: fuego +50%");
+  if (d === "piel seca" && es("fuego")) x(1.5, "Piel seca: fuego +50%");
   if (a) {
     const n = habNombre(att), bajo = att.vida <= att.vidaMax * 0.25;
-    if (a === "juego electrico" && el === "electrico") x(1.2, `${n}: eléctrico +20%`);
+    if (a === "juego electrico" && es("electrico")) x(1.2, `${n}: eléctrico +20%`);
     const alturaObjetivo = Number(medida(t, "tm"));
     if (a === "pedofilia" && alturaObjetivo > 0 && alturaObjetivo <= 1) x(1.5, `${n}: +50% contra Pokémon de hasta 1 m`);
     if ((a === "diestro" && t.x > att.x) || (a === "zurdo" && t.x < att.x)) x(1.5, `${n}: ataque por su lado ${a === "diestro" ? "derecho" : "izquierdo"} +50%`);
-    if (a === "acero templado" && el === "acero") x(1.3, `${n}: acero +30%`);
-    if (a === "crin de fuego" && el === "fuego") x(1.6, `${n}: fuego +60%`);
+    if (a === "acero templado" && es("acero")) x(1.3, `${n}: acero +30%`);
+    if (a === "crin de fuego" && es("fuego")) x(1.6, `${n}: fuego +60%`);
     if (a === "agallas" && PRIMARIOS.some(p => tiene(att, p))) x(1.5, `${n}: con estado alterado +50%`);
     if (a === "audaz" && /retroceso|usuario (recibe|revice)/.test(sinTilde(m.e))) x(1.5, `${n}: retroceso +50%`);
     if (a === "calculo final" && enCombate() && estado.tokens.filter(o => o.vida > 0 && o.id !== att.id).every(o => yaActuo(att, o))) x(3, `${n}: ataca el último ×3`);
     if (a === "cortante" && RE_CORTE.test(sinTilde(m.n))) x(1.3, `${n}: corte +30%`);
-    if (a === "mandibula dragon" && el === "dragon") x(1.5, `${n}: dragón +50%`);
+    if (a === "mandibula dragon" && es("dragon")) x(1.5, `${n}: dragón +50%`);
     if (a === "mandibula fuerte" && /^(mordisco|mordedura|colmillo|triturar|dientes|bocado)/.test(sinTilde(m.n))) x(1.3, `${n}: mordisco +30%`);
-    if (a === "mar llamas" && el === "fuego" && bajo) x(1.5, `${n}: fuego +50%`);
-    if (a === "torrente" && el === "agua" && bajo) x(1.5, `${n}: agua +50%`);
+    if (a === "mar llamas" && es("fuego") && bajo) x(1.5, `${n}: fuego +50%`);
+    if (a === "torrente" && es("agua") && bajo) x(1.5, `${n}: agua +50%`);
     if (a === "puno ferreo" && esPuno(m)) x(1.3, `${n}: puñetazo +30%`);
-    if (a === "pompa" && el === "agua") x(2, `${n}: agua ×2`);
-    if (a === "transitor" && el === "electrico") x(1.3, `${n}: eléctrico +30%`);
-    if (a === "transportarrocas" && el === "roca") x(1.3, `${n}: roca +30%`);
-    if (a === "poder arena" && climaNombre() === "tormenta de arena" && ["tierra", "acero", "roca"].includes(el)) x(1.3, `${n}: arena +30%`);
+    if (a === "pompa" && es("agua")) x(2, `${n}: agua ×2`);
+    if (a === "transitor" && es("electrico")) x(1.3, `${n}: eléctrico +30%`);
+    if (a === "transportarrocas" && es("roca")) x(1.3, `${n}: roca +30%`);
+    if (a === "poder arena" && climaNombre() === "tormenta de arena" && ["tierra", "acero", "roca"].some(es)) x(1.3, `${n}: arena +30%`);
     if (a === "garra dura" && cont) x(1.2, `${n}: contacto +20%`);
     if (a === "vigilante" && enCombate() && t.rondaCambio === (estado.ronda || 1)) x(2, `${n}: el objetivo acaba de entrar`);
-    if (a === "enjambre" && el === "bicho" && bajo) x(1.5, `${n}: bicho +50%`);
-    if (a === "espesura" && el === "planta" && bajo) x(1.5, `${n}: planta +50%`);
+    if (a === "enjambre" && es("bicho") && bajo) x(1.5, `${n}: bicho +50%`);
+    if (a === "espesura" && es("planta") && bajo) x(1.5, `${n}: planta +50%`);
     if (a === "experto" && m.d <= 60) x(1.5, `${n}: potencia ≤60 +50%`);
     if (a === "fuerza cerebral" && mt > 1) x(1.5, `${n}: supereficaz +50%`);
     if (a === "amor filial") x(1.25, `${n}: segundo golpe al 25%`);
     if (a === "cromolente" && mt > 0 && mt < 1) x(1 / mt, `${n}: poco eficaz pasa a neutro`);
-    if ((a === "dinamo" || a === "energia eolica") && att.habCarga && el === "electrico") x(2, `${n}: ataque eléctrico ×2`);
+    if ((a === "dinamo" || a === "energia eolica") && att.habCarga && es("electrico")) x(2, `${n}: ataque eléctrico ×2`);
   }
   if (d) {
     const n = habNombre(t);
@@ -23720,17 +23725,17 @@ function habMult(att, m, t, mt) {                      // multiplicador de daño
     if ((d === "armadura prisma" || d === "filtro" || d === "roca solida") && mt > 1) x(0.75, `${n}: supereficaz ×1.5 en vez de ×2`);
     if (d === "escama de hielo" && c === "ESP") x(0.5, `${n}: especiales −50%`);
     if (d === "guardia espectro" && t.vida >= t.vidaMax) x(0.5, `${n}: vida al máximo −50%`);
-    if (d === "ignifugo" && el === "fuego") x(0.5, `${n}: fuego −50%`);
+    if (d === "ignifugo" && es("fuego")) x(0.5, `${n}: fuego −50%`);
     if (d === "superguarda" && !(mt > 1)) x(0, `${n}: solo le dañan los supereficaces`);
     if (d === "telepatia" && att.id !== t.id && mismoBando(att, t)) x(0, `${n}: inmune a ataques aliados`);
     if (d === "teracaparazon" && t.vida >= t.vidaMax && mt > (pokemonModo() ? 0.5 : 2 / 3)) x((pokemonModo() ? 0.5 : 2 / 3) / mt, `${n}: vida al máximo, el golpe es poco eficaz`);
     if (d === "pelaje recio" && c === "FIS") x(0.5, `${n}: físicos −50%`);
     if (d === "peluche" && cont) x(0.5, `${n}: contacto −50%`);
-    if (d === "peluche" && el === "fuego") x(2, `${n}: débil al fuego ×2`);
-    if (d === "pompa" && el === "fuego") x(0.5, `${n}: fuego −50%`);
+    if (d === "peluche" && es("fuego")) x(2, `${n}: débil al fuego ×2`);
+    if (d === "pompa" && es("fuego")) x(0.5, `${n}: fuego −50%`);
     if (d === "multiescamas" && t.vida >= t.vidaMax) x(0.5, `${n}: vida al máximo −50%`);
-    if (d === "sebo" && (el === "fuego" || el === "hielo")) x(0.5, `${n}: fuego/hielo −50%`);
-    if (d === "sal purificadora" && el === "fantasma") x(0.5, `${n}: fantasma −50%`);
+    if (d === "sebo" && (es("fuego") || es("hielo"))) x(0.5, `${n}: fuego/hielo −50%`);
+    if (d === "sal purificadora" && es("fantasma")) x(0.5, `${n}: fantasma −50%`);
   }
   if (estado.tokens.some(o => o.vida > 0 && o.id !== t.id && mismoBando(o, t) && habAct(o) === "compiescolta" && distPies(t, o) <= 15)) x(0.8, "Compiescolta: aliado a ≤15 pies −20%");
   if (espT(t, "armadura")) x(0.5, "Blindado: −50%");
@@ -23750,16 +23755,17 @@ function atraeAtaque(att, m, objetivos, E) {           // devuelve quién se que
   if (!afectados.length) return null;
   const imanes = estado.tokens.filter(o => {
     const h = habAct(o), ab = HAB_ABSORBE[h];
-    return o.id !== att.id && o.vida > 0 && !o.oculto && h !== "levitacion" && ab && ab.tipo === el && !["sumergido", "excavando", "desaparecido"].some(k => tiene(o, k));
+    return o.id !== att.id && o.vida > 0 && !o.oculto && h !== "levitacion" && ab && esTipo(m, ab.tipo) && !["sumergido", "excavando", "desaparecido"].some(k => tiene(o, k));
   });
   const cerca = o => Math.min(...afectados.map(t => distPies(o, t)));
   return imanes.filter(o => cerca(o) <= ALCANCE_ATRAE).sort((a, b) => cerca(a) - cerca(b) || distPies(att, a) - distPies(att, b))[0] || null;
 }
 function habAnula(att, t, m, dano) {                   // absorbe el golpe (Absorbe agua, Electromotor...) o lo ignora (Disfraz, Cara de hielo)
+  const es = x => esTipo(m, x);
   const d = habDef(t), el = sinTilde(m.el), n = habNombre(t), ab = HAB_ABSORBE[d];
   if ((d === "insonoriar" || d === "insonorizar" || conHabDef(t, "insonorizar")) && RE_SONIDO.test(sinTilde(m.n))) return { txt: `${esc(t.nombre)} (Insonorizar) es inmune a los movimientos de sonido` };
   if (d === "funda" && /polvo|espora|somnifero|paralizador/.test(sinTilde(m.n))) return { txt: `${esc(t.nombre)} (${esc(n)}) no se ve afectado por polvos ni esporas` };
-  if (ab && (ab.tipo === el || m.el2 && ab.tipo === sinTilde(m.el2))) return { txt: `${esc(t.nombre)} (${esc(n)}) absorbe el ataque de tipo ${esc(m.el)}`, tras: () => {
+  if (ab && (es(ab.tipo) || m.el2 && ab.tipo === sinTilde(m.el2))) return { txt: `${esc(t.nombre)} (${esc(n)}) absorbe el ataque de tipo ${esc(m.el)}`, tras: () => {
     if (ab.cura) { if (dano > 0) curarVida(t, dano, n); } else if (ab.st != null) log(cambiarEtapas(t, { st: [ab.st], d: ab.d }), true); } };
   if (d === "cara de hielo" && !t.habUsada && dano > 0 &&
       sinTilde(CRIT[t.ci] && CRIT[t.ci].n || "").toLowerCase() === "eiscue") {
@@ -23771,6 +23777,7 @@ function habAnula(att, t, m, dano) {                   // absorbe el golpe (Abso
   return null;
 }
 function habTrasGolpe(att, t, m, r) {                  // reacciones de las habilidades tras un golpe (r: { dano, an })
+  const es = x => esTipo(m, x);
   if (r.an) { log(`🔰 ${r.an.txt}.`, true); if (r.an.tras) r.an.tras(); }
   if (!(r.dano > 0)) return;
   if (espT(att, "vampiro") && att.vida > 0) curarVida(att, Math.max(1, Math.floor(r.dano * 0.25)), "Vampirismo");
@@ -23790,9 +23797,9 @@ function habTrasGolpe(att, t, m, r) {                  // reacciones de las habi
     log(`${habPre(t)}: 50% de enamorar a ${esc(att.nombre)} al recibir daño.` + det([`Probabilidad 50%: salió ${r}`]), true);
     if (r <= 50) { const l = ponerEstado(att, "enamorado", t); if (l) log(l, true); }
   }
-  if (d === "dinamo" || (d === "energia eolica" && el === "viento")) { t.habCarga = true; log(`${habPre(t)}: su siguiente ataque eléctrico hará el doble.`, true); }
-  if (t.vida > 0 && d === "cambio color") { t.tiposOrig ||= t.tipos.slice(); t.tipos = [m.el]; log(`${habPre(t)}: pasa a ser de tipo ${esc(m.el)}.`, true); }
-  if (t.vida > 0 && d === "termoconversion" && el === "fuego") { log(`${habPre(t)}: el ataque de Fuego activa Termoconversión, +1 Ataque.`, true); log(cambiarEtapas(t, { st: [1], d: 1 }), true); }
+  if (d === "dinamo" || (d === "energia eolica" && es("viento"))) { t.habCarga = true; log(`${habPre(t)}: su siguiente ataque eléctrico hará el doble.`, true); }
+  if (t.vida > 0 && d === "cambio color") { t.tiposOrig ||= t.tipos.slice(); t.tipos = elsMov(m); log(`${habPre(t)}: pasa a ser de tipo ${esc(tiposMov(m))}.`, true); }
+  if (t.vida > 0 && d === "termoconversion" && es("fuego")) { log(`${habPre(t)}: el ataque de Fuego activa Termoconversión, +1 Ataque.`, true); log(cambiarEtapas(t, { st: [1], d: 1 }), true); }
   if (cont && t.vida > 0 && att.vida > 0 && d === "cuerpo mortal") {
     [att, t].forEach(x => { if (!tiene(x, "cantomortal")) { x.est ||= {}; x.est.cantomortal = { turnos: 3, de: t.id }; } });
     log(`${habPre(t)}: Cuerpo mortal condena a ${esc(att.nombre)} y ${esc(t.nombre)}; caerán en 3 turnos si no se retiran.`, true);
@@ -23815,11 +23822,11 @@ function habTrasGolpe(att, t, m, r) {                  // reacciones de las habi
   }
   if (t.vida > 0) {
     const sube = (sts, k, why) => { log(`${habPre(t)}: ${why}.`, true); log(cambiarEtapas(t, { st: sts, d: k }), true); };
-    if (d === "justiciero" && (el === "siniestro" || el === "fantasma")) sube([1], 1, "+1 Ataque por el ataque siniestro/fantasma");
+    if (d === "justiciero" && (es("siniestro") || es("fantasma"))) sube([1], 1, "+1 Ataque por el ataque siniestro/fantasma");
     if (d === "firmeza") sube([2], 1, "+1 Defensa al recibir un ataque");
-    if (d === "hidrorrefuerzo" && el === "agua") sube([2], 2, "+2 Defensa por el ataque de agua");
-    if (d === "combustible" && (el === "agua" || el === "fuego")) sube([5], 3, "+3 Velocidad");
-    if (d === "cobardia" && ["siniestro", "bicho", "fantasma"].includes(el)) sube([5], 1, "+1 Velocidad");
+    if (d === "hidrorrefuerzo" && es("agua")) sube([2], 2, "+2 Defensa por el ataque de agua");
+    if (d === "combustible" && (es("agua") || es("fuego"))) sube([5], 3, "+3 Velocidad");
+    if (d === "cobardia" && ["siniestro", "bicho", "fantasma"].some(es)) sube([5], 1, "+1 Velocidad");
     if (d === "armadura fragil" && m.c === "FIS") { sube([2], -1, "−1 Defensa"); log(cambiarEtapas(t, { st: [5], d: 1 }), true); }
   }
   if (a === "cadena toxica" && t.vida > 0) {
@@ -23833,7 +23840,7 @@ function habTrasGolpe(att, t, m, r) {                  // reacciones de las habi
   }
 }
 function habTrasAtaque(att, m) {                       // tras un ataque: se gasta la carga de Dinamo / Energía eólica
-  if (att.habCarga && sinTilde(m.el) === "electrico") { delete att.habCarga; log(`${habPre(att)}: gasta la carga eléctrica.`, true); }
+  if (att.habCarga && esTipo(m, "Electrico")) { delete att.habCarga; log(`${habPre(att)}: gasta la carga eléctrica.`, true); }
 }
 function habNoBaja(t, e, att) {                        // habilidades que impiden (o reflejan) que le bajen estadísticas
   const h = habDef(t); if (!h) return "";
@@ -23976,7 +23983,7 @@ const statAlta = t => { const s = (CRIT[t.ci] && CRIT[t.ci].s) || []; let b = 1;
 
 function habTipoMov(att, m) {                          // Líbero/Mutatipo, pieles, Normalidad, Voz fluida y Potencia bruta
   const a = habAct(att); if (!a || !m) return m;
-  if ((a === "libero" || a === "mutatipo") && !att.habLib && m.el) { att.habLib = true; att.tiposOrig ||= att.tipos.slice(); att.tipos = [m.el]; log(`${habPre(att)}: pasa a ser de tipo ${esc(m.el)} (el de su primer movimiento).`, true); }
+  if ((a === "libero" || a === "mutatipo") && !att.habLib && m.el) { att.habLib = true; att.tiposOrig ||= att.tipos.slice(); att.tipos = elsMov(m); log(`${habPre(att)}: pasa a ser de tipo ${esc(tiposMov(m))} (el de su primer movimiento).`, true); }
   if (!HACEN_DANO.includes(m.c) || !(m.d > 0)) return m;
   if (a === "piel acerrica" && m.el === "Normal") { log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Acero.`, true); return { ...m, el: "Acero" }; }
   if (a === "luz divina" && m.el === "Siniestro") { log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Luz y hace 50% más de daño.`, true); return { ...m, el: "Luz", d: m.d * 1.5 }; }
@@ -24239,7 +24246,7 @@ function tarjetaSel(s) {
     .map(([g, titulo, filas]) => [g, titulo, filas.filter(([k]) => efec[k].length)]).filter(x => x[2].length);
   const efecHtml = gruposEfec.length ? `<section class="fs-sec"><h3 class="fs-tit"><i>🛡️</i>Debilidades y resistencias</h3><div class="fs-mat">${gruposEfec.map(([g, titulo, filas]) =>
     `<div class="fs-grupo ${g}"><h4>${titulo}</h4>${filas.map(([k, m]) => `<div class="ef-${k}"><b>${m}</b><div>${chips(efec[k])}</div></div>`).join("")}</div>`).join("")}</div></section>` : "";
-  const mvConoc = (Array.isArray(s.f.mv) ? s.f.mv : []).filter(Boolean).map(n => { const i = indiceMov(s, n), m = i != null ? movVisto(s, MOV[i]) : null; const no = i != null && !enExploracion() ? motivoNoUsable(s, i) : ""; return `<span class="fs-mv${i != null ? claseTera(s, MOV[i]) : ""}${no ? " mv-no" : ""}"${no ? ` title="${esc(no)}"` : ""} style="--tp:${m ? colTipo(m.el) : "#666"}">${esc(n)}${m && m.d ? `<small>${m.d}</small>` : ""}</span>`; }).join("");
+  const mvConoc = (Array.isArray(s.f.mv) ? s.f.mv : []).filter(Boolean).map(n => { const i = indiceMov(s, n), m = i != null ? movVisto(s, MOV[i]) : null; const no = i != null && !enExploracion() ? motivoNoUsable(s, i) : ""; return `<span class="fs-mv${i != null ? claseTera(s, MOV[i]) : ""}${no ? " mv-no" : ""}"${no ? ` title="${esc(no)}"` : ""} style="--tp:${m ? colTipo(m.el) : "#666"}">${esc(n)}${m && m.el2 ? `<small>${esc(tiposMov(m))}</small>` : ""}${m && m.d ? `<small>${m.d}</small>` : ""}</span>`; }).join("");
   const mvHtml = mvConoc ? `<section class="fs-sec"><h3 class="fs-tit"><i>⚔️</i>Ataques de la ficha</h3><div class="fs-mvs">${mvConoc}</div></section>` : "";
   return `<div class="fs-ancha${s.f.teraOn && s.f.tera ? ' tera' : ''}${s.mega ? ' mega' : ''}" style="${estiloTipos(s.tipos)};--eq:${colorEq(s)}${s.f.teraOn && s.f.tera ? `;--tera:${COLOR[s.f.tera] || "#fff"}` : ""}"><div class="fs-izq"><div class="fs-c fs-c1"><section class="fs-sec fs-hero"><div class="fs-cab" style="${estiloTipos(s.tipos)}">
       <div class="fs-emb" style="background:${colorToken(s)};border-color:${colorEq(s)}${emb.length > 2 ? ";font-size:13px" : ""}">${esc(emb)}</div>
@@ -24306,7 +24313,7 @@ function listarRapido() {                                 // acceso rápido a lo
     const acc = accionesMov(t, i, "rapido"), uso = estadoUso(t, i);
     return `<div class="aq-card${acc.n ? " pend" : ""}${claseTera(t, MOV[i])}${uso.clase}" style="--tp:${COLOR[m.el] || "#666666"}"><button type="button" class="aq" data-i="${i}" title="${esc(m.n)}${ef ? " — " + ef : ""}">
       <span class="aq-top"><span class="aq-nom">${esc(m.n)}</span>${rango ? `<span class="aq-dado" title="Daño mínimo / máximo con tus bonos y penalizaciones, sin contar el objetivo ni críticos (tirada ${dado})">${rango}</span>` : ""}</span>${uso.html}
-      <span class="aq-tags">${m.el ? `<span class="aq-tipo">${esc(m.el)}</span>` : ""}<span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}${area}</span>
+      <span class="aq-tags">${elsMov(m).map(x => `<span class="aq-tipo" style="--tp:${COLOR[x] || "#666666"}">${esc(x)}</span>`).join("")}<span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}${area}</span>
       ${pot || prec ? `<span class="aq-datos">${pot}${prec}${textoCrit(t, m)}</span>` : ""}${ef ? `<span class="aq-ef">${ef}</span>` : ""}</button>${acc.html}</div>`;
   }).join("");
   const zonas = estado.areas.filter(a => a.att === t.id && a.donde === "rapido" && !idx.includes(a.mi)).map(tarjetaZona).join("") + (confAqui(t, null, "rapido") && !idx.includes(estado.confUsr.mi) ? tarjetaConf(estado.confUsr) : "");
@@ -24568,17 +24575,17 @@ function pintarSelMov(t) {
   const elegidos = t.f.mv.filter(Boolean), lleno = t.f.mv.every(Boolean);
   $("smHuecos").innerHTML = t.f.mv.map((n, i) => {
     if (!n) return `<div class="sm-hueco vacio">Hueco ${i + 1}</div>`;
-    const j = indiceMov(t, n), m = j == null ? null : MOV[j];
+    const j = indiceMov(t, n), m = j == null ? null : movVisto(t, MOV[j]);
     return `<button type="button" class="sm-hueco" data-sm-quitar="${i}" style="--tp:${m ? colTipo(m.el) : "#666"}" aria-label="Quitar ${esc(n)}">
-      <span><b>${esc(n)}</b><small>${m ? esc([esGenerico(t) ? nombreOrigenMov(origenMov(m)) : "", m.el, smDado(infoMov(t, m)) || (CAT[m.c] || ["", m.c])[1]].filter(Boolean).join(", ")) : "No está en la hoja"}</small></span><span aria-hidden="true">✕</span></button>`;
+      <span><b>${esc(n)}</b><small>${m ? esc([esGenerico(t) ? nombreOrigenMov(origenMov(MOV[j])) : "", tiposMov(m), smDado(infoMov(t, m)) || (CAT[m.c] || ["", m.c])[1]].filter(Boolean).join(", ")) : "No está en la hoja"}</small></span><span aria-hidden="true">✕</span></button>`;
   }).join("");
   const todos = movsDeFicha(t);
-  const tipos = [...new Set(todos.map(m => m.el).filter(Boolean))].sort();
+  const tipos = [...new Set(todos.flatMap(m => elsMov(movVisto(t, m))))].sort();
   if (!tipos.includes(sm.tipo)) sm.tipo = "";
   $("smTipo").innerHTML = `<option value="">Todos los tipos</option>` + tipos.map(x => `<option${x === sm.tipo ? " selected" : ""}>${esc(x)}</option>`).join("");
   $("smCats").innerHTML = [["", "Todos"], ["FIS", "Físicos"], ["ESP", "Especiales"], ["otro", "Otros"]].map(([v, n]) => `<button type="button" data-sm-cat="${v}" aria-pressed="${sm.cat === v}">${n}</button>`).join("");
   const q = sinTilde(sm.q.trim());
-  const filas = todos.filter(m => (!sm.cat || smGrupo(m) === sm.cat) && (!sm.tipo || m.el === sm.tipo) && (!sm.rol || categoriasAtaque(m).includes(sm.rol)) && (!q || sinTilde(m.n + " " + (m.e || "")).includes(q)))
+  const filas = todos.filter(m => (!sm.cat || smGrupo(m) === sm.cat) && (!sm.tipo || elsMov(movVisto(t, m)).includes(sm.tipo)) && (!sm.rol || categoriasAtaque(m).includes(sm.rol)) && (!q || sinTilde(m.n + " " + (m.e || "")).includes(q)))
     .map(m => ({ m, inf: infoMov(t, m) }));
   const media = x => x.inf.da ? x.inf.golpes * (x.inf.caras + 1) / 2 + x.inf.fijo : -1e9;
   filas.sort((a, b) => (sm.orden === "dano" ? media(b) - media(a) : sm.orden === "prec" ? (b.m.pc || 0) - (a.m.pc || 0) : 0) || a.m.n.localeCompare(b.m.n, "es"));
@@ -24594,8 +24601,8 @@ function pintarSelMov(t) {
   const html = filas.slice(0, max).map(({ m, inf }) => {
     const mi = indiceMov(t, m.n, origenMov(m)), elegido = t.f.mv.indexOf(m.n);
     const on = elegido >= 0 && indiceMov(t, m.n) === mi, cat = CAT[m.c] || ["est", m.c], origen = esGenerico(t) ? nombreOrigenMov(origenMov(m)) : "";
-    const meta = [m.el, m.pc >= 999 ? "No falla" : m.pc > 0 ? `Precisión ${textoPrec(m, t)}` : "", m.alcMov ? "Alcance según movimiento" + (m.alcFactor > 1 ? " ×" + m.alcFactor : "") : m.a1 > 0 ? `${m.a1} pies` : "", m.ar].filter(Boolean).join(", ");
-    return `<button type="button" class="sm-fila" data-ficha-mov="${esc(m.n)}" data-ficha-origen="${esc(origenMov(m))}" aria-pressed="${on}" aria-disabled="${!on && lleno && !(esGenerico(t) && elegido >= 0)}" style="--tp:${colTipo(m.el)}">
+    const meta = [tiposMov(movVisto(t, m)), m.pc >= 999 ? "No falla" : m.pc > 0 ? `Precisión ${textoPrec(m, t)}` : "", m.alcMov ? "Alcance según movimiento" + (m.alcFactor > 1 ? " ×" + m.alcFactor : "") : m.a1 > 0 ? `${m.a1} pies` : "", m.ar].filter(Boolean).join(", ");
+    return `<button type="button" class="sm-fila" data-ficha-mov="${esc(m.n)}" data-ficha-origen="${esc(origenMov(m))}" aria-pressed="${on}" aria-disabled="${!on && lleno && !(esGenerico(t) && elegido >= 0)}" style="--tp:${colTipo(movVisto(t, m).el)}">
       <span class="sm-marca" aria-hidden="true">${on ? "✓" : "+"}</span>
       <span><span class="sm-n"><b>${esc(m.n)}</b><span class="cat ${cat[0]}">${cat[1]}</span>${origen ? `<small>${origen}</small>` : ""}${catsMovHtml(m)}</span><span class="sm-meta">${esc(meta)}</span>${sinEfecto(m.e) ? "" : `<span class="sm-ef" title="${esc(textoEfecto(m))}">${esc(textoEfecto(m))}</span>`}</span>
       <span class="sm-dado" title="Tirada de daño">${smDado(inf)}</span></button>`;
@@ -29446,7 +29453,7 @@ function dpCpuDanoEsperado(att, move, target) {
   const reduccion = habAct(att) === "perforacion" ? 0 : reduccionClima(m, target, vsFis ? defensa.rF : defensa.rE, vsFis);
   const objeto = objMult(att, m, target, mt), habilidad = habMult(att, m, target, mt), mult = E.mult ? E.mult(att, m, target) : null;
   const campo = factorCampo(m), clima = factorClima(m, target), velo = vigente(target, "velo") ? 2 / 3 : 1;
-  const cargado = m.el === "Electrico" && tiene(att, "cargado") ? 2 : 1;
+  const cargado = esTipo(m, "Electrico") && tiene(att, "cargado") ? 2 : 1;
   const quemado = quemaduraResta(att, m) ? 0.5 : 1;
   let dano = Math.max(0, media * info.stab * mt * (1 - reduccion) * objeto.f * habilidad.f *
     (mult ? mult.f : 1) * campo.f * clima.f * velo * cargado * refuerzo * quemado);
@@ -33488,7 +33495,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   const habMultBase = habMult;
   habMult = function (att, m, t, mt) {
     const r = habMultBase.apply(this, arguments);
-    if (t && conHabDef(t, "resistencia siniestro y veneno") && ["siniestro", "veneno"].includes(sinTilde(m.el))) { r.f *= 0.5; r.txt.push("0.5 (resistencia a siniestro y veneno)"); }
+    if (t && conHabDef(t, "resistencia siniestro y veneno") && (esTipo(m, "Siniestro") || esTipo(m, "Veneno"))) { r.f *= 0.5; r.txt.push("0.5 (resistencia a siniestro y veneno)"); }
     const w = armaDe(att, m); if (!w) return r;
     const i = att.f.pf.armas.indexOf(w), base = Math.max(1, media(w.dado) + calculo(att.f.pf).armas[i].dmg);
     let extra = 0; const por = [];
