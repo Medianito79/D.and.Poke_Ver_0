@@ -21802,7 +21802,7 @@ $("btnReset").onclick = () => {
 var red = { rol: null, peer: null, conns: new Map(), pend: new Map(), host: null, miJug: null, codigo: "", ultimo: "", t: null, cola: [], recibiendoLog: false, lista: [] };
 const PEERJS = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
 const LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const PREFIJO = window.MODO_POKEMON ? "coop-pk-" : "coop-";
+const PREFIJO = "coop-";
 // STUN siempre; el TURN es el del panel o, si está vacío, TURN_FIJO (así los jugadores no tienen que escribir nada). Ej.: urls: ["turn:servidor:80", "turns:servidor:443"]
 const CLAVE_RED = "coopRed", TURN_FIJO = { urls: [], username: "", credential: "" };
 let ajRed = { modo: "local", url: "", user: "", clave: "" };
@@ -28438,6 +28438,151 @@ const DP_ROGUE_EVENTOS = {
   cofre: { icono: "🎁", titulo: "Cofre abandonado", texto: "Demasiado bonito para estar aquí.",
     opciones: [["Abrirlo", "65%: 150 monedas. 35%: es un mímico y cada Pokémon pierde un 25% de PS."], ["No tocarlo", "No ocurre nada."]] }
 };
+Object.assign(DP_ROGUE_RELIQUIAS, {
+  hoguera: { n: "🔥 Hoguera portátil", d: "Al empezar cada combate tu equipo recupera un 10% de PS." },
+  trampa: { n: "🪤 Cepo", d: "Los rivales (salvo jefes) empiezan con un 10% menos de PS." },
+  cofrecito: { n: "💎 Gema brillante", d: "Cada victoria da 40 monedas extra." }
+});
+Object.assign(DP_ROGUE_MUTADORES, {
+  espejo: { n: "🪞 Combate espejo", d: "Os enfrentáis a copias de vuestro equipo. Monedas x1,5.", espejo: true, paga: 1.5, min: 4 },
+  enjambre: { n: "🐝 Enjambre", d: "Una sola especie, más numerosa y algo más débil. Monedas x1,5.", enjambre: true, paga: 1.5, min: 3 },
+  titan: { n: "🗿 Titán salvaje", d: "Un único rival gigante. Monedas x2.", titan: true, paga: 2, min: 4 },
+  elite: { n: "⭐ Escuadrón de élite", d: "Todos los rivales tienen un estado especial. Monedas x1,8.", elite: true, paga: 1.8, min: 7 },
+  frenesi: { n: "😡 Frenesí", d: "Rivales con Furia. Monedas x1,4.", sp: "furia", paga: 1.4, min: 5 },
+  nocturno: { n: "🦇 Noche vampírica", d: "Rivales con Vampirismo. Monedas x1,4.", sp: "vampiro", paga: 1.4, min: 5 },
+  zarzal: { n: "🌵 Piel de espinas", d: "Rivales con Espinas. Monedas x1,4.", sp: "espinas", paga: 1.4, min: 5 },
+  emboscada: { n: "🌫️ Emboscada", d: "Empezáis con un 10% menos de PS. Monedas x1,6.", propio: 0.1, paga: 1.6, min: 6 }
+});
+const ev2 = (icono, titulo, texto, si, desc, efecto, coste) => ({ icono, titulo, texto, efecto, coste, opciones: [[si, desc], ["Seguir adelante", "Combate normal."]] });
+Object.assign(DP_ROGUE_EVENTOS, {
+  enfermera: ev2("💉", "Enfermera ambulante", "«Os veo cansados».", "Pagar 70", "Los que siguen en pie recuperan todos sus PS.",
+    (g, h) => { if (h.pagar(70)) h.cada((t, m) => { if (m.hp > 0) t.vida = m.maxHp; }); }, 70),
+  pozo: ev2("🪙", "Pozo de los deseos", "Se oye un eco al fondo.", "Tirar 50", "Puede curar, devolver 160 monedas, dar una reliquia (raro) o nada.",
+    (g, h) => { if (!h.pagar(50)) return; const r = Math.random(); if (r < 0.35) h.cada((t, m) => { if (m.hp > 0) t.vida = m.maxHp; }); else if (r < 0.65) g.monedas += 160; else if (r < 0.75) dpRogueDarReliquia(g);
+      log(r < 0.35 ? "✨ El equipo se recupera." : r < 0.65 ? "💰 +160 monedas." : r < 0.75 ? "🏺 ¡Deseo concedido!" : "… Nada.", true); }, 50),
+  altar: ev2("🩸", "Altar oscuro", "Monedas a cambio de fuerzas.", "Sangrar", "Cada Pokémon pierde un 30% de PS. Ganas 220 monedas.",
+    (g, h) => { h.dano(0.3); g.monedas = (g.monedas || 0) + 220; }),
+  torneo: ev2("🏟️", "Torneo clandestino", "La grada quiere espectáculo.", "Inscribirse", "Escuadrón de élite. Premio: 200 monedas y recompensa extra.",
+    g => { g.mod = { mutador: "elite", botin: 200, premio: true }; }),
+  espejismo: ev2("🪞", "Espejo agrietado", "Vuestro reflejo sonríe solo.", "Tocarlo", "Combate espejo con recompensa extra.",
+    g => { g.mod = { mutador: "espejo", premio: true }; }),
+  huellas: ev2("🐾", "Huellas colosales", "Algo enorme pasó por aquí.", "Rastrear", "Lucha contra un Titán. Premio: 150 monedas y recompensa extra.",
+    g => { g.mod = { mutador: "titan", botin: 150, premio: true }; })
+});
+const DP_ROGUE_JEFES = [["el Coloso", "armadura", "inamovible"], ["la Hidra", "regenera", "aguante"], ["el Berserker", "furia", "potenciado"], ["el Devorador", "vampiro", "armadura"], ["el Erizo", "espinas", "regenera"]];
+function dpRogueDarEstados(t, lista) { t.f.sp = { ...(t.f.sp || {}), ...Object.fromEntries(lista.map(k => [k, true])) }; delete t.spAguante; recalcular(t); }
+(() => {   // resumen del equipo en las pantallas del roguelike
+  const body = document.getElementById("dpBody"); if (!body) return;
+  const css = document.createElement("style");
+  css.textContent = `.rgx-equipo{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.rgx-equipo div{min-width:96px;padding:5px 8px;border-radius:10px;background:#8882;font-size:12px}.rgx-equipo i{display:block;height:5px;border-radius:3px;margin-top:3px}
+  .rg .rg-carta{transition:transform .15s,box-shadow .15s}.rg .rg-carta:not(:disabled):hover{transform:translateY(-4px);box-shadow:0 8px 20px #0006}`;
+  document.head.appendChild(css);
+  new MutationObserver(() => {
+    const sec = body.querySelector("section.rg"), g = estado.dpGame;
+    if (!sec || !g || g.mode !== "rogue" || sec.querySelector(".rgx-equipo")) return;
+    const mia = red?.rol === "invitado" ? "rogue:" + red.miJug : "rogue:master";
+    const fila = dpRogueMembers(g).filter(m => !window.mpPremiosPropios?.() || window.mpClave(m) === mia).map(m => { const p = Math.max(0, Math.round(100 * m.hp / m.maxHp)); return `<div>${esc(m.name)} ${p}%<i style="width:${p}%;background:${p > 50 ? "#4caf50" : p > 20 ? "#e6a700" : "#e53935"}"></i></div>`; }).join("");
+    sec.insertAdjacentHTML("afterbegin", `<div class="rgx-equipo">${fila}<div>💰 ${g.monedas || 0}</div></div>`);
+  }).observe(body, { childList: true, subtree: true });
+})();
+function dpRogueEventosPosibles(piso, previo) {
+  return Object.keys(DP_ROGUE_EVENTOS).filter(k => k !== previo && !(["torneo", "espejismo", "huellas"].includes(k) && (piso < 9 || piso % 10 === 0)));
+}
+(() => {
+  if (!document.getElementById("dpBody")) return;
+  const css = document.createElement("style");
+  css.textContent = `
+  .rg .rg-escena{background:linear-gradient(135deg,#5b6cff33,#ff5ba733);border-radius:16px;padding:14px;text-align:center}
+  .rg .rg-cartas{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;counter-reset:carta}
+  .rg .rg-carta{position:relative;counter-increment:carta;border-radius:14px;border-width:2px;text-align:left}
+  .rg .rg-carta::after{content:counter(carta);position:absolute;top:4px;right:8px;font-size:11px;opacity:.5}
+  .rg .rg-carta.raro{border-color:#4aa3ff}.rg .rg-carta.epico{border-color:#c06bff;box-shadow:0 0 14px #c06bff66}
+  #rgMando{position:fixed;z-index:39;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;width:max-content;max-width:96vw;padding:8px 10px;border-radius:16px;background:#1d2026f2;color:#fff;font-size:12px}
+  #rgMando button,.rgx-velo button{border:0;border-radius:10px;padding:7px 10px;background:#3d4663;color:#fff;cursor:pointer}
+  #rgMando button:disabled{opacity:.4;cursor:default}
+  #rgMando meter{width:90px}
+  .rgx-velo{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#000a}
+  .rgx-velo>div{width:min(440px,92vw);max-height:84vh;overflow:auto;padding:18px;border-radius:18px;background:#1d2026;color:#fff;text-align:center}
+  .rgx-velo li{list-style:none;margin:5px 0;padding:6px;border-radius:8px;background:#ffffff14}`;
+  document.head.appendChild(css);
+
+  const panel = html => {
+    document.querySelector(".rgx-velo")?.remove();
+    const v = document.createElement("div"); v.className = "rgx-velo";
+    v.innerHTML = `<div>${html}<p><button type="button">Continuar</button></p></div>`;
+    v.onclick = e => { if (e.target === v || e.target.tagName === "BUTTON") v.remove(); };
+    document.body.appendChild(v);
+  };
+  const vivos = (g, cpu) => estado.tokens.filter(t => t.dpGameId === g.id && !!t.dpCpu === cpu && t.vida > 0);
+  const TACTICAS = {
+    aliento: ["💚 Aliento", 60, "Tu equipo recupera un 25% de PS", g => vivos(g, false).forEach(t => { t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.25)); })],
+    muralla: ["🛡️ Muralla", 50, "Escudo del 20% a tu equipo", g => vivos(g, false).forEach(t => { const v = Math.ceil(t.vidaMax * 0.2); (t.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v }); })],
+    bombardeo: ["💥 Bombardeo", 100, "Los rivales pierden un 12% de PS (jefes 6%); no debilita", g => vivos(g, true).forEach(t => { t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * (t.jefe ? 0.06 : 0.12))); })]
+  };
+  const aventura = g => {
+    const ruta = [1, 2, 3, 4, 5, 6].map(i => g.floor + i).map(n => `<li>Nivel ${n}: ${n % 10 === 0 ? "👑 Jefe" : n % 5 === 0 ? "⚔️ Mini-jefe" : "Combate"}${n % 3 === 0 ? " · ❓ Evento" : ""}</li>`).join("");
+    const suyas = red?.rol === "invitado" ? g.jug?.[red.miJug]?.reliquias : g.reliquias;
+    const rel = (suyas || []).map(k => `<li><b>${DP_ROGUE_RELIQUIAS[k].n}</b><br>${DP_ROGUE_RELIQUIAS[k].d}</li>`).join("") || "<li>Ninguna todavía</li>";
+    panel(`<h3>📖 Tu aventura</h3><h4>Próximos niveles</h4><ul>${ruta}</ul><h4>Reliquias</h4><ul>${rel}</ul>`);
+  };
+  const presentar = g => {
+    const m = DP_ROGUE_MUTADORES[g.mutador], lista = vivos(g, true).map(t => `<li><b>${esc(t.nombre)}</b> · ${(t.tipos || []).map(esc).join(" / ")} · ${t.vidaMax} PS</li>`).join("");
+    panel(`<h2>${g.floor % 10 === 0 ? "👑 Jefe" : g.floor % 5 === 0 ? "⚔️ Mini-jefe" : "Combate"} · Nivel ${g.floor}</h2>${m ? `<p><b>${m.n}</b><br>${m.d}</p>` : ""}<ul>${lista}</ul>`);
+  };
+
+  window.rgxTactica = k => {   // solo se aplica en solitario o en el anfitrión
+    const g = estado.dpGame;
+    if (!g || g.mode !== "rogue" || g.awaitingReward || !Object.hasOwn(TACTICAS, k)) return;
+    const [n, c, d, usar] = TACTICAS[k];
+    if (!((g.mando || 0) >= c)) return;
+    g.mando -= c; usar(g); log(`<b>${n}</b>: ${d}.`, true); guardar(); pintarCaja(); dibujar();
+  };
+  let piso = 0, ronda = 0, antes = new Set(), firma = "";
+  setInterval(() => {
+    let bar = document.getElementById("rgMando");
+    const g = typeof estado !== "undefined" && estado && estado.dpGame;
+    const invitado = typeof red !== "undefined" && red && red.rol === "invitado";
+    const rivales = g && g.mode === "rogue" && !g.awaitingReward && !g.rogueOver ? vivos(g, true) : [];
+    if (!rivales.length || document.getElementById("dpDialog").open) { bar?.remove(); firma = ""; return; }
+    if (piso !== g.floor) {
+      piso = g.floor; ronda = estado.ronda; antes = new Set();
+      if (!invitado && g.rondasPiso !== piso) { g.rondasPiso = piso; g.rondas = 1; guardar(); }
+      presentar(g);
+    }
+    const previo = g.mando || 0;
+    const ahora = new Set(rivales.map(t => t.id));
+    if (!invitado) g.mando = Math.min(100, (g.mando || 0) + 25 * [...antes].filter(id => !ahora.has(id)).length);
+    antes = ahora;
+    if (!invitado && estado.ronda !== ronda) {
+      ronda = estado.ronda; g.rondas++; g.mando = Math.min(100, g.mando + 20);
+      if (g.rondas === (g.floor % 10 === 0 ? 12 : 8)) {
+        rivales.forEach(t => dpRogueDarEstados(t, ["potenciado"]));
+        log("🔥 <b>El combate se alarga:</b> los rivales se enfurecen y quedan potenciados.", true);
+        guardar(); dibujar();
+      }
+    }
+    if (!invitado && (g.mando || 0) !== previo) guardar();
+    g.mando ||= 0;
+    const nueva = `${g.mando}|${g.rondas}`;
+    if (bar && nueva === firma) return;
+    firma = nueva;
+    if (!bar) { bar = document.createElement("div"); bar.id = "rgMando"; document.body.appendChild(bar); }
+    bar.innerHTML = `<span>Ronda ${g.rondas} · Mando ${g.mando}</span><meter max="100" value="${g.mando}"></meter>` +
+      Object.entries(TACTICAS).map(([k, [n, c, d]]) => `<button type="button" data-t="${k}" title="${d}"${g.mando < c ? " disabled" : ""}>${n} (${c})</button>`).join("") +
+      `<button type="button" data-t="info">📖</button>`;
+    bar.querySelectorAll("button").forEach(b => b.onclick = () => {
+      if (b.dataset.t === "info") return aventura(g);
+      if (red?.rol === "invitado") { if (red.host?.open) red.host.send({ t: "mp", op: "tactica", k: b.dataset.t }); return; }
+      window.rgxTactica(b.dataset.t);
+    });
+  }, 600);
+
+  document.addEventListener("keydown", e => {   // 1-9 elige carta en las pantallas del roguelike
+    if (!/^[1-9]$/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    const d = document.getElementById("dpDialog"), c = d.open && d.querySelectorAll("section.rg .rg-carta")[e.key - 1];
+    if (c && !c.disabled) c.click();
+  });
+})();
 function dpRogueReliquiasLibres(game) {                  // en Nuzlocke no salen las que levantan debilitados
   return Object.keys(DP_ROGUE_RELIQUIAS).filter(k => !(game.reliquias || []).includes(k) && !(dpRogueModo("nuzlocke", game) && (k === "botiquin" || k === "fenix")));
 }
@@ -28785,7 +28930,7 @@ function dpRogueEspeciales(t) {                             // estados especiale
   t.rgEsp = true;
   const elegidos = [];
   if (t.jefe) elegidos.push((t.tipos || []).map(x => DP_ROGUE_ESP_JEFE[x]).find(Boolean) || "aguante");
-  else if (g.floor > 1 && Math.random() < Math.min(0.7, 0.2 + g.floor * 0.015)) elegidos.push(DP_ROGUE_ESP[dpRand(DP_ROGUE_ESP.length)]);
+  else if (g.floor > 3 && Math.random() < Math.min(0.6, 0.1 + g.floor * 0.015)) elegidos.push(DP_ROGUE_ESP[dpRand(DP_ROGUE_ESP.length)]);
   if (g.floor >= 30) {                                      // desde el nivel 30 pueden acumular un segundo
     const otros = DP_ROGUE_ESP.filter(k => !elegidos.includes(k));
     if (t.jefe || Math.random() < 0.2) elegidos.push(otros[dpRand(otros.length)]);
@@ -28905,7 +29050,7 @@ function dpRogueTienda(game) {                             // escaparate de 7 of
   });
 }
 function dpRogueEventoBloqueado(game) {                  // motivo por el que la opción principal no serviría de nada
-  const coste = { casino: 100, maestro: 80, criador: 90 }[game.evento];
+  const coste = { casino: 100, maestro: 80, criador: 90 }[game.evento] || DP_ROGUE_EVENTOS[game.evento]?.coste;
   if (coste && (game.monedas || 0) < coste) return `Te faltan ${coste - (game.monedas || 0)} monedas.`;
   if (game.evento === "criador" && !dpRogueMembers(game).some(dpRogueAdmiteIV)) return "Tu equipo ya no admite más IV.";
   if (game.evento === "santuario" && Object.keys(DP_ROGUE_RELIQUIAS).every(k => (game.reliquias || []).includes(k))) return "Ya tienes todas las reliquias.";
@@ -28953,6 +29098,8 @@ function dpRogueResolveEvent(op, elegidas) {
     if (Math.random() < 0.65) { game.monedas = (game.monedas || 0) + 150; log("🎁 ¡150 monedas!", true); }
     else { dano(0.25); log("👅 ¡Era un mímico!", true); }
   }
+  if (si && ev.efecto) ev.efecto(game, { cada, dano, pagar });
+  game.eventoPrevio = id;
   log(`${ev.icono} <b>${ev.titulo}</b>: ${ev.opciones[op][0]}.`, true);
   game.eventoPiso = game.floor + 1; delete game.evento;
   game.pendingEvent = false; game.awaitingReward = false;
@@ -28987,18 +29134,24 @@ function dpRogueStartWave(game) {
     dpRogueZonaPendiente(game); return guardar();
   }
   if (floor % 3 === 0 && game.eventoPiso !== floor) {      // cada 3 niveles, un evento especial
-    game.evento ||= dpRogueElegir(Object.keys(DP_ROGUE_EVENTOS));
+    game.evento ||= dpRogueElegir(dpRogueEventosPosibles(floor, game.eventoPrevio));
     game.pendingEvent = true; game.awaitingReward = true;
     guardar(); return dpRogueShowEvent(game);
   }
-  const mutId = floor > 1 && floor % 3 !== 0 && Math.random() < 0.4 ? dpRogueElegir(Object.keys(DP_ROGUE_MUTADORES)) : null,
+  const mutId = floor % 10 === 0 ? null : game.mod?.mutador || (floor > 1 && floor % 3 !== 0 && Math.random() < 0.6 ? dpRogueElegir(Object.keys(DP_ROGUE_MUTADORES).filter(k => floor >= (DP_ROGUE_MUTADORES[k].min || 0) && k !== game.mutadorPrevio)) : null),
     mut = DP_ROGUE_MUTADORES[mutId] || {};
-  game.mutador = mutId;
+  game.mutador = game.mutadorPrevio = mutId; game.botin = game.mod?.botin || 0;
   const enemies = dpRogueWaveTeam(floor, dpRogueSpeciesAtLevel(game, dpRogueCombatLevel(floor)), {
     ...game.mod, extra: (game.mod && game.mod.extra || 0) + (mut.extra || 0), formato: dpRogueN(game), nivel: (dpRogueModo("reforzados") ? 3 : 0) + (game.mod && game.mod.nivel || 0) + (game.zona ? game.zona.nivel : 0) + (mut.nivel || 0), tipos: game.zona && game.zona.tipos });
   if (!enemies.length) {
     game.rogueOver = true; game.awaitingReward = false; game.result = "No se pudo generar el siguiente equipo rival.";
     guardar(); return dpRogueShowEnd();
+  }
+  const solo = mut.titan ? 1 : floor % 10 === 0 && floor < 30 ? (floor >= 20 ? 2 : 1) : 0;
+  if (mut.espejo || mut.enjambre) {
+    const base = enemies[0], n = Math.min(6, mut.espejo ? members.length : enemies.length + 2);
+    const copias = Array.from({ length: n }, (_, i) => dpRogueMon(mut.espejo ? members[i].ci : base.ci, mut.espejo ? base.level : Math.max(1, base.level - 3), floor <= 4, Math.min(6, 3 + Math.floor((floor - 1) / 3)), floor)).filter(Boolean);
+    if (copias.length) enemies.splice(0, enemies.length, ...copias);
   }
   dpRogueApplyMapSize(floor);
   estado.tokens = estado.tokens.filter(t => !(t.dpGameId === game.id && t.dpCpu));
@@ -29007,7 +29160,7 @@ function dpRogueStartWave(game) {
   estado.teraUsadas = {}; estado.teraUsuarios = {}; estado.megaUsadas = {}; estado.megaUsuarios = {};   // cada combate empieza de cero
   [...estado.tokens, ...estado.caja].filter(x => x.dpGameId === game.id && x.f).forEach(x => { x.f.teraOn = false; delete x.f.teraPorFase; });
   dpRogueSortearLado(game);
-  const cpu = enemies.slice(0, floor % 10 === 0 && floor < 30 ? 1 : dpRogueN(game)).map((mon, i) => {
+  const cpu = enemies.slice(0, solo || dpRogueN(game)).map((mon, i) => {
     const t = crearToken(mon.ci, game.rival, dpBoardPlan(mon));
     if (!t) return null;
     t.dpGameId = game.id; t.dpCpu = true;
@@ -29021,8 +29174,8 @@ function dpRogueStartWave(game) {
     guardar(); return dpRogueShowEnd();
   }
   game.floor = floor; game.result = ""; game.awaitingReward = false; game.selectingMoveReward = false; game.rewardChoices = [];
-  game.reserveCpu = floor % 10 === 0 && floor < 30 ? [] : enemies.slice(dpRogueN(game));
-  if (floor % 10 === 0 && floor < 30) enemies.length = 1;
+  game.reserveCpu = solo ? [] : enemies.slice(dpRogueN(game));
+  if (solo) enemies.length = Math.min(solo, enemies.length);
   game.rivales = enemies.map(m => ({ ci: m.ci, level: m.level }));
   dpRoguePrepareCombat(game);
   estado.turnoId = null;
@@ -29037,17 +29190,27 @@ function dpRogueStartWave(game) {
   });
   estado.tokens.filter(t => t.dpGameId === game.id).forEach(t => {
     t.capas = (t.capas || []).filter(c => c.id !== "rogue");
-    const jefe = t.id === cpu[0].id && floor % 10 === 0;
-    if (jefe) { t.f.jefeVida = 3; alternarJefe(t, true); t.vida = t.vidaMax; }
+    const jefe = t.id === cpu[0].id && (floor % 10 === 0 || !!mut.titan);
+    if (jefe) { t.f.jefeVida = mut.titan ? 2 : 3; alternarJefe(t, true); t.vida = t.vidaMax; }
     if (t.dpCpu && mut.vida) t.vida = Math.ceil(t.vidaMax * mut.vida);
     if (t.dpCpu && mut.escudo) { const m = Math.ceil(t.vidaMax * 0.2); t.capas.push({ id: "rogue", k: "escudo", n: 1, max: m, val: m }); }
     if (!jefe && (t.dpCpu || !(dpRogueTiene("escudo") || dpRogueGen("esc")))) return;
-    const max = Math.ceil(t.vidaMax * (jefe ? 0.6 : (dpRogueTiene("escudo") ? 0.15 : 0) + 0.05 * dpRogueGen("esc")));
+    const max = Math.ceil(t.vidaMax * (jefe ? (mut.titan ? 0.25 : Math.min(0.6, 0.15 + 0.015 * floor)) : (dpRogueTiene("escudo") ? 0.15 : 0) + 0.05 * dpRogueGen("esc")));
     t.capas.push({ id: "rogue", k: jefe ? "barra" : "escudo", n: 1, max, val: max });
     if (jefe) log(`👑 <b>${esc(t.nombre)}</b> es el jefe: tiene su estado especial y una barra de vida extra.`, true);
   });
   game.botinEsp = 0;
   estado.tokens.filter(t => t.dpGameId === game.id && t.dpCpu).forEach(dpRogueEspeciales);
+  const rivales = estado.tokens.filter(t => t.dpGameId === game.id && t.dpCpu);
+  if (mut.sp) rivales.forEach(t => dpRogueDarEstados(t, [mut.sp]));
+  if (mut.elite) rivales.forEach(t => dpRogueDarEstados(t, [DP_ROGUE_ESP[dpRand(DP_ROGUE_ESP.length)]]));
+  if (floor % 10 === 0) { const [nombre, ...sp] = dpRogueElegir(DP_ROGUE_JEFES); dpRogueDarEstados(cpu[0], sp); log(`👑 Os corta el paso <b>${esc(cpu[0].nombre)}, ${nombre}</b>.`, true); }
+  else if (floor % 5 === 0) { dpRogueDarEstados(cpu[0], ["potenciado", "aguante"]); const v = Math.ceil(cpu[0].vidaMax * 0.3); (cpu[0].capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v }); log(`⚔️ <b>Mini-jefe:</b> ${esc(cpu[0].nombre)} lidera a los rivales.`, true); }
+  estado.tokens.filter(t => t.dpGameId === game.id && t.vida > 0).forEach(t => {
+    if (t.dpCpu) { if ([game.reliquias, ...Object.values(game.jug || {}).map(c => c.reliquias)].some(r => r?.includes("trampa")) && !t.jefe) t.vida = Math.max(1, Math.ceil(t.vida * 0.9)); return; }
+    if (dpRogueTiene("hoguera") && (window.mpClave ? ["rogue", "rogue:master"].includes(window.mpClave(t)) : true)) t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.1));
+    if (mut.propio) t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * mut.propio));
+  });
   const mapa = dpGenerarMapaCPU(game);
   estado.sel = cpu[0].id; estado.turnoId = null; estado.turnoExtra = [];
   if ($("dpDialog").open) $("dpDialog").close();
@@ -29288,6 +29451,10 @@ function dpComprobarResultado() {
     const paga = Math.round((50 + game.floor * 10) * (dpRogueTiene("moneda") ? 1.5 : 1) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro"))) + bonus + interes;
     if (bonus) log(`🔥 Racha sin bajas x${game.racha}: +${bonus} monedas.`, true);
     delete game.mutador;
+    const rapido = game.rondas > 0 && game.rondas <= 3 ? 60 : 0;
+    if (rapido) log("⚡ Victoria rápida.", true);
+    const extraOro = rapido + (game.botin || 0) + (!window.mpPremiosPropios?.() && dpRogueTiene("cofrecito") ? 40 : 0);
+    if (extraOro) { game.monedas = (game.monedas || 0) + extraOro; game.botin = 0; log(`💎 Botín extra: +${extraOro} monedas.`, true); }
     const mochila = ocInv("rogue");
     for (let i = dpRogueModo("sinObjetos") ? 0 : game.floor % 10 === 0 ? 3 : 1; i > 0; i--) {
       const o = dpRogueElegir(["Poción", "Superpoción", "Antídoto", "Antiparalizar", "Antiquemar", "Despertar", "Cura total", "X Ataque", "X Ataque esp.", "X Velocidad", "Directo", ...(game.floor > 6 ? ["Hiperpoción", "Restaurar todo"] : [])]);
@@ -30303,7 +30470,7 @@ dpProgramarTurnoCPU();
 dibujar();   // primer dibujado, ya con todo declarado
 
 // Pantalla de elección de modo (Escape = Tablero). No sale en ventanas de vista o enlaces de invitación.
-if (!location.hash && new URLSearchParams(location.search).get("modo")) {
+if (!location.hash) {
   const d = $("elegirModo");
   d.onclick = e => {
     const b = e.target.closest("button[data-modo]"); if (!b) return;
@@ -30315,20 +30482,6 @@ if (!location.hash && new URLSearchParams(location.search).get("modo")) {
   d.showModal();
 }
 </script>
-<script type="application/json" id="parche-pokemon">{"datos": [[4083, 46, []], [4138, 120, []], [4265, 18, []], [4292, 57, []], [4353, 1, ["const GENERICO_DATA = [];"]], [4426, 21, []]], "app": [[10, 6, []], [18, 0, ["delete TIPOS.Purificacion; Object.values(TIPOS).forEach(f => delete f.Purificacion);"]], [58, 14, ["const DESCRIPCIONES_ALIADO = {};"]], [131, 6, ["const DESC_FALTAN_YOKAI = {};"]], [2352, 159, ["const ESP_ALIADO = {};"]], [3973, 51, ["const ESP_YOKAI = {};"]], [9152, 1, ["  try { r = Number(localStorage.getItem(\"tableroPkmnCosoRogueRecord\")) || 0; if (piso > r) localStorage.setItem(\"tableroPkmnCosoRogueRecord\", r = piso); } catch (e) {}"]], [9629, 1, ["const ORDEN_GRUPOS_CRIT = [...GENERACIONES.map(g => g[0]), \"Creación\"];"]], [11294, 1, ["  try { localStorage.setItem(\"tableroPkmnCoso\", JSON.stringify(estado)); falloEscritura = false; }"]], [11339, 1, ["    const g = localStorage.getItem(\"tableroPkmnCoso\");"]], [12131, 138, ["function traducirFicha() {}"]], [16186, 2, ["addEventListener(\"storage\", e => { if (e.key === \"tableroPkmnCoso\" && e.newValue) { partidaPendiente = e.newValue; recibirDePestana(); } });", "const canalPestanas = window.BroadcastChannel ? new BroadcastChannel(\"tableroPkmnCoso\") : null;   // el registro de combate también se comparte"]], [16265, 1, ["    try { lista = JSON.parse(localStorage.getItem(\"tableroPkmnCoso\")).jugadores || []; } catch (e) {}"]], [16284, 1, ["  addEventListener(\"storage\", e => { if (e.key === \"tableroPkmnCoso\") montar(); });"]], [16308, 1, ["function leerPartida() { try { partidaPendiente = localStorage.getItem(\"tableroPkmnCoso\"); } catch (e) {} pintarVistaJugador(); }"]], [16423, 1, ["  const claveInicioLimpio = \"tableroPkmnCosoInicioLimpioV1\";"]], [16430, 1, ["const claveEstadisticasSesion = \"tableroPkmnEstadisticasBaseSesionV1\";"]], [16493, 0, [""]], [16513, 0, [""]], [16609, 1, ["  try { localStorage.setItem(\"tableroPkmnCoso\", JSON.stringify(estado)); }"]], [18620, 0, [""]], [18621, 0, [""]], [18622, 0, [""]], [19701, 1, ["    localStorage.setItem(\"tableroPkmnCoso\", JSON.stringify(estado));"]]]}</script>
-<dialog id="elegirVersion" aria-labelledby="elegirVersionT">
-<style>
-#elegirVersion{width:min(440px,92vw);padding:22px;border:3px solid #e3350d;border-radius:18px;background:#1c2230;color:#fff}
-#elegirVersion::backdrop{background:#080a12}
-#elegirVersion h2{margin:0 0 14px;font-size:1.3rem;text-align:center}
-#elegirVersion button{display:block;width:100%;margin-top:10px;padding:14px 16px;text-align:left;font-family:inherit;color:#fff;background:#2c3448;border:2px solid #46506a;border-radius:12px;cursor:pointer}
-#elegirVersion b{display:block;font-size:1.1rem}
-#elegirVersion button:focus-visible{outline:3px solid #ffcb05;outline-offset:2px}
-</style>
-<h2 id="elegirVersionT">¿Qué modo quieres?</h2>
-<button type="button" data-version="pokemon"><b>⚪ Solo Pokémon</b>Solo los Pokémon normales con pequeños cambios.</button>
-<button type="button" data-version="extra"><b>✨ Extra</b>Más cosas aparte de los Pokémon.</button>
-</dialog>
 <script id="cargador-ediciones">
 /* Arranque: los scripts «datos» y «app» están como texto. Se les aplican las ediciones del editor de datos guardadas en este navegador
    (clave tableroCambiosHTML, también incluidas al exportar/importar la partida) y se ejecutan en orden. El .html no se modifica. */
@@ -30354,10 +30507,6 @@ if (!location.hash && new URLSearchParams(location.search).get("modo")) {
   let cambios = {}; try { cambios = JSON.parse(localStorage.getItem("tableroCambiosHTML")) || {}; } catch (e) {}
   window.__edicionesAplicadas = 0;
   const cur = document.currentScript;
-  const version = new URLSearchParams(location.search).get("modo");
-  window.MODO_POKEMON = version === "pokemon";
-  const parche = window.MODO_POKEMON ? JSON.parse(document.getElementById("parche-pokemon").textContent) : null;
-  if (parche) ["tipoCrear", "tipoCaja"].forEach(k => { document.querySelector(`[data-seg="${k}"]`).parentNode.outerHTML = {"tipoCrear": "<div class=\"seg\" role=\"group\" aria-label=\"Tipo de criatura\"><button type=\"button\" data-seg=\"tipoCrear\" data-v=\"pokemon\" aria-pressed=\"true\">Pokémon<\/button><button type=\"button\" data-seg=\"tipoCrear\" data-v=\"creacion\" aria-pressed=\"false\">Creación<\/button><\/div>", "tipoCaja": "<div class=\"seg\" role=\"group\" aria-label=\"Tipo de criatura\"><button type=\"button\" data-seg=\"tipoCaja\" data-v=\"pokemon\" aria-pressed=\"true\">Pokémon<\/button><button type=\"button\" data-seg=\"tipoCaja\" data-v=\"creacion\" aria-pressed=\"false\">Creación<\/button><\/div>"}[k]; });
   ["datos", "app"].forEach(id => {
     const orig = document.getElementById(id); let texto = orig.textContent;
     const mios = Object.values(cambios).filter(x => x && x.nuevo && x.viejo);
@@ -30370,19 +30519,8 @@ if (!location.hash && new URLSearchParams(location.search).get("modo")) {
       });
       texto = L.join("\n");
     }
-    if (parche) {   // «Solo Pokémon»: se cambian las líneas que llevan cosas extra (de abajo arriba)
-      const L = texto.split("\n");
-      for (let h = parche[id].length - 1; h >= 0; h--) { const [i, n, nuevas] = parche[id][h]; L.splice(i, n, ...nuevas); }
-      texto = L.join("\n");
-    }
     const sc = document.createElement("script"); sc.textContent = texto; cur.parentNode.insertBefore(sc, cur);
   });
-  if (!version && !location.hash) {
-    const d = document.getElementById("elegirVersion");
-    d.oncancel = e => e.preventDefault();
-    d.onclick = e => { const b = e.target.closest("button[data-version]"); if (b) location.search = "?modo=" + b.dataset.version; };
-    d.showModal();
-  }
 })();
 </script>
 <script id="visor-info">
@@ -30541,7 +30679,7 @@ if (!location.hash && new URLSearchParams(location.search).get("modo")) {
     ["obj", "Objetos", "datos", /^  "ob": \[/, /^  \],?\s*$/, "arr"],
     ["col", "Colores de tipo", "app", /^const COLOR = \{/, /^\};/, "kv"],
     ["aj", "Ajustes de fábrica", "app", /^const AJ_BASE = \{/, /^\};/, "kv"]
-  ].filter(c => !window.MODO_POKEMON || !["yok", "movy", "ali", "mova", "haba"].includes(c[0]));
+  ];
   const RE = { obj: /^(\s*)(\{.*\})(.*)$/, arr: /^(\s*)(\[\s*".*\])(.*)$/, kv: /^(\s*)([A-Za-zÀ-ÿ_"][^:]*:\s*)(.+?)(\s*,?\s*(?:\/\/.*)?)$/ };
   // Una fila por línea de datos: { k: posición en la lista, i: nº de línea, linea, ini, suf, val: valor leído, nombre }
   function filas(texto, c) {
@@ -32574,7 +32712,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   const MAX_COPIAS = 5, CADA = 5 * 60000;
   let modo = "normal", base;
   const abrirBD = () => base || (base = new Promise((ok, no) => {
-    const r = indexedDB.open(window.MODO_POKEMON ? "tableroPkmnCosoPartidas" : "tableroCosoPartidas", 1);
+    const r = indexedDB.open("tableroCosoPartidas", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("p", { keyPath: "id" });
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
   }));
@@ -32763,7 +32901,6 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 </style>
 <script>
 (() => {
-  if (window.MODO_POKEMON) return;                       // «Solo Pokémon» no lleva cosas extra
 
   const CAR = [["fue", "Fuerza"], ["des", "Destreza"], ["con", "Constitución"], ["int", "Inteligencia"], ["sab", "Sabiduría"], ["car", "Carisma"]];
   const ABR = { fue: "Fue", des: "Des", con: "Con", int: "Int", sab: "Sab", car: "Car" };
@@ -35967,6 +36104,7 @@ if (window.BroadcastChannel) (() => {
         const m = g.mochila ||= {}; extra.forEach(([o, n]) => { m[o] = (m[o] || 0) + n; });
         if (reliquia) dpRogueDarReliquia(g);
       }
+      if (dpRogueTiene("cofrecito")) g.monedas = (g.monedas || 0) + 40;
       const equipo = dpRogueMembers(g), caidos = equipo.filter(x => x.hp <= 0);
       if (dpRogueTiene("lazo")) dpRogueSubirIVEquipo(g, 1);
       if (dpRogueTiene("botiquin") && caidos.length) {
@@ -35983,7 +36121,7 @@ if (window.BroadcastChannel) (() => {
     const g = estado.dpGame, piso = g.floor + 1;
     dpRepararCoop(estado);
     const plan = { premio: !!g.premioExtra, tienda: piso > 1 && g.tiendaPiso !== piso && !dpRogueModo("sinTienda", g),
-      evento: piso % 3 === 0 && g.eventoPiso !== piso ? (g.evento || dpRogueElegir(Object.keys(DP_ROGUE_EVENTOS))) : null,
+      evento: piso % 3 === 0 && g.eventoPiso !== piso ? (g.evento || dpRogueElegir(dpRogueEventosPosibles(piso, g.eventoPrevio))) : null,
       zonas: piso % 3 === 1 && (!g.zona || g.zona.piso !== piso) ? dpRogueOfertaZonas(g) : null };
     g.premioExtra = false;
     g.mp = { clave: g.id + ":" + g.floor, plan };
@@ -36054,6 +36192,7 @@ if (window.BroadcastChannel) (() => {
     if (!g || g.rogueOver) return;
     estado.tokens.filter(t => t.dpGameId === g.id && !t.dpCpu && deQuien(t.f) !== "master").forEach(t => comoJugador(deQuien(t.f), () => {
       t.capas = (t.capas || []).filter(c => !(c.id === "rogue" && c.k === "escudo"));
+      if (dpRogueTiene("hoguera") && t.vida > 0) t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.1));
       const parte = (dpRogueTiene("escudo") ? 0.15 : 0) + 0.05 * dpRogueGen("esc");
       if (parte) { const max = Math.ceil(t.vidaMax * parte); t.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); }
     }));
@@ -36109,7 +36248,7 @@ if (window.BroadcastChannel) (() => {
       ["mod", "voto", "paso", "evento", "surtido", "regalos", "mejorasQuedan", "premioRonda"].forEach(k => delete c[k]);
       Object.assign(c, { pendingShop: false, pendingEvent: false, pendingEvolution: false, pendingMoves: false, selectingMoveReward: false, rewardChoices: [], evoElegidas: c.evoElegidas || {}, movElegidos: c.movElegidos || {} });
     });
-    if (mods.length) g.mod = { nivel: Math.max(0, ...mods.map(m => m.nivel || 0)), extra: Math.max(0, ...mods.map(m => m.extra || 0)), premio: mods.some(m => m.premio) };
+    if (mods.length) g.mod = { nivel: Math.max(0, ...mods.map(m => m.nivel || 0)), extra: Math.max(0, ...mods.map(m => m.extra || 0)), mutador: mods.find(m => m.mutador)?.mutador, botin: Math.max(0, ...mods.map(m => m.botin || 0)), premio: mods.some(m => m.premio) };
     g.tiendaPiso = piso; if (plan.evento) g.eventoPiso = piso;
     g.awaitingReward = false; delete g.mp;
     difundir({ t: "mp", op: "finfase" });
@@ -36285,6 +36424,7 @@ if (window.BroadcastChannel) (() => {
     if (red.rol !== "anfitrion") return false;
     const i = red.conns.get(conn);
     if (m.op === "parte") { if (i && i.jug && hayGrupo()) recibirParte(m, i.jug); }
+    else if (m.op === "tactica") { if (i && i.jug && hayGrupo()) window.rgxTactica(m.k); }
     else if (m.op === "dar") {
       if (!i || !i.jug || !hayGrupo() || !duenos().includes(m.para) || !m.r || !["obj", "uso"].includes(m.r.tipo)) return true;
       const r = { tipo: m.r.tipo, o: String(m.r.o), n: m.r.n };
