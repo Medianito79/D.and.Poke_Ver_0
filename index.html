@@ -35325,14 +35325,30 @@ if (window.BroadcastChannel) (() => {
 })();
 </script>
 <style>
-#mpDlg{width:min(560px,94vw);max-height:90vh;overflow:auto;border-radius:14px;padding:16px;background:#22252e;color:#eee;border:1px solid #d2a63c}
-#mpDlg h3{margin:0 0 10px}#mpDlg input,#mpDlg select{width:100%;margin:4px 0;box-sizing:border-box}
-#mpDlg button{margin:4px 4px 4px 0}#mpDlg button[aria-pressed=true]{outline:2px solid #f2c35b}
-#mpDlg .mp-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;max-height:34vh;overflow:auto}
-#mpDlg .mp-lista button{margin:0;display:flex;flex-direction:column;align-items:center;overflow:hidden}
-#mpDlg .mp-lista img{width:48px;height:48px;object-fit:contain}
+#mpDlg{width:min(600px,94vw);max-height:90vh;overflow:auto;border-radius:16px;padding:0 16px;background:#22252e;color:#eee;border:1px solid #d2a63c}
+#mpDlg::backdrop{background:#000a}#mpDlg h3,#mpDlg h4,#mpDlg p{margin:0}#mpDlg h4{margin:14px 0 6px;color:#f2c35b}#mpDlg p{font-size:.85rem;color:#b9bdc9}
+#mpDlg input{width:100%;box-sizing:border-box;margin:4px 0;padding:9px 10px;border-radius:8px;border:1px solid #4a4f5e;background:#181a21;color:#eee}
+#mpDlg select{width:100%;box-sizing:border-box;margin:3px 0}#mpDlg label{display:block;margin-top:12px}
+#mpDlg button{min-height:38px;padding:6px 14px;border-radius:8px}#mpDlg button:disabled{opacity:.45}
+#mpDlg button[aria-pressed=true]{outline:2px solid #f2c35b;background:#4a3f22;color:#fff}#mpDlg .mp-oro{background:#f2c35b;color:#1b1c22;border-color:#f2c35b;font-weight:700}
+#mpDlg .mp-cab{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 -16px;padding:14px 16px;border-bottom:2px solid #d2a63c;background:#2b2f3b}
+#mpDlg .mp-cab small{color:#b9bdc9}#mpDlg .mp-cab b{border:1px solid #d2a63c;border-radius:99px;padding:2px 10px;color:#f2c35b}
+#mpDlg .mp-seg{display:flex;gap:6px;margin:8px 0}#mpDlg .mp-seg button{flex:1;min-width:44px}
+#mpDlg .mp-dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0}
+#mpDlg .mp-caja,#mpDlg .mp-movs:not(:empty){display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid #3d4150;border-radius:12px}#mpDlg .mp-caja h4{margin:0}#mpDlg .mp-caja button{margin-top:auto}
+#mpDlg .mp-codigo{text-align:center;letter-spacing:.3em;font-size:1.2rem}
+#mpDlg .mp-invita,#mpDlg .mp-fila{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+#mpDlg .mp-invita{padding:10px 14px;border:1px dashed #d2a63c;border-radius:12px}#mpDlg .mp-cod{font-size:2rem;letter-spacing:.2em;color:#f2c35b;user-select:all}
+#mpDlg .mp-jug{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:4px 0;padding:7px 10px;background:#2b2f3b;border-radius:8px;border-left:4px solid #777}
+#mpDlg .mp-jug span{grid-row:2;font-size:.85rem;color:#b9bdc9}#mpDlg .mp-jug em{grid-area:1/2/3/3;align-self:center;font-style:normal}
+#mpDlg .mp-jug.listo{border-left-color:#63c174}#mpDlg .mp-jug.listo em{color:#63c174}
+#mpMios{display:flex;gap:8px;margin-bottom:8px}#mpDlg .mp-hueco{flex:1;min-height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px dashed #5a6072;border-radius:10px;color:#8b90a0}
+#mpDlg .mp-hueco.lleno{border:1px solid #f2c35b;color:#eee}#mpDlg .mp-hueco img{width:48px;height:48px;object-fit:contain}
+#mpDlg .mp-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;max-height:34vh;overflow:auto;padding:3px;margin-bottom:8px}
+#mpDlg .mp-lista button{display:flex;flex-direction:column;align-items:center;overflow:hidden}#mpDlg .mp-lista img{width:48px;height:48px;object-fit:contain}
+#mpDlg .mp-pie{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;margin:12px -16px 0;padding:10px 16px;background:#22252e;border-top:1px solid #3d4150}
+#mpDlg .mp-pie p{width:100%}
 @media (max-width:700px){#coopBtn{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
-#mpDlg .mp-cod{font-size:1.6rem;letter-spacing:.2em;color:#f2c35b}
 </style>
 <dialog id="mpDlg"></dialog>
 <script>
@@ -35341,6 +35357,7 @@ if (window.BroadcastChannel) (() => {
   const dlg = document.getElementById("mpDlg");
   let ficha = "";   // identifica a esta pestaña, aunque se recargue
   try { ficha = sessionStorage.getItem("mpFicha") || Math.random().toString(36).slice(2); sessionStorage.setItem("mpFicha", ficha); } catch (e) {}
+  const VERSION_MP = "v8";
   let mios = [], porJugador = 1, eraInvitado = false, solo = false, vista = "", sala = null, elegidos = {}, mio = { ci: null, mv: [] }, nombre = "", entrar = false, firma = "";
   try { nombre = localStorage.getItem("mpNombre") || ""; } catch (e) {}
   const el = (tag, texto, padre) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (padre) padre.append(e); return e; };
@@ -35364,28 +35381,31 @@ if (window.BroadcastChannel) (() => {
   dlg.addEventListener("cancel", e => { e.preventDefault(); cerrar(); });
 
   function pintarInicio() {
-    vista = "inicio"; dlg.replaceChildren(); el("h3", "👥 Roguelike multijugador", dlg);
-    const n = el("input", "", dlg); n.placeholder = "Tu nombre"; n.maxLength = 20; n.value = nombre;
+    vista = "inicio"; dlg.replaceChildren(); cabecera("Roguelike multijugador", "De 2 a 4 jugadores, cada uno en su dispositivo");
+    const n = campo("Tu nombre", dlg); n.placeholder = "Cómo te verán los demás"; n.maxLength = 20; n.value = nombre;
     n.oninput = () => { nombre = n.value.trim(); try { localStorage.setItem("mpNombre", nombre); } catch (e) {} };
-    const modos = el("div", "", dlg);
+    const modos = caja("mp-seg", dlg);
     const marcar = () => modos.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === (ajRed.modo === "online" ? "online" : "local"))));
-    [["local", "Misma Wi-Fi"], ["online", "Online"]].forEach(([m, t]) => boton(t, modos, () => { ajRed.modo = m; guardarAjRed(); marcar(); }).dataset.m = m);
+    [["local", "📶 Misma Wi-Fi"], ["online", "🌐 Online"]].forEach(([m, t]) => boton(t, modos, () => { ajRed.modo = m; guardarAjRed(); marcar(); }).dataset.m = m);
     marcar();
-    boton("Crear partida", dlg, () => {
+    const dos = caja("mp-dos", dlg), crear = caja("mp-caja", dos), unir = caja("mp-caja", dos);
+    el("h4", "Crear partida", crear); el("p", "Serás el anfitrión y recibirás un código.", crear);
+    boton("Crear partida", crear, () => {
       if (estado.dpGame) return alert("Sal primero del combate o aventura actual.");
       if (ajRed.modo === "mismo") { ajRed.modo = "local"; guardarAjRed(); }
       vista = "creando"; redAlojar();
-    });
-    el("hr", "", dlg);
-    const cod = el("input", "", dlg); cod.placeholder = "Código de la partida"; cod.maxLength = 5;
-    boton("Unirse", dlg, () => {
+    }).className = "mp-oro";
+    el("h4", "Unirse a una partida", unir);
+    const cod = el("input", "", unir); cod.placeholder = "Código"; cod.maxLength = 5; cod.className = "mp-codigo"; cod.setAttribute("aria-label", "Código de la partida");
+    const ir = boton("Unirse", unir, () => {
       if (!nombre) return alert("Escribe tu nombre.");
       if (ajRed.modo === "mismo") { ajRed.modo = "local"; guardarAjRed(); }
       if (red.rol) redSalir(true);
       $("redCodigo").value = cod.value; entrar = true; vista = "uniendo"; redUnirse();
     });
+    cod.onkeydown = e => { if (e.key === "Enter") ir.click(); };
     el("p", "", dlg).id = "mpMsg";
-    boton("Cerrar", dlg, cerrar);
+    boton("Cerrar", caja("mp-pie", dlg), cerrar);
   }
 
   function abrirSala() {
@@ -35395,29 +35415,33 @@ if (window.BroadcastChannel) (() => {
     if (!dlg.open) dlg.showModal();
   }
   function pintarSala() {
-    vista = "sala"; firma = ""; dlg.replaceChildren(); el("h3", "👥 Sala de espera", dlg);
-    if (soyAnfitrion()) { el("p", "Pasa este código a tus amigos:", dlg); el("div", red.codigo, dlg).className = "mp-cod"; }
+    vista = "sala"; firma = ""; dlg.replaceChildren(); cabecera("Sala de espera", soyAnfitrion() ? "Eres el anfitrión" : "Esperando a que el anfitrión empiece");
+    if (soyAnfitrion()) {
+      const c = caja("mp-invita", dlg), t = caja("", c); el("small", "Código para tus amigos", t); el("div", red.codigo, t).className = "mp-cod";
+      const copiar = boton("📋 Copiar", c, () => { try { navigator.clipboard.writeText(red.codigo).then(() => { copiar.textContent = "✔ Copiado"; }); } catch (e) {} });
+    }
     el("div", "", dlg).id = "mpJugadores";
     if (soyAnfitrion()) {
-      el("span", "Pokémon por jugador", dlg);
-      const s = el("select", "", dlg); [1, 2, 3].forEach(k => s.add(new Option(k, k))); s.value = porJugador;
-      s.onchange = () => { porJugador = +s.value; actualizarSala(); };
+      const f = caja("mp-fila", dlg); el("span", "Pokémon por jugador", f); const s = caja("mp-seg", f);
+      [1, 2, 3].forEach(k => boton(String(k), s, () => {
+        porJugador = k; s.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.textContent === k))); actualizarSala(); pintarMios();
+      }).setAttribute("aria-pressed", String(k === porJugador)));
     }
     el("h4", "Elige tu equipo", dlg);
-    el("p", mios.length ? "Tu equipo: " + mios.map(x => x.especie).join(", ") : "", dlg).id = "mpMios";
+    el("div", "", dlg).id = "mpMios"; pintarMios();
     const q = el("input", "", dlg); q.type = "search"; q.placeholder = "🔎 Buscar por nombre o tipo";
     const lista = el("div", "", dlg); lista.className = "mp-lista";
-    const movs = el("div", "", dlg);
+    const movs = el("div", "", dlg); movs.className = "mp-movs";
     const pintarMovs = () => {
       movs.replaceChildren(); if (mio.ci == null) return;
-      el("p", `Movimientos de ${CRIT[mio.ci].n}:`, movs);
+      el("h4", `Movimientos de ${CRIT[mio.ci].n}`, movs);
       const disponibles = dpRogueAvailableMoves(mio.ci, 6, 1);
       if (mio.mv.length !== 3) mio.mv = disponibles.slice(0, 3).map(m => m.n);
       mio.mv.forEach((v, k) => {
         const s = el("select", "", movs); s.innerHTML = disponibles.map(m => dpRogueMoveOption(m, m.n === v)).join("");
         s.onchange = () => { mio.mv[k] = s.value; };
       });
-      boton("✔ Añadir a mi equipo", movs, confirmar);
+      boton("✔ Añadir a mi equipo", movs, confirmar).className = "mp-oro";
     };
     const pintarLista = () => {
       const t = sinTilde(q.value).toLowerCase().trim();
@@ -35430,31 +35454,54 @@ if (window.BroadcastChannel) (() => {
     };
     pintarLista.marcar = () => lista.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.ci === mio.ci)));
     q.oninput = pintarLista; pintarLista(); pintarMovs();
+    const pie = caja("mp-pie", dlg);
     if (soyAnfitrion()) {
-      if (dpRogueSaveAvailable()) el("p", "⚠️ Al empezar se sustituirá tu aventura guardada.", dlg);
-      boton("▶ Empezar aventura", dlg, empezar).id = "mpEmpezar";
+      el("p", "", pie).id = "mpMotivo";
+      if (dpRogueSaveAvailable()) el("p", "⚠️ Al empezar se sustituirá tu aventura guardada.", pie);
+      boton("▶ Empezar aventura", pie, empezar).id = "mpEmpezar"; $("mpEmpezar").className = "mp-oro";
+      boton("Jugar solo o cargar", pie, () => { cerrar(); solo = true; dpOpen(); dpStartRogue(); });
     }
-    if (soyAnfitrion()) boton("Pantalla normal (solo o cargar)", dlg, () => { cerrar(); solo = true; dpOpen(); dpStartRogue(); });
-    boton("Salir", dlg, cerrar);
-    el("small", " v7", dlg);
+    boton("Salir", pie, cerrar);
     pintarJugadores();
   }
+  const caja = (clase, padre) => { const d = el("div", "", padre); d.className = clase; return d; };
+  const campo = (texto, padre) => { const l = el("label", texto, padre); return el("input", "", l); };
+  function cabecera(titulo, sub) {
+    const c = caja("mp-cab", dlg), t = caja("", c); el("h3", titulo, t); el("small", sub, t); el("b", VERSION_MP, c);
+  }
+  function pintarMios() {
+    const z = document.getElementById("mpMios"); if (!z) return;
+    z.replaceChildren();
+    for (let k = 0; k < cuantos_(); k++) {
+      const x = mios[k], h = caja(x ? "mp-hueco lleno" : "mp-hueco", z);
+      if (x) { h.innerHTML = `${dpRogueSprite(x.ci)}<span>${esc(x.especie)}</span>`; h.title = x.mv.join(", "); }
+      else h.textContent = `Pokémon ${k + 1}`;
+    }
+  }
+  const cuantos_ = () => soyAnfitrion() ? porJugador : cuantos();
   const cuantos = () => sala && sala.n || 1;
   function pintarJugadores() {
-    const caja = document.getElementById("mpJugadores"); if (!caja || !sala) return;
+    const zona = document.getElementById("mpJugadores"); if (!zona || !sala) return;
     const nuevo = JSON.stringify([sala.n, sala.jugadores]); if (nuevo === firma) return; firma = nuevo;
-    caja.replaceChildren();
-    el("p", `Cada jugador elige ${cuantos()} Pokémon.`, caja);
-    sala.jugadores.forEach(j => el("p", `${j.listo ? "✅" : "⏳"} ${j.nombre}${j.id === miId() ? " (tú)" : ""}: ${j.pokemon || "eligiendo…"}`, caja));
+    zona.replaceChildren(); pintarMios();
+    el("h4", `Jugadores (${sala.jugadores.length}) · ${cuantos()} Pokémon cada uno`, zona);
+    sala.jugadores.forEach(j => {
+      const f = caja(j.listo ? "mp-jug listo" : "mp-jug", zona);
+      el("b", j.nombre + (j.id === miId() ? " (tú)" : ""), f); el("span", j.pokemon || "Eligiendo…", f); el("em", j.listo ? "Listo" : "Pendiente", f);
+    });
     const b = document.getElementById("mpEmpezar");
-    if (b) { const total = sala.jugadores.length * cuantos(); b.disabled = sala.jugadores.length < 2 || total > 6 || !sala.jugadores.every(j => j.listo); b.title = "De 2 a 6 Pokémon en total, todos listos"; b.textContent = total > 6 ? "Máximo 6 Pokémon en total" : "▶ Empezar aventura"; }
+    if (b) {
+      const total = sala.jugadores.length * cuantos();
+      const motivo = sala.jugadores.length < 2 ? "Falta al menos otro jugador." : total > 6 ? `Son ${total} Pokémon y el máximo es 6: baja los Pokémon por jugador.` : !sala.jugadores.every(j => j.listo) ? "Faltan equipos por elegir." : "";
+      b.disabled = !!motivo; document.getElementById("mpMotivo").textContent = motivo || "Todo listo.";
+    }
   }
   function confirmar() {
     const e = { ci: mio.ci, especie: CRIT[mio.ci].n, mv: mio.mv.slice() };
     if (new Set(e.mv).size !== 3) return alert("Elige tres movimientos distintos.");
     if (mios.length >= cuantos()) mios = [];   // equipo completo: se empieza de nuevo
     mios.push(e);
-    $("mpMios").textContent = `Tu equipo (${mios.length}/${cuantos()}): ${mios.map(x => x.especie).join(", ")}`;
+    pintarMios();
     if (mios.length < cuantos()) return;
     if (soyAnfitrion()) { elegidos.master = mios.slice(); actualizarSala(); }
     else red.host.send({ t: "mp", op: "elijo", equipo: mios });
@@ -35713,7 +35760,7 @@ if (window.BroadcastChannel) (() => {
   const carta = $("btnModoRoguelike").cloneNode(true);
   carta.id = "btnModoRogueMulti"; carta.removeAttribute("data-solo-anfitrion"); carta.hidden = false; carta.inert = false;
   carta.querySelector(".dp-mode-icon").textContent = "👥";
-  carta.querySelector("strong").textContent = "Roguelike multijugador · v7";
+  carta.querySelector("strong").textContent = "Roguelike multijugador · " + VERSION_MP;
   carta.onclick = abrir;
   $("btnModoRoguelike").after(carta);
   $("btnModoRoguelike").addEventListener("click", () => { solo = false; }, true);
