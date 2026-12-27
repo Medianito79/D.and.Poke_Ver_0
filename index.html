@@ -35331,6 +35331,7 @@ if (window.BroadcastChannel) (() => {
 #mpDlg .mp-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;max-height:34vh;overflow:auto}
 #mpDlg .mp-lista button{margin:0;display:flex;flex-direction:column;align-items:center;overflow:hidden}
 #mpDlg .mp-lista img{width:48px;height:48px;object-fit:contain}
+@media (max-width:700px){#coopBtn{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
 #mpDlg .mp-cod{font-size:1.6rem;letter-spacing:.2em;color:#f2c35b}
 </style>
 <dialog id="mpDlg"></dialog>
@@ -35435,7 +35436,7 @@ if (window.BroadcastChannel) (() => {
     }
     if (soyAnfitrion()) boton("Pantalla normal (solo o cargar)", dlg, () => { cerrar(); solo = true; dpOpen(); dpStartRogue(); });
     boton("Salir", dlg, cerrar);
-    el("small", " v4", dlg);
+    el("small", " v5", dlg);
     pintarJugadores();
   }
   const cuantos = () => sala && sala.n || 1;
@@ -35574,6 +35575,18 @@ if (window.BroadcastChannel) (() => {
     const clave = o.nivel + ":" + mia.quedan;
     if (clave !== menuVisto) { menuVisto = clave; coopBtn.onclick(); }
   }, 600);
+
+  // El tablero del jugador se abre entero en cada nivel (antes solo se ajustaba el del máster)
+  let encajado = "";
+  setInterval(() => {
+    const g = estado.dpGame;
+    if (red.rol !== "invitado" || !g || g.mode !== "rogue") { encajado = ""; return; }
+    const clave = g.id + ":" + g.floor;
+    if (clave === encajado || !estado.tokens.some(t => t.dpGameId === g.id)) return;
+    encajado = clave;
+    if ($("dpDialog").open) $("dpDialog").close();
+    abrirPestana("pokemons"); dibujar(); dpRogueEncajar();
+  }, 500);
 
   // Botón en la pantalla del roguelike
   const elegirInicial = dpRoguePickStarter;
