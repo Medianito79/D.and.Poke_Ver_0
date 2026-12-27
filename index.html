@@ -16406,7 +16406,7 @@ function finTurnoSinAvisos(att, forzar = false, hecho = "atacado") { // gasta un
   finTurnoT = setTimeout(() => {
     finTurnoT = 0;
     if (enCombate() && estado.turnoId === id) siguienteTurno(true);   // si el turno ya cambió a mano, no se salta otro
-  }, Math.max(0, (+AJ.retardo >= 0 ? +AJ.retardo : 1) * 1000));
+  }, Math.max(0, (+AJ.retardo >= 0 ? +AJ.retardo : 1) * 1000) + [0, 600, 300][dpRogueTramo()]);
 }
 
 function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = null) { // n negativo = curar
@@ -27378,7 +27378,15 @@ try {
 const dpRogueGuardarModos = () => { try { localStorage.setItem(DP_ROGUE_MODOS_KEY, JSON.stringify(dpRogueModos)); } catch (e) { /* no pasa nada */ } };
 const dpRogueModo = (k, game = estado.dpGame) => !!(game && game.mode === "rogue" && game.modos && game.modos[k]);
 const dpRogueN = (game = estado.dpGame) => game && game.mode === "rogue" && game.modos && game.modos.formato || 2;
-const dpIA = () => estado.dpGame && estado.dpGame.mode === "rogue" && estado.dpGame.modos && estado.dpGame.modos.dificultad || dpDifficulty;
+// Primeros niveles de la aventura: la CPU juega más torpe y más despacio.
+const dpRogueTramo = () => { const g = estado.dpGame; if (!g || g.mode !== "rogue") return 0; const p = g.floor || 1; return p <= 3 ? 1 : p <= 6 ? 2 : 0; };
+const dpIA = () => {
+  const elegida = estado.dpGame && estado.dpGame.mode === "rogue" && estado.dpGame.modos && estado.dpGame.modos.dificultad || dpDifficulty;
+  const tramo = dpRogueTramo();
+  if (tramo === 1) return "easy";                                           // niveles 1-3: siempre fácil
+  if (tramo === 2) return elegida === "easy" ? "easy" : "normal";           // niveles 4-6: como mucho normal
+  return elegida;
+};
 const dpRogueResumenModos = m => [`${m.formato} vs ${m.formato}`, "IA " + (DP_ROGUE_IAS.find(x => x[0] === m.dificultad) || DP_ROGUE_IAS[1])[1],
   ...DP_ROGUE_RETOS.filter(([k]) => m[k]).map(([k, n]) => k === "mono" ? `${n} ${m.mono}` : n)].join(" · ");
 const DP_ROGUE_BST_INICIAL = 400;                         // tope de estadísticas base de los iniciales
@@ -27422,7 +27430,7 @@ function dpRoguePickStarter() {
     <button type="button" class="rg-perm-abrir" data-rg-perm><b>🌟 Mejoras permanentes</b><span>${dpRogueMeta().puntos} puntos</span></button>
     <details class="rg-modos"${dpRogueModosAbierto ? " open" : ""}><summary><b>⚙️ Modalidades</b><span>${esc(dpRogueResumenModos(m))}</span></summary>
       <div class="rg-modos-fila"><h5>Combate</h5><div>${DP_ROGUE_FORMATOS.map(n => ficha(`data-m-formato="${n}"`, n === N, `${n} vs ${n}`)).join("")}</div></div>
-      <div class="rg-modos-fila"><h5>IA rival</h5><div>${DP_ROGUE_IAS.map(([k, n, d]) => ficha(`data-m-ia="${k}"`, k === m.dificultad, n, d)).join("")}</div><small>${DP_ROGUE_IAS.find(x => x[0] === m.dificultad)[2]}</small></div>
+      <div class="rg-modos-fila"><h5>IA rival</h5><div>${DP_ROGUE_IAS.map(([k, n, d]) => ficha(`data-m-ia="${k}"`, k === m.dificultad, n, d)).join("")}</div><small>${DP_ROGUE_IAS.find(x => x[0] === m.dificultad)[2]} En los niveles 1–6 la CPU juega más suave.</small></div>
       <div class="rg-modos-fila"><h5>Retos (puedes marcar varios)</h5><div>${DP_ROGUE_RETOS.map(([k, n, d]) => ficha(`data-m-reto="${k}"`, !!m[k], n, d)).join("")}</div>
         <small>${DP_ROGUE_RETOS.filter(([k]) => m[k]).map(([k, n, d]) => `<b>${n}:</b> ${d}`).join("<br>") || "Ningún reto marcado."}</small></div>
       ${m.mono ? `<div class="rg-modos-fila"><h5>Tipo del monotipo</h5><div class="rg-ini-tipos">${tipos.map(t =>
@@ -29314,7 +29322,7 @@ function dpLiberarBloqueoFinCombate() {
   delete estado.turnoBloqueadoId;
 }
 function dpProgramarReemplazoCPU(id, gameId) {
-  if (dpCpuReemplazos.has(id)) return;
+  if (red.rol === "invitado" || dpCpuReemplazos.has(id)) return;
   dpCpuReemplazos.add(id);
   setTimeout(() => {
     if (restoAnim()) return void setTimeout(() => { dpCpuReemplazos.delete(id); dpProgramarReemplazoCPU(id, gameId); }, restoAnim());
@@ -29330,7 +29338,7 @@ function dpProgramarReemplazoCPU(id, gameId) {
   }, 0);
 }
 function dpProgramarTurnoCPU() {
-  if (!estado.dpGame || estado.dpGame.result || dpCpuTimer || estado.turnoId == null) return;
+  if (red.rol === "invitado" /* la máquina solo la mueve el anfitrión */ || !estado.dpGame || estado.dpGame.result || dpCpuTimer || estado.turnoId == null) return;
   const att = buscar(estado.turnoId);
   if (!att || !att.dpCpu || att.vida <= 0 || att.noActua) return;
   const gameId = estado.dpGame.id, boardId = estado.tabAct, tokenId = att.id;
@@ -29343,14 +29351,14 @@ function dpProgramarTurnoCPU() {
       return;
     }
     dpActuarCPU(tokenId);
-  }, 450);
+  }, [450, 1200, 850][dpRogueTramo()]);   // pausa antes de actuar (más larga en los primeros niveles)
 }
 // Vigilante del turno: red de seguridad por si algún caso raro deja el combate sin temporizadores pendientes.
 // Solo actúa si, en dos comprobaciones seguidas (~2 s), el turno no ha cambiado y no hay nada en marcha (ni temporizadores ni diálogos).
 let dpVigiaClave = "";
 function dpVigilarTurno() {
   const game = typeof estado !== "undefined" && estado && estado.dpGame;
-  if (!game || game.result || game.awaitingReward || game.rogueOver || game.selectingMoveReward || estado.turnoId == null || document.hidden) { dpVigiaClave = ""; return; }
+  if (!game || game.result || game.awaitingReward || game.rogueOver || game.selectingMoveReward || estado.turnoId == null || red.rol === "invitado" || (document.hidden && red.rol !== "anfitrion")) { dpVigiaClave = ""; return; }
   if (dpCpuTimer || pasoT || relevoT || finTurnoT || saltoT || timerCambiosKO || cambiosKO.size || cambioPendiente || ejecutandoFinal || dpCpuReemplazos.size ||
       $("cambiarDlg").open || $("dpDialog").open) { dpVigiaClave = ""; return; }
   const t = buscar(estado.turnoId);
@@ -35364,7 +35372,7 @@ if (window.BroadcastChannel) (() => {
   const dlg = document.getElementById("mpDlg");
   let ficha = "";   // identifica a esta pestaña, aunque se recargue
   try { ficha = sessionStorage.getItem("mpFicha") || Math.random().toString(36).slice(2); sessionStorage.setItem("mpFicha", ficha); } catch (e) {}
-  const VERSION_MP = "v11";
+  const VERSION_MP = "v13";
   let mios = [], porJugador = 1, eraInvitado = false, solo = false, vista = "", sala = null, elegidos = {}, mio = { ci: null, mv: [] }, nombre = "", entrar = false, firma = "";
   try { nombre = localStorage.getItem("mpNombre") || ""; } catch (e) {}
   const el = (tag, texto, padre) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (padre) padre.append(e); return e; };
@@ -35450,7 +35458,7 @@ if (window.BroadcastChannel) (() => {
   function abrirSala() {
     if (estado.dpGame) return alert("Sal primero del combate o aventura actual.");
     if ($("dpDialog").open) $("dpDialog").close();
-    sala = { jugadores: [] }; vista = ""; pintarSala(); actualizarSala();
+    sala = { jugadores: [] }; vista = ""; arrancando = false; pintarSala(); actualizarSala();
     if (!dlg.open) dlg.showModal();
   }
   function pintarSala() {
@@ -35515,7 +35523,7 @@ if (window.BroadcastChannel) (() => {
     const c = caja("mp-cab", dlg), t = caja("", c); el("h3", titulo, t); el("small", sub, t); el("b", VERSION_MP, c);
   }
   // Modificadores: los elige el anfitrión y los ven todos
-  let modsAbierto = false;
+  let modsAbierto = false, arrancando = false;
   const nombreIA = () => (DP_ROGUE_IAS.find(x => x[0] === dpRogueModos.dificultad) || DP_ROGUE_IAS[1]);
   function infoModos() {
     const m = dpRogueModos, meta = dpRogueMeta(), suma = o => Object.values(o).reduce((a, b) => a + (Number(b) || 0), 0);
@@ -35622,9 +35630,9 @@ if (window.BroadcastChannel) (() => {
     });
     if (equipo.some(m => !m)) { dpRogueModos = previos; return alert("No se pudo crear algún Pokémon."); }
     dpRogueStartingTeam = equipo;
-    dlg.close(); vista = ""; sala = null;
+    dlg.close(); vista = ""; sala = null; arrancando = true;
     dpRogueShowZones(1, dpRogueOfertaZonas(), zona => {
-      dpBeginRogue(zona);
+      arrancando = false; dpBeginRogue(zona);
       const g = estado.dpGame;
       if (!g || g.mode !== "rogue") return;
       dpRogueMembers(g).forEach((m, i) => { if (duenos[i]) m.f.dpJug = duenos[i]; });
@@ -35806,8 +35814,9 @@ if (window.BroadcastChannel) (() => {
   dpRogueChooseReward = function (i) { return comoTurno(() => elegirBase(i)); };
 
   const mandos = () => [...$("dpBody").querySelectorAll("button,select,input,summary")];
-  const menuAbierto = () => anfitrionMulti() && $("dpDialog").open && (estado.dpGame.awaitingReward || estado.dpGame.rogueOver);
-  let habiaMenu = false;
+  const menuAbierto = () => $("dpDialog").open && (anfitrionMulti() || (soyAnfitrion() && (arrancando || vista === "mejoras")));   // todo lo que ve el anfitrión
+  const pueden = () => anfitrionMulti() && !!(estado.dpGame.awaitingReward || estado.dpGame.rogueOver);   // lo demás es solo para mirar
+  let habiaMenu = false, tic = 0;
   setInterval(() => {
     if (!soyAnfitrion()) return;
     const hay = !!menuAbierto();
@@ -35815,8 +35824,13 @@ if (window.BroadcastChannel) (() => {
     habiaMenu = hay;
     const id = hay && enPremios() ? duenos()[turnoDe()] : null, orden = id ? duenos().map(x => [x, nombreDe(x)]) : null;
     franja(orden, id);
-    difundir(hay ? { t: "mp", op: "menu", titulo: $("dpTitle").textContent, sub: $("dpSubtitle").textContent, orden,
-      html: $("dpBody").innerHTML, turno: id } : { t: "mp", op: "menu", html: null });
+    const msg = hay ? { t: "mp", op: "menu", titulo: $("dpTitle").textContent, sub: $("dpSubtitle").textContent, clase: $("dpDialog").className,
+      html: $("dpBody").innerHTML, turno: id, orden, puede: pueden() } : { t: "mp", op: "menu", html: null };
+    const clave = JSON.stringify(msg); tic++;
+    red.conns.forEach((i, c) => {   // se manda al cambiar, y de vez en cuando por si el jugador lo cerró
+      if (!c.open || !i.jug || (i.menu === clave && tic % 4)) return;
+      i.menu = clave; c.send(msg);
+    });
   }, 700);
   function franja(orden, turno) {
     let f = document.getElementById("mpTurno");
@@ -35831,17 +35845,17 @@ if (window.BroadcastChannel) (() => {
   function verMenu(m) {
     const d = $("dpDialog");
     franja(m.orden, m.turno);
-    if (m.html == null) { if (espejo) { espejo = ""; d.close(); } return; }
-    const firmaMenu = m.turno + m.sub + m.html;
+    if (m.html == null) { if (espejo) { espejo = ""; d.close(); d.className = "dp-dialog"; } return; }
+    const firmaMenu = m.turno + m.sub + m.puede + m.html;
     if (firmaMenu !== espejo) {
-      espejo = firmaMenu; $("dpTitle").textContent = m.titulo; $("dpSubtitle").textContent = m.sub; $("dpBody").innerHTML = m.html;
+      espejo = firmaMenu; $("dpTitle").textContent = m.titulo; $("dpSubtitle").textContent = (m.puede ? "" : "Solo puedes mirar. ") + m.sub; $("dpBody").innerHTML = m.html; if (m.clase) d.className = m.clase;
     }
-    mandos().forEach(e => { if (m.turno && m.turno !== red.miJug) e.disabled = true; });
+    mandos().forEach(e => { if (!m.puede || (m.turno && m.turno !== red.miJug)) e.disabled = true; });
     if (!d.open) d.showModal();
   }
   function pulsado(m, conn) {   // un jugador ha tocado algo de su menú
     const i = red.conns.get(conn);
-    if (!i || !menuAbierto() || (enPremios() && duenos()[turnoDe()] !== i.jug)) return;
+    if (!i || !menuAbierto() || !pueden() || (enPremios() && duenos()[turnoDe()] !== i.jug)) return;
     const e = mandos()[m.i];
     if (!e || e.textContent !== m.texto) return;
     if (m.valor != null) { e.value = m.valor; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); }
