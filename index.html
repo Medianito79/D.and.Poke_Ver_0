@@ -3997,19 +3997,86 @@ body.sin-anim #pestanas button{transition:none}
 <div id="cambioColocacion" role="status" aria-live="polite" hidden><span id="cambioColocacionTexto"></span><button id="cambioVolver" type="button">Volver a elegir Pokémon</button></div>
 <dialog id="elegirModo" aria-labelledby="elegirModoT">
 <style>
-#elegirModo{width:min(440px,92vw);padding:22px;border:3px solid #e3350d;border-radius:18px;background:#1c2230;color:#fff}
-#elegirModo::backdrop{background:rgba(8,10,18,.82)}
-#elegirModo h2{margin:0 0 14px;font-size:1.3rem;text-align:center}
-#elegirModo button{display:block;width:100%;min-height:52px;margin-top:10px;padding:12px 16px;text-align:left;font:600 1rem/1.3 inherit;font-family:inherit;color:#fff;background:#2c3448;border:2px solid #46506a;border-radius:12px;cursor:pointer}
-#elegirModo button[data-modo=""]{background:#e3350d;border-color:#ff8a6b}
-#elegirModo button:focus-visible{outline:3px solid #ffcb05;outline-offset:2px}
+#elegirModo{width:min(620px,94vw);max-height:92vh;padding:0;border:2px solid #ffcb05;border-radius:22px;background:#161c2b;color:#fff;box-shadow:0 24px 70px #000c}
+#elegirModo::backdrop{background:radial-gradient(circle at 50% 30%,#27345ae6,#070910f2)}
+#elegirModo header{padding:26px 18px 20px;text-align:center;background:linear-gradient(#161c2b00,#161c2b),repeating-conic-gradient(#2f6b4f 0 25%,#3d805f 0 50%) 0 0/36px 36px}
+#elegirModo h2{margin:0;font-size:1.7rem;font-weight:800;text-shadow:0 3px 0 #000a}
+#elegirModo header p{margin:6px 0 0;text-shadow:0 2px 3px #000}
+#elegirModo nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;padding:14px}
+#elegirModo button{display:flex;gap:12px;align-items:center;min-height:76px;padding:10px;text-align:left;color:#fff;background:#222a3d;border:2px solid var(--c);border-radius:14px;box-shadow:0 4px 0 var(--c);cursor:pointer;font:inherit}
+#elegirModo button:first-child{grid-column:1/-1}
+#elegirModo button i{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:12px;background:var(--c);font-size:1.7rem;font-style:normal}
+#elegirModo small{display:block;margin-top:3px;opacity:.8}
+#elegirModo button:hover{background:#2e3853;transform:translateY(-2px)}
+#elegirModo button:active{transform:translateY(3px);box-shadow:none}
+#elegirModo button:focus-visible{outline:3px solid #ffcb05;outline-offset:3px}
+#dpDialog .rgx-hero{margin-bottom:12px;padding:22px 14px;border-radius:18px;text-align:center;color:#fff;border-bottom:4px solid #ffcb05;background:linear-gradient(#0000,#161c2bcc),repeating-conic-gradient(#4b2f86 0 25%,#5a3a9e 0 50%) 0 0/34px 34px}
+#dpDialog .rgx-hero h3{margin:0;font-size:1.7rem;text-shadow:0 3px 0 #000a}
+#dpDialog .rgx-hero p{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0 0}
+#dpDialog .rgx-hero span{padding:4px 12px;border-radius:20px;background:#000a}
+#dpDialog .rg-perm-abrir{display:flex;justify-content:space-between;align-items:center;width:100%;padding:14px 16px;border:2px solid #ffcb05;color:#2a1d00;background:linear-gradient(100deg,#ffe27a,#e8a317);box-shadow:0 4px 0 #8a5a00}
+#dpDialog .rg-perm-abrir span{padding:4px 12px;border-radius:20px;background:#2a1d00;color:#ffe27a;font-weight:700}
+#dpDialog .rg-modos summary{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;cursor:pointer;padding:4px}
+#dpDialog .rg-modos-fila{margin-top:10px;padding:10px;border-radius:12px;background:#ffffff0d}
+#dpDialog .rg-modos-fila button,#dpDialog .rg-tabs button{margin:3px;padding:8px 14px;border-radius:20px;border:2px solid #8b5cf6;background:#0000;color:inherit;cursor:pointer}
+#dpDialog .rg-modos-fila button[aria-pressed=true],#dpDialog .rg-tabs button[aria-pressed=true]{background:#8b5cf6;color:#fff;font-weight:700}
+#dpDialog .rg-modos-fila button[aria-pressed=true]::before{content:"✓ "}
+/* elegir Pokémon */
+#dpDialog .rg-pks{grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:12px}
+#dpDialog .rg-pk{position:relative;overflow:hidden;border-radius:16px;border:2px solid var(--ta);color:#fff;background:linear-gradient(160deg,color-mix(in srgb,var(--ta) 38%,#171d2e),#171d2e 46%,color-mix(in srgb,var(--tb) 28%,#171d2e))}
+#dpDialog .rg-pk .rg-pk-img{width:92px;height:92px;border-radius:50%;background:radial-gradient(circle,#ffffff38 0 45%,color-mix(in srgb,var(--ta) 55%,#0000) 46% 62%,#0000 70%)}
+#dpDialog .rg-pk[aria-pressed=true]{border-color:#ffcb05;box-shadow:0 0 0 3px #ffcb05,0 0 22px #ffcb0577}
+#dpDialog .rg-pk[aria-pressed=true]::after{content:"✓ En el equipo";position:absolute;top:26px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:2px 10px;border-radius:12px;background:#ffcb05;color:#221a00;font-size:11px;font-weight:800}
+#dpDialog .rg-ini-huecos>*{border-radius:14px;border:2px dashed #ffcb05aa;background:#ffffff0d}
+#dpDialog .rg-ini-fin{border-top:3px solid #ffcb05}
+#dpDialog .rg-ini-fin .rg-principal{font-size:1.05rem;box-shadow:0 4px 0 #0008}
+/* mejoras permanentes */
+#dpDialog .rg-perm-saldo{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:16px;border-radius:16px;color:#2a1d00;background:linear-gradient(100deg,#ffe27a,#e8a317)}
+#dpDialog .rg-perm-saldo b{font-size:1.6rem}
+#dpDialog .rgx-prog{display:block;margin:10px 2px}
+#dpDialog .rgx-prog progress{display:block;width:100%;height:10px;accent-color:#ffcb05}
+#dpDialog .rg-puestos{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+#dpDialog .rg-puesto{border-radius:16px;border:2px solid #ffffff26;background:#1b2234;color:#fff}
+#dpDialog .rg-puesto:not(:disabled){border-color:#ffcb05;box-shadow:0 4px 0 #8a5a00;cursor:pointer}
+#dpDialog .rg-puesto:disabled{opacity:.7}
+#dpDialog .rg-puesto.lleno{opacity:1;border-color:#35c27a;background:#163527}
+#dpDialog .rg-puesto .rg-ic{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#ffffff14}
+#dpDialog .rg-puesto .rgx-niv{display:flex;gap:3px;width:100%;padding:0;background:none}
+#dpDialog .rgx-niv u{flex:1;height:8px;border-radius:4px;background:#ffffff26}
+#dpDialog .rgx-niv u.on{background:#ffcb05}
+#dpDialog .rg-perm-lista button{border-radius:14px;border:2px solid #ffffff26;background:radial-gradient(circle at 50% 35%,#ffffff1f,#1b2234 70%);color:#fff;cursor:pointer}
+#dpDialog .rg-perm-lista button:hover{border-color:#ffcb05}
+#dpDialog .rg-perm-lista small{color:#ffcb05}
+@media(max-width:520px){#dpDialog .rg-pks,#dpDialog .rg-puestos{grid-template-columns:repeat(2,1fr)}}
+#dpDialog .rg-pk{content-visibility:auto;contain-intrinsic-size:auto 142px auto 260px}
+#dpDialog .rg-perm-lista button{content-visibility:auto;contain-intrinsic-size:auto 100px auto 100px}
+/* resto de menús: solitario y multijugador (colores translúcidos, valen en tema claro u oscuro) */
+#dpDialog,#mpDlg,#coopDlg{border:2px solid #8b5cf6;border-radius:20px;box-shadow:0 20px 60px #000a}
+#mpDlg,#coopDlg{border-color:#1597b8;border-top-width:8px}
+#dpDialog::backdrop,#mpDlg::backdrop,#coopDlg::backdrop{background:radial-gradient(circle at 50% 30%,#27345acc,#070910e6)}
+#mpDlg h2,#mpDlg h3,#coopDlg h3{padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,#1597b855,#8b5cf633);text-align:center}
+#mpDlg button,#coopDlg button,#redInicio button{min-height:40px;padding:8px 14px;border:2px solid #1597b8;border-radius:12px;box-shadow:0 3px 0 #1597b8;cursor:pointer}
+#mpDlg button:active,#coopDlg button:active,#redInicio button:active{transform:translateY(3px);box-shadow:none}
+#redInicio h3.sub{margin:14px 0 6px;padding:8px 12px;border-left:6px solid #1597b8;border-radius:8px;background:#1597b826}
+#redInicio #redCodigo{font-size:1.4rem;letter-spacing:.3em;text-align:center;border:2px dashed #1597b8;border-radius:12px}
+#redInicio details{padding:8px 10px;border-radius:10px;background:#8881}
+.mp-espera,.mp-lista-espera,.mp-lista-espera>*{border-radius:10px}
+.mp-lista-espera>*{margin:5px 0;padding:8px 10px;background:#1597b822}
+.rg .rg-banner{display:flex;gap:12px;align-items:center;padding:14px;border-radius:16px;border-bottom:4px solid #8b5cf6;background:linear-gradient(120deg,#8b5cf640,#1597b826)}
+.rg .rg-banner>span{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:14px;background:#8b5cf6;font-size:1.7rem}
+.rg-ini-hueco,.rg-modos,.rg-perm{border-radius:14px}
+.rg-modos{padding:10px;border:2px solid #8b5cf655;background:#8b5cf612}
+.rg-ini-botones button,.rg-perm-abrir{min-height:44px;border-radius:12px;box-shadow:0 3px 0 #8b5cf6}
+@media(max-width:520px){#elegirModo h2{font-size:1.35rem}}
 </style>
-<h2 id="elegirModoT">¿A qué modo quieres ir?</h2>
-<button type="button" data-modo="" autofocus>🗺️ Tablero (modo base)</button>
-<button type="button" data-modo="btnModoDoble">🎮 Combate contra CPU</button>
-<button type="button" data-modo="btnModoRoguelike">🧭 Aventura roguelike</button>
-<button type="button" data-modo="btnModoMazmorra">🗝️ Mazmorra misteriosa</button>
-<button type="button" data-modo="coop">🔗 Partida cooperativa</button>
+<header><h2 id="elegirModoT">Elige cómo jugar</h2><p>Puedes cambiar de modo más tarde</p></header>
+<nav>
+<button type="button" data-modo="" style="--c:#2fa36b" autofocus><i aria-hidden="true">🗺️</i><span><b>Tablero</b><small>Juega libre sobre el mapa</small></span></button>
+<button type="button" data-modo="btnModoDoble" style="--c:#e3350d"><i aria-hidden="true">🎮</i><span><b>Combate contra CPU</b><small>Monta tu equipo y pelea</small></span></button>
+<button type="button" data-modo="btnModoRoguelike" style="--c:#8b5cf6"><i aria-hidden="true">🧭</i><span><b>Aventura roguelike</b><small>Sube niveles, consigue reliquias y vence jefes</small></span></button>
+<button type="button" data-modo="btnModoMazmorra" style="--c:#d9911a"><i aria-hidden="true">🗝️</i><span><b>Mazmorra misteriosa</b><small>Explora piso a piso</small></span></button>
+<button type="button" data-modo="coop" style="--c:#1597b8"><i aria-hidden="true">🔗</i><span><b>Partida cooperativa</b><small>Juega con más gente</small></span></button>
+</nav>
 </dialog>
 <!-- #region Zona de juego · tablero, ataques rápidos e iniciativa -->
 <div id="zona"><div id="colTab"><div id="visor" role="region" aria-label="Mapa del tablero. Arrastra el fondo para moverlo y pellizca para cambiar el zoom." title="Arrastra el fondo para mover el mapa; pellizca para acercar o alejar."><div id="plano3d"><div id="tablero"></div></div></div>
@@ -19549,14 +19616,24 @@ function dpRogueRecord(piso = 0) {                         // nivel más alto al
   try { r = Number(localStorage.getItem("tableroCosoRogueRecord")) || 0; if (piso > r) localStorage.setItem("tableroCosoRogueRecord", r = piso); } catch (e) {}
   return r;
 }
+// Coloca los menús del roguelike en la columna de iniciativa para que no tapen el mapa ni los ataques.
+// Si esa columna está oculta (algunas vistas), flotan como antes.
+function dpRogueColocar(el) {
+  const col = $("inferior"), destino = col && col.getClientRects().length ? col : document.body;
+  if (el.parentNode !== destino) destino.appendChild(el);
+}
 function dpRogueContador() {
   const g = estado.dpGame;
   let el = $("rgHud");
   document.body.classList.toggle("modo-rogue", !!g && g.mode === "rogue");
   if (!g || g.mode !== "rogue") { if (el) el.remove(); return; }
   if (!el) { el = document.createElement("div"); el.id = "rgHud"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  dpRogueColocar(el);
   const zona = g.zona ? ` · ${MAPA_TEMAS[g.zona.tema].nombre} ${(g.floor - 1) % 3 + 1}/3` : "";
-  el.textContent = `${g.floor % 10 === 0 ? "👑 " : ""}Nivel ${g.floor}${zona} · 💰 ${g.monedas || 0} · 🏺 ${(g.reliquias || []).map(k => DP_ROGUE_RELIQUIAS[k].n.split(" ")[0]).join("") || "0"} · 🏆 ${dpRogueRecord(g.floor)}${g.racha ? ` · 🔥 ${g.racha}` : ""}${DP_ROGUE_MUTADORES[g.mutador] ? ` · ${DP_ROGUE_MUTADORES[g.mutador].n}` : ""}${(g.reliquias || []).length ? ` · ${g.reliquias.map(k => DP_ROGUE_RELIQUIAS[k].n.split(" ")[0]).join("")}` : ""}`;
+  const reliquias = (g.reliquias || []).map(k => DP_ROGUE_RELIQUIAS[k].n.split(" ")[0]).join("");
+  const datos = [`💰 ${g.monedas || 0}`, `🏆 ${dpRogueRecord(g.floor)}`, g.racha ? `🔥 ${g.racha}` : "", `🏺 ${reliquias || "0"}`,
+    DP_ROGUE_MUTADORES[g.mutador] ? DP_ROGUE_MUTADORES[g.mutador].n : ""].filter(Boolean);
+  el.innerHTML = `<b>${g.floor % 10 === 0 ? "👑 " : ""}Nivel ${g.floor}${esc(zona)}</b> ${datos.map(d => `<span>${esc(d)}</span>`).join(" ")}`;
   el.title = (g.reliquias || []).map(k => `${DP_ROGUE_RELIQUIAS[k].n}: ${DP_ROGUE_RELIQUIAS[k].d}`).join("\n");
 }
 function dibujar() {
@@ -27012,6 +27089,7 @@ function dpSave() {
   try { localStorage.setItem(dpKey, JSON.stringify({ team: dpTeam, level: dpLevel, difficulty: dpDifficulty })); }
   catch (e) { console.error("No se pudo guardar el equipo del modo Pokémon.", e); }
 }
+let dpRogueCoopNueva = false;        // true mientras se crea una aventura multijugador (aún sin dueños asignados)
 function dpRogueSaveAvailable() {
   try {
     const game = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null")?.state?.dpGame;
@@ -27032,8 +27110,14 @@ function dpRogueAutoSave() {
   };
   try {
     const texto = JSON.stringify(snapshot);
+    if (dpRogueCoopNueva || dpEsCoop(estado)) {        // multijugador: su propio hueco, sin pisar la aventura en solitario
+      if (estado.dpGame.rogueOver) dpCopias.remove(dpCoopSaveKey); else dpCopias.set(dpCoopSaveKey, texto);
+      let solo = null;
+      try { solo = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null"); } catch (e) {}
+      if (solo?.state?.dpGame?.id === estado.dpGame.id) dpCopias.remove(dpRogueSaveKey);   // era esta misma aventura antes de tener grupo
+      return true;
+    }
     dpCopias.set(dpRogueSaveKey, texto);
-    if (dpEsCoop(estado)) { if (estado.dpGame.rogueOver) dpCopias.remove(dpCoopSaveKey); else dpCopias.set(dpCoopSaveKey, texto); }
     const loadButton = $("btnRogueLoadSettings");
     if (loadButton) loadButton.disabled = !!estado.dpGame.rogueOver;
     return true;
@@ -27051,7 +27135,7 @@ function dpRogueSave() {
 function dpRogueLoad(texto) {
   let snapshot;
   try {
-    snapshot = JSON.parse((typeof texto === "string" && texto) || dpCopias.get(dpRogueSaveKey) || "null");
+    snapshot = JSON.parse((typeof texto === "string" && texto) || dpCopias.get(dpEsCoop(estado) ? dpCoopSaveKey : dpRogueSaveKey) || "null");
   } catch (e) { snapshot = null; }
   if (!snapshot || !snapshot.state || !Array.isArray(snapshot.state.tokens) || !Array.isArray(snapshot.state.tableros) ||
       !snapshot.state.dpGame || snapshot.state.dpGame.mode !== "rogue")
@@ -27410,12 +27494,18 @@ const dpRogueResumenModos = m => [`${m.formato} vs ${m.formato}`, "IA " + (DP_RO
   ...DP_ROGUE_RETOS.filter(([k]) => m[k]).map(([k, n]) => k === "mono" ? `${n} ${m.mono}` : n)].join(" · ");
 const DP_ROGUE_BST_INICIAL = 400;                         // tope de estadísticas base de los iniciales
 const dpRogueBst = c => c.s.reduce((a, b) => a + b, 0);
+// Iniciales: una forma básica por línea evolutiva (los "bebés" dejan paso a su evolución), sin legendarios
+const DP_ROGUE_BEBES = new Set([172, 173, 174, 236, 238, 239, 240, 298, 406, 433, 438, 439, 440, 446, 458]);
+const DP_ROGUE_NO_INICIAL = new Set([132, 201, 202, 235, 292, 360, 789, 790]);   // apenas pueden pelear solos
 function dpRogueStarterPool() {
-  const validos = dpSpecies.filter(({ c, i }) => c.n !== "Shedinja" && dpRogueBst(c) <= DP_ROGUE_BST_INICIAL &&   // Shedinja: 1 PS
-    dpMoveList(i).length >= 6 && dpRogueAvailableMoves(i, 5, 1).length >= 3);
-  // Hasta 330 vale cualquiera; de 331 a 400, solo formas básicas no legendarias.
-  const evolucionados = new Set([...DP_ROGUE_LEVEL_EVOLUTIONS.values()].flat().map(r => r.dex));
-  return validos.filter(({ c }) => dpRogueBst(c) <= 330 || !evolucionados.has(c.dex) && !DP_LEGENDARIOS.has(c.dex));
+  const evolucionados = new Set(), conEvolucion = new Set();
+  DP_ROGUE_LEVEL_EVOLUTIONS.forEach((reglas, de) => {
+    conEvolucion.add(de);
+    if (!DP_ROGUE_BEBES.has(de)) reglas.forEach(r => evolucionados.add(r.dex));
+  });
+  return dpSpecies.filter(({ c, i }) => !evolucionados.has(c.dex) && !DP_ROGUE_BEBES.has(c.dex) && !DP_ROGUE_NO_INICIAL.has(c.dex) &&
+    !DP_LEGENDARIOS.has(c.dex) && dpRogueBst(c) <= (conEvolucion.has(c.dex) ? 420 : 430) && dpRogueBst(c) >= (conEvolucion.has(c.dex) ? 0 : 300) &&
+    dpMoveList(i).length >= 6 && dpRogueAvailableMoves(i, 5, 1).some(m => !["Teletransporte", "Salpicadura"].includes(m.n)));
 }
 function dpRogueStarterTeam(elegidos) {
   const meta = dpRogueModos.puro ? null : dpRogueMeta();
@@ -27445,7 +27535,7 @@ function dpRoguePickStarter() {
   $("dpTitle").textContent = m.azar ? `Tus ${N} Pokémon al azar` : `Elige tus ${N} Pokémon iniciales`;
   $("dpSubtitle").textContent = `Formas de hasta ${DP_ROGUE_BST_INICIAL} puntos de estadísticas base.`;
   const ficha = (attr, on, texto, ayuda) => `<button type="button" ${attr} aria-pressed="${on}" title="${esc(ayuda || "")}">${texto}</button>`;
-  $("dpBody").innerHTML = `<section class="rg rg-ini">
+  $("dpBody").innerHTML = `<section class="rg rg-ini"><header class="rgx-hero"><h3>Nueva aventura</h3><p><span>🏆 Récord: nivel ${dpRogueRecord()}</span><span>👥 Equipo de ${N}</span></p></header>
     <button type="button" class="rg-perm-abrir" data-rg-perm><b>🌟 Mejoras permanentes</b><span>${dpRogueMeta().puntos} puntos</span></button>
     <details class="rg-modos"${dpRogueModosAbierto ? " open" : ""}><summary><b>⚙️ Modalidades</b><span>${esc(dpRogueResumenModos(m))}</span></summary>
       <div class="rg-modos-fila"><h5>Combate</h5><div>${DP_ROGUE_FORMATOS.map(n => ficha(`data-m-formato="${n}"`, n === N, `${n} vs ${n}`)).join("")}</div></div>
@@ -27510,7 +27600,7 @@ function dpRoguePickStarter() {
     sec.querySelectorAll("[data-rg-tipo]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rgTipo === f.tipo)));
     marcar();
   };
-  sec.querySelector("[data-rg-busca]").oninput = e => { f.q = e.target.value; pintar(); };
+  let espera = 0; sec.querySelector("[data-rg-busca]").oninput = e => { f.q = e.target.value; clearTimeout(espera); espera = setTimeout(pintar, 180); };
   sec.querySelector("[data-rg-orden]").onchange = e => { f.orden = e.target.value; pintar(); };
   sec.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
@@ -27629,7 +27719,10 @@ function dpRogueMenta(member) {                          // naturaleza que sube 
   const c = CRIT[member.ci], fis = c.s[1] >= c.s[3], sube = fis ? 0 : 2, baja = fis ? 2 : 0;
   return Object.keys(NAT).find(n => NAT[n][sube] > 1 && NAT[n][baja] < 1) || null;
 }
-const dpRogueOtraHab = member => [...new Set((CRIT[member.ci].h || []).filter(Boolean))].find(h => h !== member.f.hab) || null;
+const dpRogueHabs = ci => [...new Set((CRIT[ci].h || []).filter(h => h && h !== "Nada"))];
+const dpRogueHabDesc = h => HAB.get(String(h || "").toLowerCase()) || "";
+const dpRogueHabOculta = (ci, h) => { const l = CRIT[ci].h || []; return l[2] === h && l[0] !== h && l[1] !== h; };
+const dpRogueOtraHab = (member, elegida) => { const otras = dpRogueHabs(member.ci).filter(h => h !== member.f.hab); return otras.includes(elegida) ? elegida : otras[0] || null; };
 const dpRogueIvLibre = (f, stat, max = 31) => {          // IV que aún caben: en la aventura solo cuenta el tope de 31 por estadística
   const iv = Array.isArray(f.iv) ? f.iv.map(Number) : Array(6).fill(0);
   return Math.max(0, Math.min(max, 31 - iv[stat]));
@@ -28088,7 +28181,7 @@ function dpRogueRewardFor(reward, member, elegida) {                     // la m
     return rw;
   }
   if (reward.type === "caramelo") return Number(f.nivel) < 100 ? rw : null;
-  if (reward.type === "habilidad") { rw.hab = dpRogueOtraHab(member); return rw.hab ? rw : null; }
+  if (reward.type === "habilidad") { rw.hab = dpRogueOtraHab(member, elegida); return rw.hab ? rw : null; }
   if (reward.type === "menta") {                        // la que elija el jugador; de entrada, la que sube su mejor ataque
     rw.nat = NAT[elegida] ? elegida : [dpRogueMenta(member), ...NAT_AZAR].find(n => n && n !== f.nat);
     return rw;
@@ -28165,7 +28258,8 @@ function dpRogueEscaparate(rw, m, reward) {
   }
   if (rw.type === "tera") return cabeza + dpRogueAntesDespues(f.tera ? dpTipoChip(f.tera) : "—", dpTipoChip(rw.tera), "Teratipo", "Teratipo");
   if (rw.type === "caramelo") return cabeza + dpRogueAntesDespues(`Nv ${esc(f.nivel)}`, `Nv ${Math.min(100, Number(f.nivel) + 1)}`);
-  if (rw.type === "habilidad") return cabeza + dpRogueAntesDespues(esc(f.hab || "—"), esc(rw.hab), esc(HAB.get(String(f.hab || "").toLowerCase()) || ""), esc(HAB.get(rw.hab.toLowerCase()) || ""));
+  if (rw.type === "habilidad") return cabeza + dpRogueAntesDespues(esc(f.hab || "—"), esc(rw.hab), esc(dpRogueHabDesc(f.hab)), esc(dpRogueHabDesc(rw.hab))) +
+      `<h4>Elige la habilidad</h4><div class="rg-opciones">${dpRogueHabs(m.ci).map(h => `<button type="button" class="rg-op" data-hab="${esc(h)}" style="--c:#c77dff" aria-pressed="${h === rw.hab}"${h === f.hab ? " disabled" : ""}><b>${esc(h)}</b><small>${h === f.hab ? "Actual" : dpRogueHabOculta(m.ci, h) ? "Oculta" : "De su especie"}</small></button>`).join("")}</div>`;
   if (rw.type === "menta") {
     const cambios = dpRogueCambioStats(f, { ...dpClone(f), [dpCampoNat(f)]: rw.nat });
     return cabeza + dpRogueAntesDespues(esc(f[dpCampoNat(f)] || "Sin 2ª"), esc(rw.nat), f[dpCampoNat(f)] ? dpRogueNatTexto(f.nat) : "", dpRogueNatTexto(rw.nat)) +
@@ -28200,7 +28294,7 @@ function dpRogueShowTargetReward(game, index) {
   if (!aptos.includes(true)) { log("Ningún Pokémon puede recibir esa mejora; se han actualizado las opciones.", true); game.rewardChoices = dpRogueRewards(game); guardar(); return dpRogueShowRewards(); }
   let sel = todos.findIndex((m, i) => aptos[i] && reward.target && m.kind === reward.target.kind && m.id === reward.target.id);
   if (sel < 0) sel = aptos.indexOf(true);
-  let stat = null, nat = null, forma = null;
+  let stat = null, nat = null, forma = null, hab = null;
   const rareza = DP_ROGUE_RAREZA[reward.rareza] ? reward.rareza : "comun",
     icono = reward.type === "object" ? dpRogueIconoObj(reward.item) : DP_ROGUE_ICONO_MEJORA[reward.type] || "✨";
   $("dpBody").innerHTML = `<section class="rg rg-dar ${rareza}"><header class="rg-banner"><span>${icono}</span><div><h3>${esc(reward.title)}</h3><p>${esc(dpRogueRewardGeneric(reward))}</p></div></header>
@@ -28212,10 +28306,10 @@ function dpRogueShowTargetReward(game, index) {
     <div class="rg-escaparate" aria-live="polite"></div>
     <div class="dp-actions rg-barra-fin"><button type="button" data-dp-rogue-move-back>← Volver</button><button type="button" class="rg-principal" data-rg-dar></button></div></section>`;
   const sec = $("dpBody").firstElementChild, caja = sec.querySelector(".rg-escaparate"), boton = sec.querySelector("[data-rg-dar]");
-  const actual = () => dpRogueRewardFor(reward, todos[sel], reward.type === "mega" ? forma : reward.type === "menta" ? nat : stat) || dpRogueRewardFor(reward, todos[sel]);
+  const actual = () => dpRogueRewardFor(reward, todos[sel], reward.type === "mega" ? forma : reward.type === "menta" ? nat : reward.type === "habilidad" ? hab : stat) || dpRogueRewardFor(reward, todos[sel]);
   const pintar = () => {
     const rw = actual(), m = todos[sel];
-    stat = rw.stat ?? null; nat = rw.nat ?? null; forma = rw.forma ?? null;
+    stat = rw.stat ?? null; nat = rw.nat ?? null; forma = rw.forma ?? null; hab = rw.hab ?? null;
     caja.innerHTML = dpRogueEscaparate(rw, m, reward) + `<p class="rg-frase">${esc(dpRogueRewardEffect(rw, m))}</p>`;
     boton.textContent = reward.type === "object" ? `Equipar a ${m.name}` : `Dar a ${m.name}`;
     sec.querySelectorAll("[data-pk]").forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.pk) === sel)));
@@ -28223,10 +28317,14 @@ function dpRogueShowTargetReward(game, index) {
       stat = Number(b.dataset.stat); pintar(); caja.querySelector(`[data-stat="${stat}"]`).focus({ preventScroll: true });
     }));
   };
-  sec.querySelectorAll("[data-pk]").forEach(b => b.addEventListener("click", () => { sel = Number(b.dataset.pk); nat = null; forma = null; pintar(); }));
+  sec.querySelectorAll("[data-pk]").forEach(b => b.addEventListener("click", () => { sel = Number(b.dataset.pk); nat = null; forma = null; hab = null; pintar(); }));
   if (reward.type === "mega") caja.addEventListener("click", e => {
     const b = e.target.closest("[data-forma]"); if (!b) return;
     forma = Number(b.dataset.forma); pintar(); caja.querySelector(`[data-forma="${forma}"]`).focus({ preventScroll: true });
+  });
+  if (reward.type === "habilidad") caja.addEventListener("click", e => {
+    const b = e.target.closest("[data-hab]"); if (!b || b.disabled) return;
+    hab = b.dataset.hab; pintar(); caja.querySelector(`[data-hab="${hab}"]`).focus({ preventScroll: true });
   });
   if (reward.type === "menta") caja.addEventListener("click", e => {
     const b = e.target.closest("[data-nat]"); if (!b || b.disabled) return;
@@ -28483,7 +28581,26 @@ function dpRogueDarEstados(t, lista) { t.f.sp = { ...(t.f.sp || {}), ...Object.f
     const mia = red?.rol === "invitado" ? "rogue:" + red.miJug : "rogue:master";
     const fila = dpRogueMembers(g).filter(m => !window.mpPremiosPropios?.() || window.mpClave(m) === mia).map(m => { const p = Math.max(0, Math.round(100 * m.hp / m.maxHp)); return `<div>${esc(m.name)} ${p}%<i style="width:${p}%;background:${p > 50 ? "#4caf50" : p > 20 ? "#e6a700" : "#e53935"}"></i></div>`; }).join("");
     sec.insertAdjacentHTML("afterbegin", `<div class="rgx-equipo">${fila}<div>💰 ${g.monedas || 0}</div></div>`);
-  }).observe(body, { childList: true, subtree: true });
+  }).observe(body, { childList: true });
+})();
+// Caché de cálculos puros del roguelike (se vacía si cambian los datos)
+(() => {
+  const vaciar = [];
+  const conCache = (fn, copiar) => {
+    const cache = new Map(); let n = -1;
+    vaciar.push(() => cache.clear());
+    return ci => {
+      if (n !== CRIT.length) { n = CRIT.length; cache.clear(); }
+      if (!cache.has(ci)) cache.set(ci, fn(ci));
+      return copiar(cache.get(ci));
+    };
+  };
+  dpMoveList = conCache(dpMoveList, l => l.slice());
+  dpRogueMoveLevelMap = conCache(dpRogueMoveLevelMap, m => new Map(m));
+  dpRogueStarterPool = conCache(dpRogueStarterPool, l => l.slice());
+  const limpiar = () => vaciar.forEach(f => f());
+  document.getElementById("edDatos")?.addEventListener("close", limpiar);
+  document.getElementById("archivo")?.addEventListener("change", limpiar);
 })();
 function dpRogueEventosPosibles(piso, previo) {
   return Object.keys(DP_ROGUE_EVENTOS).filter(k => k !== previo && !(["torneo", "espejismo", "huellas"].includes(k) && (piso < 9 || piso % 10 === 0)));
@@ -28501,6 +28618,13 @@ function dpRogueEventosPosibles(piso, previo) {
   #rgMando button,.rgx-velo button{border:0;border-radius:10px;padding:7px 10px;background:#3d4663;color:#fff;cursor:pointer}
   #rgMando button:disabled{opacity:.4;cursor:default}
   #rgMando meter{width:90px}
+  #inferior>#rgHud,#inferior>#rgMando{position:static;z-index:auto;transform:none;width:auto;max-width:none;box-sizing:border-box;flex:none;grid-column:1/-1;border-radius:10px;font-size:11px}
+  #inferior>#rgHud{order:98;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 9px;padding:5px 8px;white-space:normal}
+  #inferior>#rgHud b{flex-basis:100%;text-align:center}
+  #inferior>#rgMando{order:99;gap:4px;padding:6px}
+  #inferior>#rgMando span{white-space:nowrap}
+  #inferior>#rgMando meter{flex:1;width:40px;min-width:40px}
+  #inferior>#rgMando button{flex:1 1 96px;min-height:28px;padding:4px;border-radius:7px;font-size:11px;white-space:nowrap}
   .rgx-velo{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#000a}
   .rgx-velo>div{width:min(440px,92vw);max-height:84vh;overflow:auto;padding:18px;border-radius:18px;background:#1d2026;color:#fff;text-align:center}
   .rgx-velo li{list-style:none;margin:5px 0;padding:6px;border-radius:8px;background:#ffffff14}`;
@@ -28539,6 +28663,7 @@ function dpRogueEventosPosibles(piso, previo) {
   };
   let piso = 0, ronda = 0, antes = new Set(), firma = "";
   setInterval(() => {
+    if (document.hidden) return;
     let bar = document.getElementById("rgMando");
     const g = typeof estado !== "undefined" && estado && estado.dpGame;
     const invitado = typeof red !== "undefined" && red && red.rol === "invitado";
@@ -28564,9 +28689,10 @@ function dpRogueEventosPosibles(piso, previo) {
     if (!invitado && (g.mando || 0) !== previo) guardar();
     g.mando ||= 0;
     const nueva = `${g.mando}|${g.rondas}`;
+    if (bar) dpRogueColocar(bar);
     if (bar && nueva === firma) return;
     firma = nueva;
-    if (!bar) { bar = document.createElement("div"); bar.id = "rgMando"; document.body.appendChild(bar); }
+    if (!bar) { bar = document.createElement("div"); bar.id = "rgMando"; dpRogueColocar(bar); }
     bar.innerHTML = `<span>Ronda ${g.rondas} · Mando ${g.mando}</span><meter max="100" value="${g.mando}"></meter>` +
       Object.entries(TACTICAS).map(([k, [n, c, d]]) => `<button type="button" data-t="${k}" title="${d}"${g.mando < c ? " disabled" : ""}>${n} (${c})</button>`).join("") +
       `<button type="button" data-t="info">📖</button>`;
@@ -28596,7 +28722,7 @@ function dpRogueDarReliquia(game) {
 }
 function dpRogueSprite(ci) {                              // solo si los sprites están activados en Ajustes
   const u = pokemonSpriteUrlForCi(ci);
-  return u ? `<img class="rg-spr" src="${u}" alt="" onerror="this.remove()">` : "";
+  return u ? `<img class="rg-spr" loading="lazy" decoding="async" src="${u}" alt="" onerror="this.remove()">` : "";
 }
 function dpRogueRuta(actual) {                             // camino de niveles; los rombos son eventos
   const ini = Math.max(1, actual - 2);
@@ -28869,14 +28995,15 @@ function dpRogueShowPermanentes(volver) {
   const familias = new Map();
   [...dpRogueElegidos.map(i => ({ c: CRIT[i], i })), ...pool].forEach(x => {
     const dex = dpRogueFamilia(x.c.dex);
-    if (!familias.has(dex)) familias.set(dex, dpSpeciesByDex.get(dex) || x);
+    if (!familias.has(dex)) familias.set(dex, x);   // se muestra con el nombre del inicial
   });
+  Object.keys(m.mon).map(Number).forEach(dex => { if (!familias.has(dex) && dpSpeciesByDex.get(dex)) familias.set(dex, dpSpeciesByDex.get(dex)); });   // mejoras ya compradas
   Object.keys(m.mon).map(Number).forEach(dex => { if (!familias.has(dex) && dpSpeciesByDex.has(dex)) familias.set(dex, dpSpeciesByDex.get(dex)); });
   if (v.dex != null && !familias.has(v.dex)) v.dex = null;
   const niveles = dex => Object.values(m.mon[dex] || {}).reduce((a, b) => a + b, 0);
   const carta = (def, k, nv, ambito) => {
     const tope = nv >= def.max, precio = dpRoguePermCoste(def, nv);
-    return `<button type="button" class="rg-puesto ${def.max === 1 ? "epico" : "raro"}" data-perm="${ambito}:${k}"${tope || m.puntos < precio ? " disabled" : ""}><span class="rg-ic" aria-hidden="true">${def.ic}</span><b>${def.n}</b><small>${def.d}</small><i>${"●".repeat(nv)}${"○".repeat(def.max - nv)}</i><em>${tope ? "Al máximo" : precio + " 🌟"}</em></button>`;
+    return `<button type="button" class="rg-puesto ${def.max === 1 ? "epico" : "raro"}${tope ? " lleno" : ""}" data-perm="${ambito}:${k}"${tope || m.puntos < precio ? " disabled" : ""}><span class="rg-ic" aria-hidden="true">${def.ic}</span><b>${def.n}</b><small>${def.d}</small><i class="rgx-niv" aria-label="Nivel ${nv} de ${def.max}">${Array.from({ length: def.max }, (_, n) => `<u class="${n < nv ? "on" : ""}"></u>`).join("")}</i><em>${tope ? "Al máximo" : precio + " 🌟"}</em></button>`;
   };
   const rejilla = (defs, niv, ambito) => `<div class="rg-puestos">${Object.entries(defs).map(([k, def]) => carta(def, k, niv[k] || 0, ambito)).join("")}</div>`;
   const elegido = v.dex != null ? familias.get(v.dex) : null;
@@ -28889,6 +29016,7 @@ function dpRogueShowPermanentes(volver) {
   $("dpSubtitle").textContent = "Se ganan puntos al terminar una aventura. Cuantos más niveles y retos, más puntos.";
   $("dpBody").innerHTML = `<section class="rg rg-perm">
     <div class="rg-perm-saldo"><b>🌟 ${m.puntos} puntos</b><button type="button" data-perm-reset${Object.keys(m.gen).length || Object.keys(m.mon).length ? "" : " disabled"}>↩️ Devolver todo</button></div>
+    ${v.tab === "gen" ? (() => { const t = Object.values(DP_ROGUE_PERM_GEN).reduce((a, d) => a + d.max, 0), c = Object.keys(DP_ROGUE_PERM_GEN).reduce((a, k) => a + (m.gen[k] || 0), 0); return `<label class="rgx-prog">Mejoras generales: ${c} de ${t}<progress max="${t}" value="${c}"></progress></label>`; })() : ""}
     <div class="rg-tabs">${[["gen", "Generales"], ["mon", "Por Pokémon"]].map(([k, n]) => `<button type="button" data-perm-tab="${k}" aria-pressed="${v.tab === k}">${n}</button>`).join("")}</div>
     <div class="rg-tienda rg-mercado">${v.tab === "gen" ? rejilla(DP_ROGUE_PERM_GEN, m.gen, "gen") : porMon}</div>
     <div class="dp-actions rg-barra-fin"><button type="button" class="rg-principal" data-perm-salir>← Volver</button></div></section>`;
@@ -30255,16 +30383,17 @@ function dpStartRogue(elegidos) {
   dpRogueStartingTeam = player;
   $("dpTitle").textContent = "Elige los movimientos iniciales";
   $("dpSubtitle").textContent = "Escoge tres movimientos distintos para cada Pokémon.";
-  $("dpBody").innerHTML = `<section><p class="dp-note"><b>⚙️ ${esc(dpRogueResumenModos(dpRogueModos))}</b></p><p class="dp-note">Selecciona los 3 movimientos con los que empezará cada Pokémon. Podrás aprender más como recompensas o al subir de nivel. Cuando un Pokémon pueda evolucionar, tú decides.</p>
+  $("dpBody").innerHTML = `<section><p class="dp-note"><b>⚙️ ${esc(dpRogueResumenModos(dpRogueModos))}</b></p><p class="dp-note">Selecciona la habilidad y los 3 movimientos con los que empezará cada Pokémon. Podrás aprender más como recompensas o al subir de nivel. Cuando un Pokémon pueda evolucionar, tú decides.</p>
     <div class="dp-starter-team">${player.map((mon, member) => {
       const c = CRIT[mon.ci], defaults = mon.mv.filter(Boolean).slice(0, 3), moves = dpRogueAvailableMoves(mon.ci, mon.level + 1, 1);
       return `<section class="dp-starter-card" style="${estiloTipos(c.t)}">${dpRogueSprite(mon.ci)}<h3>${esc(mon.nick || c.n)}</h3>${dpTiposChips(c.t)}<div class="dp-move-picks">${Array.from({ length: 3 }, (_, slot) => {
         const selected = defaults[slot] || (moves[slot] && moves[slot].n);
         return `<label>Movimiento ${slot + 1}<select data-dp-rogue-start-member="${member}">${moves.map(move => dpRogueMoveOption(move, move.n === selected)).join("")}</select></label>`;
-      }).join("")}</div></section>`;
+      }).join("")}<label>Habilidad<select data-dp-rogue-start-hab="${member}">${dpRogueHabs(mon.ci).map(h => `<option value="${esc(h)}"${h === mon.ficha.hab ? " selected" : ""}>${esc(h)}${dpRogueHabOculta(mon.ci, h) ? " (oculta)" : ""}</option>`).join("")}</select><small>${esc(dpRogueHabDesc(mon.ficha.hab))}</small></label></div></section>`;
     }).join("")}</div>
     <div class="dp-actions"><button type="button" data-dp-rogue-begin>Comenzar aventura</button><button type="button" data-rg-otros>← Cambiar Pokémon</button><button type="button" data-dp-rogue-load${dpRogueSaveAvailable() ? "" : " disabled"}>📂 Cargar partida</button><button type="button" data-dp-rogue-cancel>Volver</button></div></section>`;
   $("dpBody").querySelector("[data-rg-otros]").onclick = () => dpRoguePickStarter();
+  $("dpBody").querySelectorAll("[data-dp-rogue-start-hab]").forEach(x => x.onchange = () => { x.nextElementSibling.textContent = dpRogueHabDesc(x.value); });
   if (!$("dpDialog").open) $("dpDialog").showModal();
 }
 function dpBeginRogue(zona) {
@@ -30278,6 +30407,8 @@ function dpBeginRogue(zona) {
       return alert(`Elige tres movimientos distintos para ${CRIT[mon.ci].n}.`);
     mon.mv = [...moves, "", "", ""];
     mon.ficha.mv = mon.mv.slice();
+    const elegidaHab = $("dpBody").querySelector(`[data-dp-rogue-start-hab="${member}"]`)?.value;
+    if (elegidaHab) mon.ficha.hab = elegidaHab;
   }
   const species = player.map(mon => CRIT[mon.ci].dex);
   const boton = $("dpBody").querySelector("[data-dp-rogue-begin]");   // sin confirm(): algunos visores lo bloquean y no dejaba empezar
@@ -30290,7 +30421,8 @@ function dpBeginRogue(zona) {
   const cpu = dpRogueWaveTeam(1, species, { ...zona, formato: modos.formato, nivel: (zona.nivel || 0) + (modos.reforzados ? 3 : 0) });
   if (cpu.length < modos.formato) return alert("No se pudo generar el primer equipo rival del roguelike.");
   let anterior = null;
-  try { anterior = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null")?.state?.dpGame; } catch (e) {}
+  try { anterior = JSON.parse(dpCopias.get(dpRogueCoopNueva ? dpCoopSaveKey : dpRogueSaveKey) || "null")?.state?.dpGame; } catch (e) {}
+  delete estado.dpCoop;   // cada aventura empieza sin grupo; el multijugador lo crea después
   dpLaunchBattle(player, cpu, { modos, mode: "rogue", floor: 1, rogueSpecies: species, zona: { ...zona, piso: 1 } });
   if (estado.dpGame && estado.dpGame.mode === "rogue") {
     dpRogueStartingTeam = null; dpRogueElegidos = [];
@@ -32727,7 +32859,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   function actual(m) {
     if (m === "rogue") {
       if (estado.dpGame?.mode === "rogue") dpRogueAutoSave();
-      const s = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null"), g = s?.state?.dpGame;
+      const s = JSON.parse(dpCopias.get(dpEsCoop(estado) ? dpCoopSaveKey : dpRogueSaveKey) || "null"), g = s?.state?.dpGame;
       if (!g || g.rogueOver) return null;
       const equipo = s.state.tokens.filter(t => t.dpGameId === g.id && !t.dpCpu).map(t => t.nombre).join(", ");
       return { info: `Piso ${g.floor || 1} · ${equipo}${dpEsCoop(s.state) ? " · 👥 " + dpNombresCoop(s.state) : ""}`, piso: g.floor, datos: JSON.stringify(s) };
@@ -32758,9 +32890,9 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     catch (e) { return alert("No se pudo hacer la copia de seguridad; no se ha cargado nada."); }
     escribirGuardado(); dlg.close();
     if (p.modo === "rogue") {
-      try { dpCopias.set(dpRogueSaveKey, p.datos); } catch (e) { return alert("No hay espacio para cargar la aventura."); }
+      try { dpCopias.set(dpEsCoop(JSON.parse(p.datos).state) ? dpCoopSaveKey : dpRogueSaveKey, p.datos); } catch (e) { return alert("No hay espacio para cargar la aventura."); }
       if ($("dpDialog").open) $("dpDialog").close();
-      return dpRogueLoad();
+      return dpRogueLoad(p.datos);
     }
     if ($("dpDialog").open) $("dpDialog").close();
     clearTimeout(dpCpuTimer); clearTimeout(saltoT); clearTimeout(finTurnoT); dpCpuTimer = saltoT = finTurnoT = 0;
@@ -35311,7 +35443,6 @@ function sonarParalisis() { AUDIO_PARALISIS.currentTime = 0; AUDIO_PARALISIS.pla
   const btn = document.getElementById("coopBtn"), dlg = document.getElementById("coopDlg");
   const invitado = () => !!(red && red.rol === "invitado");
   const datos = () => {
-    if (!estado.dpCoop) { try { estado.dpCoop = JSON.parse(localStorage.getItem("dpCoop2")); } catch (e) {} }
     return estado.dpCoop || (estado.dpCoop = { jugs: [], usadas: {}, pide: {} });
   };
   const salvar = () => { try { localStorage.setItem("dpCoop2", JSON.stringify(estado.dpCoop)); } catch (e) {} guardar(); };
@@ -35674,7 +35805,7 @@ if (window.BroadcastChannel) (() => {
   function abrirSala() {
     if (estado.dpGame) return alert("Sal primero del combate o aventura actual.");
     if ($("dpDialog").open) $("dpDialog").close();
-    sala = { jugadores: [] }; vista = ""; arrancando = false; pintarSala(); actualizarSala();
+    sala = { jugadores: [] }; vista = ""; arrancando = false; solo = false; pintarSala(); actualizarSala();
     if (!dlg.open) dlg.showModal();
   }
   function pintarSala() {
@@ -35712,6 +35843,12 @@ if (window.BroadcastChannel) (() => {
         const ver = () => { info.innerHTML = dpMoveFicha(dpMoveDato(s.value)); };
         s.onchange = () => { mio.mv[k] = s.value; ver(); }; ver();
       });
+      const habs = dpRogueHabs(mio.ci);
+      if (!habs.includes(mio.hab)) mio.hab = habs[0];
+      const hh = caja("mp-mov", ficha), sh = el("select", "", hh), dh = el("div", "", hh); sh.setAttribute("aria-label", "Habilidad");
+      habs.forEach(h => sh.add(new Option(h + (dpRogueHabOculta(mio.ci, h) ? " (oculta)" : ""), h)));
+      sh.value = mio.hab || ""; dh.textContent = dpRogueHabDesc(mio.hab);
+      sh.onchange = () => { mio.hab = sh.value; dh.textContent = dpRogueHabDesc(sh.value); };
       boton(`✔ Elegir a ${c.n}`, ficha, confirmar).className = "mp-oro";
     };
     const elegir = ci => { mio = { ci, mv: [] }; pintarLista.marcar(); pintarMovs(); ficha.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
@@ -35746,7 +35883,7 @@ if (window.BroadcastChannel) (() => {
     const pie = caja("mp-pie", dlg);
     if (soyAnfitrion()) {
       el("p", "", pie).id = "mpMotivo";
-      if (dpRogueSaveAvailable()) el("p", "⚠️ Al empezar se sustituirá tu aventura guardada.", pie);
+      if (dpCoopGuardada()) el("p", "⚠️ Al empezar se sustituirá tu aventura multijugador guardada.", pie);
       boton("▶ Empezar aventura", pie, empezar).id = "mpEmpezar"; $("mpEmpezar").className = "mp-oro";
       boton("Jugar solo o cargar", pie, () => { cerrar(); solo = true; dpOpen(); dpStartRogue(); });
     } else el("p", "", pie).id = "mpMotivo";
@@ -35805,7 +35942,7 @@ if (window.BroadcastChannel) (() => {
       const x = mios[k];
       if (!x) { caja("mp-hueco", z).textContent = `Pokémon ${k + 1}: elígelo abajo`; continue; }
       const h = boton("", z, () => { mios.splice(k, 1); anunciarEquipo(); }); h.className = "mp-hueco lleno";
-      h.innerHTML = `${dpRogueSprite(x.ci)}<span>${esc(x.especie)}</span><small>✕ Quitar</small>`; h.title = x.mv.join(", ");
+      h.innerHTML = `${dpRogueSprite(x.ci)}<span>${esc(x.especie)}</span><small>✕ Quitar</small>`; h.title = [x.hab, ...x.mv].filter(Boolean).join(", ");
     }
   }
   const cuantos_ = () => soyAnfitrion() ? porJugador : cuantos();
@@ -35836,7 +35973,7 @@ if (window.BroadcastChannel) (() => {
     else red.host.send({ t: "mp", op: "elijo", equipo: completo });
   }
   function confirmar() {
-    const e = { ci: mio.ci, especie: CRIT[mio.ci].n, mv: mio.mv.slice() };
+    const e = { ci: mio.ci, especie: CRIT[mio.ci].n, mv: mio.mv.slice(), hab: mio.hab };
     if (new Set(e.mv).size !== 3) return alert("Elige tres movimientos distintos.");
     if (mios.length >= cuantos()) mios.length = cuantos() - 1;   // equipo completo: cambia el último
     mios.push(e);
@@ -35868,13 +36005,14 @@ if (window.BroadcastChannel) (() => {
     dpRogueModos = { ...previos, dificultad: previos.dificultad || dpDifficulty, formato: picks.length };
     const equipo = picks.map(p => {
       const mon = dpRogueStarterTeam([p.ci])[0]; if (!mon) return null;
-      mon.mv = [...p.mv, "", "", ""]; mon.ficha.mv = mon.mv.slice(); return mon;
+      mon.mv = [...p.mv, "", "", ""]; mon.ficha.mv = mon.mv.slice(); if (p.hab) mon.ficha.hab = p.hab; return mon;
     });
     if (equipo.some(m => !m)) { dpRogueModos = previos; return alert("No se pudo crear algún Pokémon."); }
     dpRogueStartingTeam = equipo;
     dlg.close(); vista = ""; sala = null; arrancando = true;
     pedirVotos(dpRogueOfertaZonas(), js.map(j => j.id), zona => {
-      arrancando = false; dpBeginRogue(zona);
+      arrancando = false; dpRogueCoopNueva = true;
+      try { dpBeginRogue(zona); } finally { dpRogueCoopNueva = false; }
       const g = estado.dpGame;
       if (!g || g.mode !== "rogue") return;
       dpRogueMembers(g).forEach((m, i) => { if (duenos[i]) m.f.dpJug = duenos[i]; });
@@ -35932,7 +36070,7 @@ if (window.BroadcastChannel) (() => {
         };
         if (i && sala && Array.isArray(m.equipo) && !m.equipo.length) { delete elegidos[i.jug]; actualizarSala(); return; }
         if (!i || !sala || !Array.isArray(m.equipo) || m.equipo.length !== porJugador || !m.equipo.every(vale)) return;
-        elegidos[i.jug] = m.equipo.map(e => ({ ci: e.ci, especie: e.especie, mv: e.mv.slice() })); actualizarSala();
+        elegidos[i.jug] = m.equipo.map(e => ({ ci: e.ci, especie: e.especie, mv: e.mv.slice(), hab: dpRogueHabs(e.ci).includes(e.hab) ? e.hab : undefined })); actualizarSala();
       }
     } else if (red.rol === "invitado" && conn === red.host && m.op === "sala") {
       if (!m.abierta) { if (dlg.open) dlg.close(); vista = ""; sala = null; return; }
