@@ -22070,7 +22070,7 @@ function redVolcar() {
 }
 window.redAnim = (att, m, objetivos) => {                   // avisa a los demás de que se ha lanzado un ataque para que dibujen su animación
   if (!redActivo()) return;
-  const msg = { t: "anim", tb: estado.tabAct, a: att.id, m: { n: m.n, el: m.el, c: m.c, ar: m.ar }, o: objetivos.map(t => t.id),
+  const msg = { t: "anim", tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id),
       z: zonaAtaque ? Array.from(zonaAtaque) : null, zc: zonaCentro ? { x: zonaCentro.x, y: zonaCentro.y } : null,
       zl: zonaLinea ? { ...zonaLinea } : null };
   queueMicrotask(() => {
@@ -22099,7 +22099,7 @@ function redVerAnim(m, conn, reenviada = false) {           // dibuja la animaci
       redAnimPendientes.push({ m, conn });
       return;
     }
-    const mov = { n: String(m.m.n || ""), el: String(m.m.el || ""), c: String(m.m.c || ""), ar: String(m.m.ar || "") };
+    const mov = { ...m.m, n: String(m.m.n || ""), el: String(m.m.el || ""), c: String(m.m.c || ""), ar: String(m.m.ar || "") };   // el movimiento entero: de él depende qué animación sale
     const objs = m.o.map(id => buscar(+id)).filter(Boolean);
     const dibujarAtaque = () => {
     const z0 = zonaAtaque, c0 = zonaCentro, l0 = zonaLinea;
@@ -35276,8 +35276,8 @@ if (window.BroadcastChannel) (() => {
     const clave = [estado.tabAct, att.id, m.n, objetivos.map(t => t.id)].join("|");
     if (remoto && Date.now() - (vistas.get(clave) || 0) < 3000) return;   // ya llegó por el otro camino
     vistas.set(clave, Date.now());
-    if (!remoto) { estado.fxAtaque = { id: Date.now() + "-" + Math.random(), tb: estado.tabAct, a: att.id, m: { n: m.n, el: m.el, c: m.c, ar: m.ar }, o: objetivos.map(t => t.id) }; vistoFx = estado.fxAtaque.id; setTimeout(guardar, 0); }
-    if (!deCanal) canal.postMessage({ tb: estado.tabAct, a: att.id, m: { n: m.n, el: m.el, c: m.c, ar: m.ar }, o: objetivos.map(t => t.id), z: zonaAtaque ? Array.from(zonaAtaque) : null, zc: zonaCentro && { x: zonaCentro.x, y: zonaCentro.y }, zl: zonaLinea && { ...zonaLinea } });
+    if (!remoto) { estado.fxAtaque = { id: Date.now() + "-" + Math.random(), tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id) }; vistoFx = estado.fxAtaque.id; setTimeout(guardar, 0); }
+    if (!deCanal) canal.postMessage({ tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id), z: zonaAtaque ? Array.from(zonaAtaque) : null, zc: zonaCentro && { x: zonaCentro.x, y: zonaCentro.y }, zl: zonaLinea && { ...zonaLinea } });
     return base.call(this, att, m, objetivos, remoto);
   };
   // Segundo camino: la animación viaja dentro del estado de la partida, que sí llega a todos
@@ -35297,12 +35297,12 @@ if (window.BroadcastChannel) (() => {
   }, 150);
 })();
 </script>
-<div style="position:fixed;right:6px;bottom:4px;z-index:99;font:11px system-ui;color:#fff;background:#000a;padding:1px 6px;border-radius:4px;pointer-events:none" id="diagAnim">diagnóstico 3</div>
+<div style="position:fixed;right:6px;bottom:4px;z-index:99;font:11px system-ui;color:#fff;background:#000a;padding:1px 6px;border-radius:4px;pointer-events:none" id="diagAnim">diagnóstico 4</div>
 <script>
 // Diagnóstico temporal de animaciones en multijugador
 function avisoAnim(texto) {
   const d = document.getElementById("diagAnim");
-  d.textContent = "diagnóstico 3 · animación " + texto;
+  d.textContent = "diagnóstico 4 · animación " + texto;
 }
 </script>
 <script>
