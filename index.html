@@ -35297,13 +35297,49 @@ if (window.BroadcastChannel) (() => {
   }, 150);
 })();
 </script>
-<div style="position:fixed;right:6px;bottom:4px;z-index:99;font:11px system-ui;color:#fff;background:#000a;padding:1px 6px;border-radius:4px;pointer-events:none" id="diagAnim">diagnóstico 2</div>
+<div style="position:fixed;right:6px;bottom:4px;z-index:99;font:11px system-ui;color:#fff;background:#000a;padding:1px 6px;border-radius:4px;pointer-events:none" id="diagAnim">diagnóstico 3</div>
 <script>
 // Diagnóstico temporal de animaciones en multijugador
 function avisoAnim(texto) {
   const d = document.getElementById("diagAnim");
-  d.textContent = "diagnóstico 2 · animación " + texto;
+  d.textContent = "diagnóstico 3 · animación " + texto;
 }
+</script>
+<script>
+// Resto de efectos (etiquetas, críticos, casillas) + aviso en la pantalla que envía
+(() => {
+  const vistos = new Set((estado.fxCola || []).map(e => e.id)), hechos = new Map();
+  let repitiendo = false;
+  const reciente = k => { const r = Date.now() - (hechos.get(k) || 0) < 3000; hechos.set(k, Date.now()); return r; };
+  const envolver = (nombre, base) => (...args) => {
+    const a = args.map(x => x instanceof Set ? [...x] : x), k = nombre + JSON.stringify(a);
+    if (!repitiendo) {
+      reciente(k);
+      const e = { id: Date.now() + "-" + Math.random(), f: nombre, a, set: args[0] instanceof Set };
+      vistos.add(e.id); estado.fxCola = [...(estado.fxCola || []), e].slice(-12); setTimeout(guardar, 0);
+      avisoAnim("enviada: " + nombre);
+    }
+    return base(...args);
+  };
+  etiquetaEfecto = envolver("etiqueta", etiquetaEfecto);
+  efectoCritico = envolver("critico", efectoCritico);
+  destelloCasillas = envolver("casillas", destelloCasillas);
+  const atacar = animarAtaque;
+  animarAtaque = function (att, m, objetivos, remoto) {
+    if (!remoto) avisoAnim("enviada: ataque " + m.n);
+    return atacar.apply(this, arguments);
+  };
+  setInterval(() => (estado.fxCola || []).forEach(e => {
+    if (vistos.has(e.id)) return;
+    vistos.add(e.id);
+    if (reciente(e.f + JSON.stringify(e.a))) return;
+    const fn = { etiqueta: etiquetaEfecto, critico: efectoCritico, casillas: destelloCasillas }[e.f];
+    if (!fn) return;
+    avisoAnim("recibida: " + e.f);
+    repitiendo = true;
+    try { fn(...(e.set ? [new Set(e.a[0])] : e.a)); } catch (x) { console.warn(x); } finally { repitiendo = false; }
+  }), 200);
+})();
 </script>
 </body>
 </html>
