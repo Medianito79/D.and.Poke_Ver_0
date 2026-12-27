@@ -26904,6 +26904,11 @@ const dpKey = "dueloPokemonEquipoV1";
 const dpReturnKey = "dueloPokemonPartidaAnteriorV1";
 const dpRogueSaveKey = "dueloPokemonRogueSaveV1";
 const dpCoopSaveKey = "dueloPokemonCoopSaveV1";             // la aventura con amigos tiene su propio hueco
+function dpRepararCoop(st) {                              // partidas que se guardaron sin la lista de jugadores: se rehace con los dueños de cada Pokémon
+  if (!st || !st.dpCoop || !st.dpGame || st.dpGame.mode !== "rogue" || (st.dpCoop.jugs || []).length) return;
+  const ids = [...new Set((st.tokens || []).concat(st.caja || []).map(t => t.f && t.f.dpJug).filter(id => id && id !== "master"))];
+  if (ids.length) st.dpCoop.jugs = ids;
+}
 const dpEsCoop = st => !!(st && st.dpGame && st.dpGame.mode === "rogue" && st.dpCoop && (st.tokens || []).concat(st.caja || []).some(t => t.f && t.f.dpJug && t.f.dpJug !== "master"));
 const dpNombresCoop = st => ((st.dpCoop && st.dpCoop.jugs) || []).map(id => ((st.jugadores || []).find(j => j.id === id) || {}).nombre).filter(Boolean).join(", ");
 function dpCoopGuardada() { try { const s = JSON.parse(dpCopias.get(dpCoopSaveKey) || "null"); return s && s.state && s.state.dpGame && !s.state.dpGame.rogueOver ? s : null; } catch (e) { return null; } }
@@ -27057,6 +27062,7 @@ function dpRogueLoad(texto) {
     dpCopias.set(dpReturnKey, JSON.stringify({ state: estado, tab: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p || "criaturas" }));
   } catch (e) { return alert("No se pudo guardar una copia de la partida actual; no se ha cargado la aventura."); }
   estado = snapshot.state;
+  dpRepararCoop(estado);
   dpBattle = snapshot.dpBattle || null;
   dpPending = snapshot.dpPending || null;
   if (!estado.mc || !estado.mf) dpRogueApplyMapSize(estado.dpGame.floor || 1);
@@ -35230,7 +35236,7 @@ function sonarParalisis() { AUDIO_PARALISIS.currentTime = 0; AUDIO_PARALISIS.pla
   const pantallaNormal = dpRogueShowRewards;
   dpRogueShowRewards = function () {
     const g = estado.dpGame;
-    if (!g || g.mode !== "rogue" || !g.awaitingReward || invitado() || !datos().jugs.length || g.pendingZone || g.pendingShop || g.pendingEvent || g.pendingEvolution || g.pendingMoves) return pantallaNormal.apply(this, arguments);
+    if (!g || g.mode !== "rogue" || !g.awaitingReward || invitado() || window.dpPorTurnos || !datos().jugs.length || g.pendingZone || g.pendingShop || g.pendingEvent || g.pendingEvolution || g.pendingMoves) return pantallaNormal.apply(this, arguments);
     dpLiberarBloqueoFinCombate(); repartir(); crearOfertas(g);
     const caja = $("dpBody"); caja.replaceChildren();
     el("h3", "Nivel superado: cada jugador elige 2 recompensas", caja);
@@ -35831,7 +35837,7 @@ if (window.BroadcastChannel) (() => {
   // Los menús del roguelike son los de 1 jugador y los ve cada uno; las recompensas van por turnos
   const turnoDe = () => estado.dpCoop.turno || 0;
   let filtrando = false, espejo = "";
-  const anfitrionMulti = () => soyAnfitrion() && estado.dpGame && estado.dpGame.mode === "rogue" && estado.dpCoop && estado.dpCoop.jugs.length;
+  const anfitrionMulti = () => soyAnfitrion() && (dpRepararCoop(estado), true) && estado.dpGame && estado.dpGame.mode === "rogue" && estado.dpCoop && estado.dpCoop.jugs.length;
   const duenos = () => ["master", ...estado.dpCoop.jugs];
   const enPremios = () => { const g = estado.dpGame; return anfitrionMulti() && g.awaitingReward && !g.pendingZone && !g.pendingShop && !g.pendingEvent && !g.pendingEvolution && !g.pendingMoves; };
   const nombreDe = id => id === "master" ? (nombre || "Anfitrión") : (estado.jugadores.find(j => j.id === id) || {}).nombre || "Jugador";
@@ -35853,10 +35859,10 @@ if (window.BroadcastChannel) (() => {
   const premiosBase = dpRogueShowRewards;
   dpRogueShowRewards = function () {
     if (!anfitrionMulti()) return premiosBase.apply(this, arguments);
-    const c = estado.dpCoop, jugs = c.jugs; delete c.ofertas;
+    delete estado.dpCoop.ofertas;
     return comoTurno(() => {
-      c.jugs = [];   // así se usa la pantalla normal en vez del panel cooperativo
-      try { premiosBase(); } finally { c.jugs = jugs; }
+      window.dpPorTurnos = true;   // pantalla normal en vez del panel cooperativo, sin tocar la lista de jugadores (se guarda)
+      try { premiosBase(); } finally { window.dpPorTurnos = false; }
     });
   };
   const hechaBase = dpRogueMejoraHecha;
