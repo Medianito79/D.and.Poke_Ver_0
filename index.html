@@ -22002,10 +22002,13 @@ function bucleMandos() {
 if (!location.hash.startsWith("#vista")) requestAnimationFrame(bucleMandos);
 //#endregion
 pintarModoRed();
-const cargarPeer = () => window.Peer ? Promise.resolve() : new Promise((ok, mal) => {
-  const s = document.createElement("script"); s.src = PEERJS; s.onload = ok;
-  s.onerror = () => mal(new Error("No se pudo cargar PeerJS: hace falta conexión a internet.")); document.head.appendChild(s); setTimeout(() => mal(new Error("No se ha podido descargar PeerJS (unpkg.com no responde). Revisa la conexión o el bloqueador de anuncios.")), 10000);
-});
+const cargarPeer = async () => {
+  for (const src of [PEERJS, "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js", "https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"]) {
+    if (window.Peer) return;
+    await new Promise(ok => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ok; document.head.appendChild(s); setTimeout(ok, 7000); });
+  }
+  if (!window.Peer) throw new Error("No se pudo cargar PeerJS. Revisa la conexión a internet o el bloqueador de anuncios.");
+};
 /* Lo que se comparte por la red es «canónico»: TODOS los tableros con sus datos (ninguno es el activo) y, en tabAct, el tablero del master.
    Cada dispositivo lo orienta al tablero que ve: el master el suyo y cada invitado aquel donde están sus criaturas (vista individual). */
 function canonEstado() {
@@ -22118,6 +22121,7 @@ function redEnvolver(c) {
   };
   c.on("data", m => {
     if (!m) return;
+    if (c === red.host && red.visto) red.visto = Date.now();   // cualquier mensaje cuenta como señal de vida
     if (m.gz) c.gz = GZ;
     if (m.ref) c.ref = true;
     if (m.ref >= 2) c.delta = true;
@@ -22165,7 +22169,7 @@ function redVolcar() {
 }
 window.redAnim = (att, m, objetivos) => {                   // avisa a los demás de que se ha lanzado un ataque para que dibujen su animación
   if (!redActivo()) return;
-  const msg = { t: "anim", tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id),
+  const msg = { t: "anim", id: estado.fxAtaque?.id, tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id),
       z: zonaAtaque ? Array.from(zonaAtaque) : null, zc: zonaCentro ? { x: zonaCentro.x, y: zonaCentro.y } : null,
       zl: zonaLinea ? { ...zonaLinea } : null };
   queueMicrotask(() => {
@@ -22180,11 +22184,12 @@ const redAnimPendientes = [];
 function redVerAnim(m, conn, reenviada = false) {           // dibuja la animación de un ataque lanzado por otro
   if (!Array.isArray(m.o) || !m.m || typeof m.m !== "object") return;
   if (!reenviada && red.rol === "anfitrion") red.conns.forEach((_, c) => c !== conn && c.open && c.send(m));   // el master la reparte a los demás
-  if (m.tb && m.tb !== estado.tabAct) return;                // el ataque ocurrió en un tablero que este jugador no está viendo
-  if (!buscar(+m.a)) {
-    if (redAnimPendientes.length >= 100) redAnimPendientes.shift();
-    redAnimPendientes.push({ m, conn });
-    return;
+  if (document.hidden || (m.id && window.fxVistas?.has(m.id))) return;   // con la pestaña oculta no se acumulan para soltarlas de golpe
+  const otroMapa = m.tb && m.tb !== estado.tabAct;
+  if (otroMapa || !buscar(+m.a) || m.o.some(id => !buscar(+id))) {   // ha llegado antes que la partida: se espera hasta 6 s
+    m.hasta ||= Date.now() + 6000;
+    if (Date.now() < m.hasta) { if (redAnimPendientes.length >= 100) redAnimPendientes.shift(); redAnimPendientes.push({ m, conn }); return; }
+    if (otroMapa || !buscar(+m.a)) return;
   }
   requestAnimationFrame(() => {
     const att = buscar(+m.a);
@@ -22200,11 +22205,11 @@ function redVerAnim(m, conn, reenviada = false) {           // dibuja la animaci
     zonaAtaque = Array.isArray(m.z) ? m.z.map(String) : null;
     zonaCentro = m.zc && Number.isFinite(+m.zc.x) && Number.isFinite(+m.zc.y) ? { x: +m.zc.x, y: +m.zc.y } : null;
     zonaLinea = m.zl && [m.zl.x1, m.zl.y1, m.zl.x2, m.zl.y2].every(Number.isFinite) ? { ...m.zl } : null;
-    try { animarAtaque(att, mov, objs, true); if (Array.isArray(m.f)) m.f.forEach(quitarGolpe);
+    try { window.fxEspera?.delete(m.id); if (m.id && window.fxVistas?.has(m.id)) return; animarAtaque(att, mov, objs, true, false, m.id); if (Array.isArray(m.f)) m.f.forEach(quitarGolpe);
       if (Array.isArray(m.k)) m.k.forEach(k => Array.isArray(k) && Number(k[1]) > 0 && efectoCritico(+k[0], +k[1], RETRASO_GOLPE / (velAnim() * VEL_ATAQUE), !!m.h)); } finally { zonaAtaque = z0; zonaCentro = c0; zonaLinea = l0; }
     };
     if (!m.x || preparandoAtaque || !Array.isArray(m.k) || !m.k.length) return dibujarAtaque();
-    preparandoAtaque = true;
+    preparandoAtaque = true; if (m.id) window.fxEspera?.add(m.id);   // que no salga antes por otro camino, sin cinemática
     const seguir = () => { preparandoAtaque = false; dibujarAtaque(); };
     try { (m.h ? cineHiper : cineCritico)(att, mov, seguir); } catch (e) { console.error(e); seguir(); }
   });
@@ -22358,13 +22363,24 @@ function redAplicar(m, conn, desdeCola = false) {
 }
 
 
-setInterval(() => {                                          // libera al jugador de quien se fue sin avisar (móvil bloqueado, sin red…)
+const redLatido = () => {                                    // libera al jugador de quien se fue sin avisar (móvil bloqueado, sin red…)
   if (red.rol !== "anfitrion") return;
   red.conns.forEach((i, c) => {
     i.sin = (i.sin || 0) + 1;
-    if (i.sin > 6) c.close(); else if (c.open) c.send({ t: "ping" });
+    if (i.sin > 9) c.close(); else if (c.open) c.send({ t: "ping" });
   });
-}, 5000);
+  const p = red.peer; if (p && p.disconnected && !p.destroyed) p.reconnect();   // vuelve al servidor para que puedan entrar
+};
+try { new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 5000)"], { type: "text/javascript" }))).onmessage = redLatido; }
+catch (e) { setInterval(redLatido, 5000); }
+const redCid = Math.random().toString(36).slice(2);
+function redDespertar() {                                   // al volver a la app o recuperar la red
+  if (document.hidden) return;
+  if (red.rol === "invitado" && red.visto) red.visto = Date.now() - 25000;   // 10 s de margen antes de dar la conexión por muerta
+  if (red.rol === "anfitrion") redLatido();
+  else if (redVolver && !red.rol) { clearTimeout(redVolverT); $("redCodigo").value = redVolver.codigo; redUnirse(true); }
+}
+addEventListener("online", redDespertar); document.addEventListener("visibilitychange", redDespertar);;
 
 //#region 19.1 Lista de jugadores que ve quien aún no ha elegido, y mensajes de red
 const redJugEnUso = id => [...red.conns].some(([c, i]) => i.jug === id && c.open);   // una conexión ya caída no bloquea al jugador: puede volver a entrar
@@ -22386,6 +22402,8 @@ function redRecibir(m, conn) {
   if (m.t === "ping" && conn === red.host) { red.visto = Date.now(); return conn.send({ t: "pong" }); }
   if (m.t === "pong") { const i = red.conns.get(conn); if (i) i.sin = 0; return; }
   if (m.t === "hola" && red.rol === "anfitrion") {           // un invitado ha llegado: se le enseñan los jugadores que existen
+    conn.cid = m.cid;                                        // si vuelve el mismo equipo, su conexión muerta deja libre al jugador
+    if (m.cid) [...red.conns.keys()].forEach(c => { if (c !== conn && c.cid === m.cid) { red.conns.delete(c); c.close(); } });
     const lista = redListaJug();
     red.pend.set(conn, JSON.stringify(lista));
     conn.send({ t: "jugadores", lista });
@@ -22416,7 +22434,7 @@ function redRecibir(m, conn) {
     redMensaje(String(m.msg || "No se pudo entrar con ese jugador."), true); pintarRed();
   } else if (m.t === "bienvenida" && red.rol === "eligiendo" && conn === red.host && typeof m.s === "string") {
     redOlvidar(); red.visto = 0; red.rol = "invitado"; red.miJug = m.jug; red.lista = []; redMensaje("");
-    pintarRed(); red.ultimo = ""; redAplicar({ s: m.s });
+    pintarRed(); red.ultimo = ""; redAplicar({ s: m.s }); if (estado.fxAtaque) window.fxVistas?.add(estado.fxAtaque.id);
     abrirPestana("coop");
   } else if (m.t === "cambio" && typeof m.s === "string" && typeof m.b === "string" && red.rol === "anfitrion" && red.conns.has(conn)) {
     redAplicar(m, conn);
@@ -22492,9 +22510,9 @@ function redOlvidar() { clearTimeout(redVolverT); redVolver = null; }
 function redReintentar() {
   clearTimeout(redVolverT);
   if (!redVolver) return;
-  if (redVolver.intentos++ >= 10) { redOlvidar(); return redMensaje("No se ha podido volver a conectar. Entra de nuevo con el código.", true); }
+  if (redVolver.intentos++ >= 30) { redOlvidar(); return redMensaje("No se ha podido volver a conectar. Entra de nuevo con el código.", true); }
   redMensaje("Conexión perdida. Reconectando…", true);
-  redVolverT = setTimeout(() => { if (redVolver && !red.rol) { $("redCodigo").value = redVolver.codigo; redUnirse(true); } }, 3000);
+  redVolverT = setTimeout(() => { if (redVolver && !red.rol) { $("redCodigo").value = redVolver.codigo; redUnirse(true); } }, Math.min(1000 * redVolver.intentos, 8000));
 }
 function redPerdida() {
   redVolver = { codigo: red.codigo, jug: red.miJug || (redVolver && redVolver.jug), intentos: 0 };
@@ -22518,7 +22536,7 @@ async function redUnirse(auto) {
   peer.on("error", err => fallo(err.type === "peer-unavailable" ? "No hay ninguna partida con ese código." : "Error de conexión (" + (err.type || err.message) + ")."));
   peer.on("open", () => {
     const c = peer.connect(PREFIJO + codigo, { reliable: true }); red.host = c;
-    c.on("open", () => c.send({ t: "hola", gz: GZ, ref: 2 }));
+    c.on("open", () => c.send({ t: "hola", gz: GZ, ref: 2, cid: redCid }));
     redEnvolver(c);
     c.on("close", () => { if (red.host === c && (red.rol === "invitado" || red.rol === "eligiendo")) redPerdida(); });
   });
@@ -35876,28 +35894,26 @@ function sonarParalisis() { AUDIO_PARALISIS.currentTime = 0; AUDIO_PARALISIS.pla
 <script>
 // Las animaciones de ataque llegan también a las demás pestañas y ventanas de este navegador
 if (window.BroadcastChannel) (() => {
-  const canal = new BroadcastChannel("dpAnim"), base = animarAtaque, vistas = new Map();
-  animarAtaque = function (att, m, objetivos, remoto, deCanal) {
-    const clave = [estado.tabAct, att.id, m.n, objetivos.map(t => t.id)].join("|");
-    if (remoto && Date.now() - (vistas.get(clave) || 0) < 3000) return;   // ya llegó por el otro camino
-    vistas.set(clave, Date.now());
-    if (!remoto) { estado.fxAtaque = { id: Date.now() + "-" + Math.random(), tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id) }; vistoFx = estado.fxAtaque.id; setTimeout(guardar, 0); }
-    if (!deCanal) canal.postMessage({ tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id), z: zonaAtaque ? Array.from(zonaAtaque) : null, zc: zonaCentro && { x: zonaCentro.x, y: zonaCentro.y }, zl: zonaLinea && { ...zonaLinea } });
+  const canal = new BroadcastChannel("dpAnim"), base = animarAtaque, vistas = window.fxVistas = new Set(), espera = window.fxEspera = new Set();
+  animarAtaque = function (att, m, objetivos, remoto, deCanal, id) {
+    if (remoto && id) { if (vistas.has(id)) return; vistas.add(id); }   // cada ataque se ve una sola vez, llegue por donde llegue
+    if (!remoto) { estado.fxAtaque = { id: Date.now() + "-" + Math.random(), tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id) }; vistoFx = id = estado.fxAtaque.id; vistas.add(id); setTimeout(guardar, 0); }
+    if (!deCanal) canal.postMessage({ id, tb: estado.tabAct, a: att.id, m: JSON.parse(JSON.stringify(m)), o: objetivos.map(t => t.id), z: zonaAtaque ? Array.from(zonaAtaque) : null, zc: zonaCentro && { x: zonaCentro.x, y: zonaCentro.y }, zl: zonaLinea && { ...zonaLinea } });
     return base.call(this, att, m, objetivos, remoto);
   };
   // Segundo camino: la animación viaja dentro del estado de la partida, que sí llega a todos
   let vistoFx = estado.fxAtaque && estado.fxAtaque.id;
   setInterval(() => {
-    const d = estado.fxAtaque; if (!d || d.id === vistoFx) return;
+    const d = estado.fxAtaque; if (!d || d.id === vistoFx || espera.has(d.id) || d.tb !== estado.tabAct || !buscar(d.a)) return;
     vistoFx = d.id;
     const att = d.tb === estado.tabAct && buscar(d.a);
-    if (att) animarAtaque(att, d.m, d.o.map(id => buscar(id)).filter(Boolean), true, true);
+    if (att) animarAtaque(att, d.m, d.o.map(id => buscar(id)).filter(Boolean), true, true, d.id);
   }, 200);
   canal.onmessage = ({ data: d }) => setTimeout(() => {               // espera a que llegue el estado del tablero
-    const att = d.tb === estado.tabAct && buscar(d.a); if (!att) return;
+    const att = d.tb === estado.tabAct && buscar(d.a); if (!att || espera.has(d.id)) return;
     const z = zonaAtaque, c = zonaCentro, l = zonaLinea;
     zonaAtaque = d.z; zonaCentro = d.zc; zonaLinea = d.zl;
-    try { animarAtaque(att, d.m, d.o.map(id => buscar(id)).filter(Boolean), true, true); } finally { zonaAtaque = z; zonaCentro = c; zonaLinea = l; }
+    try { animarAtaque(att, d.m, d.o.map(id => buscar(id)).filter(Boolean), true, true, d.id); } finally { zonaAtaque = z; zonaCentro = c; zonaLinea = l; }
   }, 150);
 })();
 </script>
