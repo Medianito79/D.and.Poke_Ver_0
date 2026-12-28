@@ -28811,9 +28811,9 @@ function dpRogueEventosPosibles(piso, previo) {
   };
   const vivos = (g, cpu) => estado.tokens.filter(t => t.dpGameId === g.id && !!t.dpCpu === cpu && t.vida > 0);
   const TACTICAS = {
-    aliento: ["💚 Aliento", 60, "Tu equipo recupera un 25% de PS", g => vivos(g, false).forEach(t => { t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.25)); })],
-    muralla: ["🛡️ Muralla", 50, "Escudo del 20% a tu equipo", g => vivos(g, false).forEach(t => { const v = Math.ceil(t.vidaMax * 0.2); (t.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v }); })],
-    bombardeo: ["💥 Bombardeo", 100, "Los rivales pierden un 12% de PS (jefes 6%); no debilita", g => vivos(g, true).forEach(t => { t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * (t.jefe ? 0.06 : 0.12))); })]
+    aliento: ["💚 Aliento", 50, "Tu equipo recupera un 25% de PS", g => vivos(g, false).forEach(t => { t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.25)); })],
+    muralla: ["🛡️ Muralla", 40, "Escudo del 15% a tu equipo", g => vivos(g, false).forEach(t => { const v = Math.ceil(t.vidaMax * 0.15); (t.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v }); })],
+    bombardeo: ["💥 Bombardeo", 90, "Los rivales pierden un 20% de PS (jefes 10%); no debilita", g => vivos(g, true).forEach(t => { t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * (t.jefe ? 0.1 : 0.2))); })]
   };
   const aventura = g => {
     const ruta = [1, 2, 3, 4, 5, 6].map(i => g.floor + i).map(n => `<li>Nivel ${n}: ${n % 10 === 0 ? "👑 Jefe" : n % 5 === 0 ? "⚔️ Mini-jefe" : "Combate"}${n % 3 === 0 ? " · ❓ Evento" : ""}</li>`).join("");
@@ -28833,7 +28833,7 @@ function dpRogueEventosPosibles(piso, previo) {
     if (!((g.mando || 0) >= c)) return;
     g.mando -= c; usar(g); log(`<b>${n}</b>: ${d}.`, true); guardar(); pintarCaja(); dibujar();
   };
-  let piso = 0, ronda = 0, antes = new Set(), firma = "";
+  let piso = 0, ronda = 0, antes = new Set(), mios = new Set(), firma = "";
   setInterval(() => {
     if (document.hidden) return;
     let bar = document.getElementById("rgMando");
@@ -28842,14 +28842,17 @@ function dpRogueEventosPosibles(piso, previo) {
     const rivales = g && g.mode === "rogue" && !g.awaitingReward && !g.rogueOver ? vivos(g, true) : [];
     if (!rivales.length || document.getElementById("dpDialog").open) { bar?.remove(); firma = ""; return; }
     if (piso !== g.floor) {
-      piso = g.floor; ronda = estado.ronda; antes = new Set();
+      piso = g.floor; ronda = estado.ronda; antes = new Set(); mios = new Set();
       if (!invitado && g.rondasPiso !== piso) { g.rondasPiso = piso; g.rondas = 1; guardar(); }
       presentar(g);
     }
     const previo = g.mando || 0;
     const ahora = new Set(rivales.map(t => t.id));
-    if (!invitado) g.mando = Math.min(100, (g.mando || 0) + 25 * [...antes].filter(id => !ahora.has(id)).length);
+    if (!invitado) g.mando = Math.min(100, (g.mando || 0) + 15 * [...antes].filter(id => !ahora.has(id)).length);
     antes = ahora;
+    const propios = new Set(vivos(g, false).map(t => t.id));   // remontada: cada caído propio también carga la barra
+    if (!invitado) g.mando = Math.min(100, (g.mando || 0) + 20 * [...mios].filter(id => !propios.has(id)).length);
+    mios = propios;
     if (!invitado && estado.ronda !== ronda) {
       ronda = estado.ronda; g.rondas++; g.mando = Math.min(100, g.mando + 20);
       if (g.rondas === (g.floor % 10 === 0 ? 12 : 8)) {
@@ -28865,6 +28868,7 @@ function dpRogueEventosPosibles(piso, previo) {
     if (bar && nueva === firma) return;
     firma = nueva;
     if (!bar) { bar = document.createElement("div"); bar.id = "rgMando"; dpRogueColocar(bar); }
+    bar.title = "La barra carga +20 por ronda, +15 por rival debilitado y +20 cuando cae uno de los tuyos.";
     bar.innerHTML = `<span>Ronda ${g.rondas} · Mando ${g.mando}</span><meter max="100" value="${g.mando}"></meter>` +
       Object.entries(TACTICAS).map(([k, [n, c, d]]) => `<button type="button" data-t="${k}" title="${d}"${g.mando < c ? " disabled" : ""}>${n} (${c})</button>`).join("") +
       `<button type="button" data-t="info">📖</button>`;
