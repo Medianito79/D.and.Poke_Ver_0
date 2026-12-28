@@ -37012,8 +37012,12 @@ if (window.BroadcastChannel) (() => {
 <!-- #region Interacción entre jugadores: marcas, sugerencias y reacciones -->
 <style>
 #socBtn{position:fixed;left:8px;bottom:calc(36px + env(safe-area-inset-bottom,0px));z-index:45}
-#socPanel{position:fixed;left:8px;bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:45;width:min(300px,calc(100vw - 16px));max-height:65vh;overflow:auto;padding:10px;display:grid;gap:8px;background:#1d2026f5;color:#eee;border:1px solid var(--laton);border-radius:12px;font-size:12px}
+#socPanel{position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:45;width:min(300px,calc(100vw - 16px));max-height:65vh;overflow:auto;padding:10px;display:grid;gap:8px;background:#1d2026f5;color:#eee;border:1px solid var(--laton);border-radius:12px;font-size:12px}
 #socPanel[hidden],#socBtn[hidden]{display:none}
+#inferior>#filaCoop{order:100;display:flex;gap:4px;flex:none;grid-column:1/-1}
+#inferior>#filaCoop:not(:has(>:not([hidden]))){display:none}
+#filaCoop #coopBtn,#filaCoop #socBtn{position:static;flex:1;min-width:0;min-height:30px;padding:4px;font-size:11px}
+#filaCoop [hidden]{display:none}
 #socPanel div{display:flex;flex-wrap:wrap;gap:4px}
 #socPanel select,#socPanel input{flex:1;min-width:0}
 #socPanel button[aria-pressed=true]{outline:2px solid #ffd76a;background:#5a4a1d}
@@ -37192,6 +37196,12 @@ if (window.BroadcastChannel) (() => {
     q("socUsar").disabled = !q("socMov").options.length;
     q("socCambio").disabled = !q("socCam").options.length;
     q("socIr").disabled = !ok;
+  }
+  // Los botones de Cooperativo y Equipo van al final de la columna de iniciativa, encima de los ataques
+  const columna = q("inferior");
+  if (columna) {
+    const fila = document.createElement("div"); fila.id = "filaCoop";
+    fila.append(...[q("coopBtn"), btn].filter(Boolean)); columna.append(fila);
   }
   setInterval(refrescar, 700);
   btn.onclick = () => { panel.hidden = !panel.hidden; if (panel.hidden) { tipo = null; pedirCasilla(false); } marcarTipo(); refrescar(); };
