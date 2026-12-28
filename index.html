@@ -37009,5 +37009,204 @@ if (window.BroadcastChannel) (() => {
   $("btnModoRoguelike").addEventListener("click", () => { solo = false; }, true);
 })();
 </script>
+<!-- #region Interacción entre jugadores: marcas, sugerencias y reacciones -->
+<style>
+#socBtn{position:fixed;left:8px;bottom:calc(36px + env(safe-area-inset-bottom,0px));z-index:45}
+#socPanel{position:fixed;left:8px;bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:45;width:min(300px,calc(100vw - 16px));max-height:65vh;overflow:auto;padding:10px;display:grid;gap:8px;background:#1d2026f5;color:#eee;border:1px solid var(--laton);border-radius:12px;font-size:12px}
+#socPanel[hidden],#socBtn[hidden]{display:none}
+#socPanel div{display:flex;flex-wrap:wrap;gap:4px}
+#socPanel select,#socPanel input{flex:1;min-width:0}
+#socPanel button[aria-pressed=true]{outline:2px solid #ffd76a;background:#5a4a1d}
+#socAvisos{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:46;display:grid;gap:5px;width:min(360px,92vw);pointer-events:none}
+.soc-msg{pointer-events:auto;padding:7px 10px;border-radius:10px;background:#1d2026f2;color:#eee;border-left:5px solid var(--sc);font-size:12.5px}
+.soc-msg button{margin-left:6px;padding:2px 7px}
+#socCapa{position:absolute;inset:0;pointer-events:none;z-index:30}
+.soc-marca{position:absolute;box-sizing:border-box;display:grid;place-items:center;border:3px solid var(--sc);border-radius:8px;background:color-mix(in srgb,var(--sc) 30%,transparent);font-size:20px}
+.soc-marca small{position:absolute;top:100%;padding:0 4px;border-radius:4px;background:#000c;color:#fff;font-size:10px;white-space:nowrap}
+.soc-sug{outline:4px solid #ffd76a!important;box-shadow:0 0 18px #ffd76a!important;position:relative}
+.soc-sug::after{content:"💡 Sugerido";position:absolute;top:0;right:0;padding:1px 6px;border-radius:0 0 0 8px;background:#ffd76a;color:#201800;font-size:10px;font-weight:800}
+#socTurno{display:grid;gap:5px}#socTurno .soc-msg{border:2px solid #ffd76a;box-shadow:0 0 16px #ffd76a88}
+#socLista{display:grid;gap:5px}
+</style>
+<button type="button" id="socBtn" hidden>💬 Equipo</button>
+<div id="socPanel" hidden>
+  <b>Marcar casillas (o Alt + clic)</b>
+  <div id="socTipos"><button type="button" data-tipo="📍">📍 Aquí</button><button type="button" data-tipo="⚔️">⚔️ Atacar</button><button type="button" data-tipo="⚠️">⚠️ Peligro</button></div>
+  <b id="socPara">Sugerir</b>
+  <div><select id="socMov" aria-label="Ataque"></select><button type="button" id="socUsar">⚔️ Ataque</button></div>
+  <div><select id="socCam" aria-label="Pokémon que entraría"></select><button type="button" id="socCambio">🔄 Cambio</button></div>
+  <div><button type="button" id="socIr" aria-pressed="false">👣 Movimiento: elegir casilla</button></div>
+  <small>Para un ataque, selecciona antes la ficha objetivo.</small>
+  <div id="socRapidas"><button type="button">💚 Cúrate</button><button type="button">⏳ Espera</button><button type="button">🎒 Usa un objeto</button></div>
+  <div><input id="socTexto" maxlength="100" placeholder="Escribe un mensaje" aria-label="Mensaje"><button type="button" id="socEnviar">Enviar</button></div>
+  <div id="socEmos"><button type="button">👍</button><button type="button">👏</button><button type="button">😂</button><button type="button">😱</button><button type="button">🆘</button></div>
+</div>
+<div id="socAvisos" aria-live="polite"><div id="socTurno"></div><div id="socLista"></div></div>
+<script>
+(() => {
+  const q = id => document.getElementById(id), btn = q("socBtn"), panel = q("socPanel"), capa = document.createElement("div");
+  capa.id = "socCapa";
+  const marcas = new Map(), sugs = new Map(), ultimo = new Map(), TIPOS_M = ["📍", "⚔️", "⚠️"];
+  let tipo = null, n = 0, pideCasilla = false;
+  const pend = new Map();   // sugerencias para mi turno
+  const nombre = id => id === "master" ? "Master" : ((estado.jugadores || []).find(j => j.id === id) || {}).nombre || "Jugador";
+  const color = id => ["#ffd76a", "#4aa8ff", "#ff6b81", "#5ee08a", "#c77dff", "#ff9f43"][id === "master" ? 0 : 1 + [...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 5];
+
+  function pintarMarcas() {
+    if (capa.parentNode !== tablero) tablero.append(capa);
+    capa.replaceChildren(...[...marcas.values(), ...marcasSug()].filter(m => m.tab === estado.tabAct).map(m => {
+      const d = document.createElement("div"), s = document.createElement("small");
+      d.className = "soc-marca"; d.textContent = m.tipo; s.textContent = nombre(m.quien); d.append(s);
+      d.style.cssText = `left:${m.x * CASILLA}px;top:${m.y * CASILLA}px;width:${CASILLA}px;height:${CASILLA}px;--sc:${color(m.quien)}`;
+      return d;
+    }));
+  }
+  new MutationObserver(() => { if ((marcas.size || pend.size) && capa.parentNode !== tablero) pintarMarcas(); }).observe(tablero, { childList: true });
+
+  function aviso(quien, texto, sid) {
+    const d = document.createElement("div"), s = document.createElement("span");
+    d.className = "soc-msg"; d.style.setProperty("--sc", color(quien)); s.textContent = `${nombre(quien)}: ${texto}`; d.append(s);
+    if (sid) {
+      const votos = new Map(), botones = ["👍", "👎"].map(v => {
+        const b = document.createElement("button"); b.type = "button"; b.textContent = v;
+        b.onclick = () => enviar({ k: "voto", sid, v }); d.append(b); return b;
+      });
+      sugs.set(sid, (id, v) => { votos.set(id, v); botones.forEach(b => { const c = [...votos.values()].filter(x => x === b.textContent.slice(0, 2)).length; b.textContent = b.textContent.slice(0, 2) + (c ? " " + c : ""); }); });
+    }
+    q("socLista").append(d);
+    while (q("socLista").children.length > 4) q("socLista").firstChild.remove();
+    setTimeout(() => d.remove(), sid ? 20000 : 6000);
+  }
+  function mostrar(m) {
+    if (m.k === "marca" && TIPOS_M.includes(m.tipo) && Number.isInteger(m.x) && Number.isInteger(m.y) && m.x >= 0 && m.y >= 0 && m.x < COLUMNAS && m.y < FILAS) {
+      const clave = `${m.tab}:${m.quien}:${m.x},${m.y}`;
+      if (marcas.has(clave)) { clearTimeout(marcas.get(clave).reloj); marcas.delete(clave); }   // repetir la marca la quita
+      else marcas.set(clave, { ...m, reloj: setTimeout(() => { marcas.delete(clave); pintarMarcas(); }, 30000) });
+      pintarMarcas();
+    } else if (m.k === "sug") recibirSug(m);
+    else if (m.k === "emo") aviso(m.quien, String(m.texto).slice(0, 4));
+    else if (m.k === "voto" && ["👍", "👎"].includes(m.v)) sugs.get(String(m.sid))?.(m.quien, m.v);
+  }
+  // ¿Me toca a mí decidir por esta ficha?
+  const esMio = t => {
+    if (!t || t.dpCpu) return false;
+    if (red.rol === "invitado") return puedeActuar(t);
+    const d = estado.dpGame?.mode === "rogue" && t.f?.dpJug || duenoDe(t);
+    return ![...red.conns.values()].some(i => i.jug === d);
+  };
+  const reserva = id => (estado.caja || []).find(p => p.id === id);
+  function textoSug(m) {
+    const t = buscar(m.tok), o = buscar(m.obj), para = t ? `para ${t.nombre}, ` : "";
+    if (m.tipo === "atk") return `${para}usa ${String(m.mov).slice(0, 40)}${o ? " contra " + o.nombre : ""}`;
+    if (m.tipo === "mov") return `${para}muévete a la casilla 👣`;
+    if (m.tipo === "cam") return `${para}cambia a ${reserva(m.caja)?.nombre || "otro Pokémon"}`;
+    return para + String(m.texto).slice(0, 110);
+  }
+  function recibirSug(m) {
+    const t = buscar(m.tok), sid = String(m.sid);
+    if (t && m.quien !== (red.miJug || "master") && esMio(t)) {
+      pend.set(sid, { ...m, sid, turno: estado.turnoId, ci: t.ci });
+      pintarTurno();
+    } else aviso(m.quien, textoSug(m), sid);
+  }
+  const marcasSug = () => [...pend.values()].flatMap(m => {
+    const o = m.tipo === "atk" && buscar(m.obj);
+    if (o) return [{ tipo: "🎯", x: o.x, y: o.y, tab: m.tab, quien: m.quien }];
+    return m.tipo === "mov" && Number.isInteger(m.x) && Number.isInteger(m.y) ? [{ tipo: "👣", x: m.x, y: m.y, tab: m.tab, quien: m.quien }] : [];
+  });
+  function resaltar() {
+    document.querySelectorAll(".soc-sug").forEach(e => e.classList.remove("soc-sug"));
+    pend.forEach(m => {
+      if (m.tipo === "atk" && estado.sel === m.tok) document.querySelectorAll("#ataques .aq-card, .mv").forEach(e => { if (e.querySelector(".aq-nom, .mv-n")?.textContent === m.mov) e.classList.add("soc-sug"); });
+      if (m.tipo === "cam") document.querySelector(`#cambiarLista [data-cambio-id="${Number(m.caja)}"]`)?.classList.add("soc-sug");
+    });
+  }
+  ["ataques", "cambiarLista"].forEach(id => q(id) && new MutationObserver(resaltar).observe(q(id), { childList: true }));
+  function pintarTurno() {
+    q("socTurno").replaceChildren(...[...pend.values()].slice(-4).map(m => {
+      const d = document.createElement("div"), s = document.createElement("span");
+      d.className = "soc-msg"; d.style.setProperty("--sc", color(m.quien)); s.textContent = `💡 ${nombre(m.quien)}: ${textoSug(m)}`; d.append(s);
+      const boton = (texto, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = texto; b.onclick = fn; d.append(b); };
+      if (m.tipo !== "txt") boton(m.tipo === "cam" ? "Cambiar" : "Ver", () => {
+        estado.sel = m.tok; dibujar();
+        if (m.tipo === "cam") { pedirCambio(m.tok); q("cambiarLista").querySelector(`[data-cambio-id="${Number(m.caja)}"]`)?.click(); }
+        resaltar();
+      });
+      boton("✕", () => { pend.delete(m.sid); pintarTurno(); });
+      return d;
+    }));
+    pintarMarcas(); resaltar();
+  }
+  // El anfitrión pone el autor y lo reparte a todos
+  function repartir(m, quien) {
+    const d = { ...m, t: "social", quien };
+    red.conns.forEach((i, c) => { if (c.open) c.send({ ...d }); });
+    mostrar(d);
+  }
+  function enviar(m) {
+    if (red.rol === "anfitrion") repartir(m, "master");
+    else if (red.rol === "invitado" && red.host?.open) red.host.send({ t: "social", ...m });
+  }
+  const base = redRecibir;
+  redRecibir = function (m, conn) {
+    if (!m || m.t !== "social") return base.apply(this, arguments);
+    if (red.rol === "invitado" && conn === red.host) return mostrar(m);
+    const i = red.rol === "anfitrion" && red.conns.get(conn);
+    if (!i || !i.jug || Date.now() - (ultimo.get(i.jug) || 0) < 250) return;   // sin ráfagas
+    ultimo.set(i.jug, Date.now()); repartir(m, i.jug);
+  };
+
+  // Marcar en el mapa: se captura antes que el tablero para no mover fichas
+  let tragar = 0;
+  addEventListener("pointerdown", e => {
+    if (!redActivo() || e.button !== 0 || !(pideCasilla || tipo || e.altKey) || !tablero.contains(e.target)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); tragar = Date.now();
+    const [px, py] = posicion(e), x = Math.floor(px / CASILLA), y = Math.floor(py / CASILLA);
+    if (pideCasilla) { pedirCasilla(false); return sugerir("mov", { x, y, tab: estado.tabAct }); }
+    enviar({ k: "marca", tipo: tipo || "📍", x, y, tab: estado.tabAct });
+  }, true);
+  addEventListener("click", e => { if (Date.now() - tragar < 600 && tablero.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
+  const turno = () => buscar(estado.turnoId) || buscar(estado.sel);
+  const nuevoSid = () => `${red.miJug || "master"}-${Date.now()}-${++n}`;
+  function sugerir(tipoSug, datos) {
+    const t = turno();
+    enviar({ k: "sug", sid: nuevoSid(), tipo: tipoSug, tok: t ? t.id : null, ...datos });
+  }
+  const pedirCasilla = v => { pideCasilla = v; q("socIr").setAttribute("aria-pressed", String(v)); };
+  const llenar = (sel, lista) => {
+    const firma = JSON.stringify(lista);
+    if (sel.dataset.firma !== firma) { sel.dataset.firma = firma; sel.replaceChildren(...lista.map(([v, t]) => new Option(t, v))); }
+  };
+  function refrescar() {
+    btn.hidden = !redActivo();
+    let cambia = false;
+    pend.forEach((m, sid) => { const t = buscar(m.tok); if (btn.hidden || !t || t.ci !== m.ci || m.turno !== estado.turnoId) { pend.delete(sid); cambia = true; } });
+    if (cambia) pintarTurno(); else if (pend.size) resaltar();
+    if (btn.hidden) { panel.hidden = true; tipo = null; pedirCasilla(false); return; }
+    if (panel.hidden) return;
+    const t = turno(), ok = !!t && !t.dpCpu;
+    q("socPara").textContent = ok ? `Sugerir a ${t.nombre}` : "Sugerir (espera un turno aliado)";
+    llenar(q("socMov"), ok ? (t.f?.mv || []).filter(x => x && typeof x === "string").map(x => [x, x]) : []);
+    llenar(q("socCam"), ok ? pokemonsCambio(t).filter(p => CRIT[p.ci]?.g === "Pokémon").map(p => [p.id, p.nombre]) : []);
+    q("socUsar").disabled = !q("socMov").options.length;
+    q("socCambio").disabled = !q("socCam").options.length;
+    q("socIr").disabled = !ok;
+  }
+  setInterval(refrescar, 700);
+  btn.onclick = () => { panel.hidden = !panel.hidden; if (panel.hidden) { tipo = null; pedirCasilla(false); } marcarTipo(); refrescar(); };
+  const marcarTipo = () => q("socTipos").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tipo === tipo)));
+  q("socTipos").onclick = e => { const b = e.target.closest("button"); if (!b) return; tipo = tipo === b.dataset.tipo ? null : b.dataset.tipo; pedirCasilla(false); marcarTipo(); };
+  q("socUsar").onclick = () => { const t = turno(), o = buscar(estado.sel); sugerir("atk", { mov: q("socMov").value, obj: o && o !== t ? o.id : null, tab: estado.tabAct }); };
+  q("socCambio").onclick = () => sugerir("cam", { caja: Number(q("socCam").value) });
+  q("socIr").onclick = () => { tipo = null; marcarTipo(); pedirCasilla(!pideCasilla); };
+  q("socRapidas").onclick = e => { const b = e.target.closest("button"); if (b) sugerir("txt", { texto: b.textContent }); };
+  q("socEmos").onclick = e => { const b = e.target.closest("button"); if (b) enviar({ k: "emo", texto: b.textContent }); };
+  const texto = () => { const v = q("socTexto").value.trim(); if (v) { sugerir("txt", { texto: v }); q("socTexto").value = ""; } };
+  q("socEnviar").onclick = texto;
+  q("socTexto").onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") texto(); };
+})();
+</script>
+<!-- #endregion -->
 </body>
 </html>
