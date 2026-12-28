@@ -21809,6 +21809,15 @@ function revisarPoderOculto() {
     return;
   }
 }
+// En multijugador el autoguardado (partida entera a texto y a disco) se agrupa para no frenar cada acción
+let autoRogueT = 0;
+function volcarAutoRogue() { if (!autoRogueT) return; clearTimeout(autoRogueT); autoRogueT = 0; dpRogueAutoSave(); }
+function autoGuardarRogue() {
+  if (red && red.rol === "anfitrion" && !dpRogueCoopNueva && !estado?.dpGame?.rogueOver) { autoRogueT ||= setTimeout(volcarAutoRogue, 1000); return; }
+  clearTimeout(autoRogueT); autoRogueT = 0; dpRogueAutoSave();
+}
+addEventListener("pagehide", volcarAutoRogue);
+document.addEventListener("visibilitychange", () => { if (document.hidden) volcarAutoRogue(); });
 function guardar() {
   setTimeout(revisarPoderOculto, 0);
   if (viajesPortalPendientes) return;                       // el cambio se publica atómicamente tras resolver el viaje al otro tablero
@@ -21816,7 +21825,7 @@ function guardar() {
   if (!(red && red.rol === "invitado") && !window.aplicandoPestana) {
     clearTimeout(guardadoT); guardadoT = setTimeout(escribirGuardado, 250);
   }
-  if (typeof dpRogueAutoSave === "function" && !location.hash.startsWith("#vista")) dpRogueAutoSave();
+  if (typeof dpRogueAutoSave === "function" && !location.hash.startsWith("#vista")) autoGuardarRogue();
   if (window.redEnviar) window.redEnviar();
   if (window.masterTrasGuardar) window.masterTrasGuardar();
 }   // el invitado no pisa su partida local
@@ -22257,6 +22266,7 @@ function fusionarToken(base, otro, nuevo) {
   return r;
 }
 function mismaPartida(a, b) {                               // sin contar la pestaña del panel, que es de cada dispositivo
+  if (a === b) return true;
   const x = JSON.parse(a), y = JSON.parse(b);
   delete x.pestanaUI; delete y.pestanaUI;
   return igual(x, y);
@@ -22328,7 +22338,7 @@ addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(
 const botonPulsado = () => Date.now() - pulsandoBoton < 1500;
 function redAplicar(m, conn, desdeCola = false) {
   if ((arrastre || botonPulsado()) && !desdeCola) { redEncolar(m, conn); return; }   // no se redibuja a mitad de un arrastre
-  const combinar = (b, o, n) => b === o ? n : JSON.stringify(fusionar(JSON.parse(b), JSON.parse(o), JSON.parse(n)));
+  const combinar = (b, o, n) => b === o ? n : n === b || n === o ? o : JSON.stringify(fusionar(JSON.parse(b), JSON.parse(o), JSON.parse(n)));
   if (red.rol === "anfitrion") {                             // m.t === "cambio": se aplica sobre la partida del master y se reparte a todos
     const vidasAntes = new Map(estado.tokens.map(t => [t.id, { actual: vidaTotalFase(t), max: vidaMaxFase(t), barras: capturarBarrasFase(t) }]));
     redPoner(combinar(m.b, redCarga(), m.s));
@@ -27126,7 +27136,7 @@ function dpRogueAutoSave() {
     if (dpRogueCoopNueva || dpEsCoop(estado)) {        // multijugador: su propio hueco, sin pisar la aventura en solitario
       if (estado.dpGame.rogueOver) dpCopias.remove(dpCoopSaveKey); else dpCopias.set(dpCoopSaveKey, texto);
       let solo = null;
-      try { solo = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null"); } catch (e) {}
+      try { const t = dpCopias.get(dpRogueSaveKey); if (t && t.includes(String(estado.dpGame.id))) solo = JSON.parse(t); } catch (e) {}
       if (solo?.state?.dpGame?.id === estado.dpGame.id) dpCopias.remove(dpRogueSaveKey);   // era esta misma aventura antes de tener grupo
       return true;
     }
