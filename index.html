@@ -12433,9 +12433,13 @@ const prioMov = (att, m) => {                          // prioridad de un movimi
   const x = /prioridad\s*([+-]\s*\d+)|([+-]\s*\d+)\s*prioridad/.exec(sinTilde(m.e));
   return x ? parseInt((x[1] || x[2]).replace(/\s/g, ""), 10) : 0;
 };
-const esAtaquePrio = (att, m) => (HACEN_DANO.includes(m.c) || m.n === "Teletransporte") && prioMov(att, m) > 0;
+const esAtaquePrio = (att, m) => prioMov(att, m) > 0;   // cualquier movimiento con prioridad: daño, estado o protección
+const gastaMagia = (att, m) => !!att && !!m && costePM(att, m) > 0;
+const magiaLibre = (att, m) => enCombate() && gastaMagia(att, m) && att.id === estado.turnoId && !att.noActua &&   // la magia se puede lanzar aunque ya no queden acciones
+  !(estado.turnoBloqueadoId === att.id && (tiene(att, "confuso") || tiene(att, "enamorado")));
 const usoLibre = (att, m) => {                        // qué efecto deja usar m sin gastar acción (cada uno, 1 vez por turno)
   if (!att || !m || !enCombate()) return null;
+  if (gastaMagia(att, m)) return "gratisPM";           // los que gastan PM nunca gastan acción (sin límite de usos)
   if (!att.gratisPrio && esAtaquePrio(att, m)) return "gratisPrio";
   if (!att.gratisBrom && m.c === "Estado" && habAct(att) === "bromista") return "gratisBrom";
   return null;
@@ -15523,7 +15527,7 @@ function cerrarUso(att, m, r) {                        // final del uso de un mo
   }
   att.seg = att.ult === m.n ? (att.seg || 1) + 1 : 1; att.ult = m.n; att.ultOrg = m.org || "pokemon"; att.usoTurno = true; if (enCombate()) att.yaUso = 1;
   att.ultimoFallo = !!(r && r.fallo);
-  const libre = cuentaAcciones(att) ? usoLibre(att, m) || (costePM(att, m) > 0 ? "gratisPM" : null) : null;
+  const libre = cuentaAcciones(att) ? usoLibre(att, m) : null;
   if (enCombate() && esAtaquePrio(att, m)) (att.cdPrio ||= {})[m.n] = att.nTurnos || 0;
   if (libre) att[libre] = true;
   if (libre === "gratisBrom") (att.cdBrom ||= {})[m.n] = att.nTurnos || 0;
@@ -18595,9 +18599,9 @@ function usarMov(i, donde, aplicado = false, attId = estado.sel, sonambulo = fal
   if (!porFase && estado.dpGame && !(att.sonmb != null && att.sonmb === Number(i)) && !(att.f.mv || []).some(n => indiceMov(att, n) === Number(i)))
     return log(`${esc(att.nombre)} solo puede usar los movimientos de su ficha en este modo.`, true);
   if (!porFase && (!puedeActuar(att) || ataqueDeOtro(att))) return avisoLocal("Ese Pokémon es de otro jugador.");
-  if (!porFase && !esSuTurno(att)) return avisoTurno(att);
+  if (!porFase && !esSuTurno(att) && !magiaLibre(att, m)) return avisoTurno(att);
   if (!porFase && !att.relevo && cuentaAcciones(att) && att.atacado && !usoLibre(att, m)) return log(`⛔ ${esc(att.nombre)} ya ha atacado este turno.`, true);
-  if (!porFase && !att.relevo && cuentaAcciones(att) && !accQuedan(att)) return log(`⛔ ${esc(att.nombre)} no tiene acciones: pasa el turno.`, true);
+  if (!porFase && !att.relevo && cuentaAcciones(att) && !accQuedan(att) && !gastaMagia(att, m)) return log(`⛔ ${esc(att.nombre)} no tiene acciones: pasa el turno.`, true);
   if (!porFase && att.sonmb != null) {                  // Sonámbulo ya eligió: solo se puede usar ese ataque
     const origen = att.sonmbPor || "Sonámbulo";
     if (m.n !== origen && Number(i) !== att.sonmb) return log(`⛔ ${esc(att.nombre)} está obligado por ${origen} a usar <b>${esc(MOV[att.sonmb].n)}</b>.`, true);
@@ -18633,7 +18637,7 @@ function usarMov(i, donde, aplicado = false, attId = estado.sel, sonambulo = fal
   if (!gestionarCargaEspecial(att, m)) return;
   const regla = reglaMov(att, m), bq = regla && regla.bloquea && regla.bloquea(att); if (bq) return log(bq);
   const bqO = objBloquea(att, m); if (bqO) return log(bqO, true);
-  if (!porFase && prioEnEspera(att, m)) return log(`⛔ ${esc(att.nombre)} no puede usar <b>${esc(m.n)}</b>: los ataques de prioridad solo se usan 1 vez cada 3 turnos.`, true);
+  if (!porFase && prioEnEspera(att, m)) return log(`⛔ ${esc(att.nombre)} no puede usar <b>${esc(m.n)}</b>: los movimientos de prioridad solo se usan 1 vez cada 3 turnos.`, true);
   if (!porFase && bromEnEspera(att, m)) return log(`⛔ ${esc(att.nombre)} no puede usar <b>${esc(m.n)}</b>: Bromista lo inhabilitó durante 3 turnos.`, true);
   const oblig = enCombate() ? movObligado(att) : null;
   if (!porFase && oblig && sinTilde(oblig) !== sinTilde(m.n)) return log(`${esc(att.nombre)} está preparando <b>${esc(oblig)}</b>: tiene que usarlo en este turno.`, true);
@@ -18833,8 +18837,8 @@ function aplicarArea(id) {
   if (a.fase && !anfitrionFases()) return;
   if (!a.fase && !controlaZona(a)) return avisoLocal("Esa criatura no es de tu equipo.");
   if (!a.fase && cuentaAcciones(att) && att.atacado && !usoLibre(att, MOV[a.mi])) return log(`⛔ ${esc(att.nombre)} ya ha atacado este turno.`, true);
-  if (!a.fase && cuentaAcciones(att) && !accQuedan(att)) return log(`⛔ ${esc(att.nombre)} no tiene acciones: pasa el turno.`, true);
-  if (!a.fase && !esSuTurno(att)) return avisoTurno(att);
+  if (!a.fase && cuentaAcciones(att) && !accQuedan(att) && !gastaMagia(att, MOV[a.mi])) return log(`⛔ ${esc(att.nombre)} no tiene acciones: pasa el turno.`, true);
+  if (!a.fase && !esSuTurno(att) && !magiaLibre(att, MOV[a.mi])) return avisoTurno(att);
   const m = MOV[a.mi];
   if (!gestionarCargaEspecial(att, m)) return;
   if ((a.tipo === "linea" || a.tipo === "cono") && a.modo !== "punto" && !a.apuntado) return log(a.modo === "tramo"
@@ -19441,7 +19445,7 @@ function aplicarConf() {
   if (!att) { estado.confUsr = null; log("El que lanzó este movimiento ya no está en el tablero."); return dibujar(); }
   if (c.fase && !anfitrionFases()) return;
   if (!c.fase && (!puedeActuar(att) || ataqueDeOtro(att))) return avisoLocal("Ese Pokémon es de otro jugador.");
-  if (!c.fase && !esSuTurno(att)) return avisoTurno(att);
+  if (!c.fase && !esSuTurno(att) && !magiaLibre(att, MOV[c.mi])) return avisoTurno(att);
   estado.confUsr = null;
   usarMov(c.mi, c.donde, true, c.att, !!c.sonambulo, !!c.fase);
 }
@@ -20342,7 +20346,7 @@ function motivoNoUsable(att, i) {
   if (prioEnEspera(att, m)) return "Prioridad en espera: 1 uso cada 3 turnos";
   if (bromEnEspera(att, m)) return "Inhabilitado por Bromista (3 turnos)";
   if (cuentaAcciones(att) && att.atacado && !usoLibre(att, m)) return "Ya ha atacado este turno";
-  if (cuentaAcciones(att) && !accQuedan(att)) return "No quedan acciones";
+  if (cuentaAcciones(att) && !accQuedan(att) && !gastaMagia(att, m)) return "No quedan acciones";
   if (enCombate() && att.id === estado.turnoId && att.noActua) return "No puede actuar este turno";
   if (tiene(att, "dormido") && m.n !== "Sonámbulo") return "Está dormido: solo puede usar Sonámbulo";
   if (m.n === "Sonámbulo" && !tiene(att, "dormido")) return "Solo se usa mientras está dormido";
@@ -20672,7 +20676,7 @@ function apuntarA(a, cx, cy) {
   Object.assign(a, origenZona(a, att));
   return "";
 }
-const zonaApuntando = () => [pendiente(), pendienteLinea(), pendienteDireccion()].find(a => a && controlaZona(a) && esSuTurno(buscar(a.att))) || null;
+const zonaApuntando = () => [pendiente(), pendienteLinea(), pendienteDireccion()].find(a => a && controlaZona(a) && (esSuTurno(buscar(a.att)) || magiaLibre(buscar(a.att), MOV[a.mi]))) || null;
 
 let tanteo = null;                                           // vista previa con el ratón: recuerda cómo estaba la zona
 const CAMPOS_ZONA = ["x", "y", "ang", "tam", "inicioX", "inicioY", "finX", "finY"];
@@ -20728,7 +20732,7 @@ function pintarBarraApuntar() {                              // nombre, objetivo
   const z = estado.areas[0], c = z || estado.confUsr, att = c && buscar(c.att);
   const visor = $("visor"), r = visor && visor.getBoundingClientRect();
   const altoVista = innerHeight / (parseFloat(document.body.style.zoom) || 1);   // en píxeles del diseño, como r
-  if (!att || enExploracion() || preparandoAtaque || (z ? !controlaZona(z) : !puedeActuar(att) || ataqueDeOtro(att)) || !esSuTurno(att) || !r || !r.width || r.bottom < 80 || r.top > altoVista - 80) { if (barra) barra.hidden = true; return; }
+  if (!att || enExploracion() || preparandoAtaque || (z ? !controlaZona(z) : !puedeActuar(att) || ataqueDeOtro(att)) || !(esSuTurno(att) || magiaLibre(att, MOV[c.mi])) || !r || !r.width || r.bottom < 80 || r.top > altoVista - 80) { if (barra) barra.hidden = true; return; }
   if (!barra) {
     barra = document.createElement("div"); barra.id = "barraApuntar"; barra.setAttribute("role", "toolbar"); barra.setAttribute("aria-label", "Ataque apuntado");
     barra.innerHTML = `<div class="ba-txt"><b></b><small></small></div><button type="button" class="ba-no">✕ Cancelar</button><button type="button" class="ba-si">Aplicar</button>`;
@@ -22024,6 +22028,12 @@ function tableroDeInvitado(c) {
   const fichaExploracion = tableroFichaExploracion(c);
   if (fichaExploracion) return red.miTab = fichaExploracion;
   const ok = c.tabJug && (c.tableros || []).some(b => b.id === c.tabJug);
+  // vista de jugador: sus fichas se han ido de este tablero a otro (portal o traslado), así que la vista va detrás
+  const mia = esMiaEn(c), suyasEn = id => fichasConTablero(c).some(({ t, b }) => b.id === id && t.vida > 0 && mia(t));
+  const enOtro = id => !suyasEn(id) && (c.tableros || []).some(b => suyasEn(b.id));
+  const seHaIdo = ES_VISTA_JUG && ok && red.verJug === c.tabJugVer && red.miTab === c.tabJug && estado.tabAct === c.tabJug
+    && estado.tokens.some(t => t.vida > 0 && duenoDe(t) === red.miJug) && enOtro(c.tabJug);
+  if (seHaIdo) return tableroDeInvitadoAuto(c);
   if (ok && red.verJug !== c.tabJugVer) { red.verJug = c.tabJugVer; return red.miTab = c.tabJug; }   // el master acaba de llevar a los jugadores a este tablero
   if (ok && red.miTab === c.tabJug) return c.tabJug;                                                // siguen allí hasta que se muevan a otro (portal) o el master los lleve de nuevo
   return tableroDeInvitadoAuto(c);
@@ -26726,7 +26736,9 @@ function seguirVista() {
   if (!W || !H || !estado) return;
   // solo cuentan las fichas vivas y dibujadas (las ocultas por la niebla no delatan su posición)
   const visibles = estado.tokens.filter(t => t.vida > 0 && tablero.querySelector(`.token[data-id="${t.id}"]`)),
-    propias = visibles.filter(t => duenoDe(t) === red.miJug), elegida = propias.filter(t => t.movDe === red.miJug),
+    propias = visibles.filter(t => duenoDe(t) === red.miJug),
+    // en combate manda la ficha suya que tiene el turno (y si no le toca, todas las suyas); explorando, la ficha de movimiento
+    elegida = propias.filter(t => enCombate() ? t.id === estado.turnoId : t.movDe === red.miJug),
     mias = elegida.length ? elegida : propias, foco = mias.length ? mias : visibles;
   let x1 = 0, y1 = 0, x2 = COLUMNAS, y2 = FILAS;                 // sin fichas: el mapa entero
   if (foco.length) {
