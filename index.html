@@ -270,7 +270,7 @@ body.sin-tooltips-reg .r .hora{display:none}
 /* #region PANEL LATERAL · pestañas, formularios y controles */
 #pestanas{display:flex;gap:4px;position:sticky;top:-14px;margin:-14px -14px 0;padding:10px 14px 8px;background:var(--tinta);z-index:5;border-bottom:1px solid var(--linea);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;flex:none}
 #pestanas button{flex:1 0 auto;padding:6px 10px;border-radius:6px 6px 0 0;font-size:12px}
-#filaSalir{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;flex:none;margin-top:-10px}#filaSalir:not(:has(>:not([hidden]))){display:none}#dpExit[hidden],#btnRogueSaveSettings[hidden]{display:none!important}
+#filaSalir{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;flex:none;margin-top:-10px}#filaSalir:not(:has(>:not([hidden]))){display:none}#dpExit[hidden],#btnRogueSaveSettings[hidden],#btnRogueAbandonar[hidden],#dpAbandonar[hidden]{display:none!important}
 .eq{display:grid;grid-template-columns:34px 1fr 28px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--linea)}
 .eq input[type=color]{width:34px;height:30px;padding:0}.eq select,.eq small{grid-column:1/4}.eq.sub{margin-left:18px;border-left:3px solid var(--linea);padding-left:8px}
 #pestanas button[aria-selected=true]{background:var(--laton);color:#181b1f;border-color:var(--laton);font-weight:600}
@@ -4175,7 +4175,7 @@ body.sin-anim #pestanas button{transition:none}
     <button role="tab" data-p="guardado" data-ic="💾">Guardado</button>
     <button role="tab" data-p="master" data-ic="🎲">Máster</button>
   </nav>
-  <div id="filaSalir"><button type="button" id="btnRogueSaveSettings" hidden>💾 Guardar partida</button><button id="dpExit" type="button" hidden>Salir del combate</button></div>
+  <div id="filaSalir"><button type="button" id="btnRogueSaveSettings" hidden>💾 Guardar partida</button><button type="button" id="btnRogueAbandonar" data-rg-abandonar hidden>🏳️ Abandonar run</button><button id="dpExit" type="button" hidden>Salir del combate</button></div>
   <div class="pestana" data-p="master" hidden><section id="masterRaiz"></section><div id="filaReglasExp" data-solo-anfitrion><h3 class="sub">Movimiento en exploración</h3>
     <div class="fila"><label for="rxPasos" style="flex:1">Casillas por ficha</label><input type="number" id="rxPasos" min="1" max="99" step="1" style="width:76px;flex:none"></div>
     <div class="fila"><label for="rxRecarga" style="flex:1">Tiempo de recarga (segundos)</label><input type="number" id="rxRecarga" min="0" max="600" step="0.5" style="width:76px;flex:none"></div>
@@ -4620,7 +4620,7 @@ body.sin-anim #pestanas button{transition:none}
   <div class="fila"><button id="trampaCancelar">Cancelar</button></div>
 </dialog>
 <dialog id="dpDialog" class="dp-dialog" aria-labelledby="dpTitle">
-  <div class="dp-head"><div><h2 id="dpTitle">Combate Pokémon en el tablero</h2><p id="dpSubtitle" class="dp-note">2 activos por lado · 4 reservas · iniciativa y turnos del tablero</p></div><button id="dpClose" aria-label="Cerrar duelo">✕</button></div>
+  <div class="dp-head"><div><h2 id="dpTitle">Combate Pokémon en el tablero</h2><p id="dpSubtitle" class="dp-note">2 activos por lado · 4 reservas · iniciativa y turnos del tablero</p></div><button type="button" id="dpAbandonar" data-rg-abandonar style="margin-left:auto" hidden>🏳️ Abandonar run</button><button id="dpClose" aria-label="Cerrar duelo">✕</button></div>
   <div id="dpBody" class="dp-body"></div>
 </dialog>
 <datalist id="dlHab"></datalist><datalist id="dlFaseMov"></datalist><datalist id="dlFaseHab"></datalist><datalist id="dlFaseForma"></datalist>
@@ -21384,6 +21384,7 @@ function aplicarRolPestanas() {
   const rogueSettings = $("dpRogueSaveSettings");
   if (rogueSettings) rogueSettings.hidden = !(estado && estado.dpGame && estado.dpGame.mode === "rogue");
   $("btnRogueSaveSettings").hidden = !(estado && estado.dpGame && estado.dpGame.mode === "rogue");
+  dpRogueVerAbandonar();
   const rogueLoad = $("btnRogueLoadSettings");
   if (rogueLoad && typeof dpRogueSaveAvailable === "function") rogueLoad.disabled = !dpRogueSaveAvailable();
   const lecturaAnf = inv && !enDuelo;                       // invitado: misma interfaz, pero lo del master en solo lectura
@@ -28488,14 +28489,42 @@ function dpRogueShowMoveReward(game, targetIndex = -1, selectedMove = "") {
   });
   if (!$("dpDialog").open) $("dpDialog").showModal();
 }
+// Abandonar la run: termina la partida y reparte las recompensas de final (puntos). Pide una segunda pulsación.
+function dpRogueVerAbandonar() {
+  const g = estado && estado.dpGame, ver = !!g && g.mode === "rogue" && !g.rogueOver && !(red && red.rol === "invitado");
+  document.querySelectorAll("[data-rg-abandonar]").forEach(b => { b.hidden = !ver; });
+}
+function dpRogueAbandonar(boton) {
+  const game = estado.dpGame;
+  if (!game || game.mode !== "rogue" || game.rogueOver || (red && red.rol === "invitado")) return;
+  if (!boton.dataset.seguro) {                               // sin confirm(): algunos visores lo bloquean
+    boton.dataset.seguro = "1"; boton.textContent = "⚠️ Pulsa otra vez para abandonar";
+    setTimeout(() => { delete boton.dataset.seguro; boton.textContent = "🏳️ Abandonar run"; }, 4000);
+    return;
+  }
+  delete boton.dataset.seguro; boton.textContent = "🏳️ Abandonar run";
+  const superado = game.awaitingReward || /superado/.test(game.result || "");   // entre niveles, el actual ya cuenta
+  clearTimeout(dpCpuTimer); clearTimeout(dpMenuT); clearTimeout(saltoT); clearTimeout(finTurnoT);
+  dpCpuTimer = saltoT = finTurnoT = 0;
+  Object.assign(game, { rogueOver: true, awaitingReward: false, selectingMoveReward: false, premioExtra: false,
+    pendingZone: false, pendingShop: false, pendingEvent: false, pendingEvolution: false, pendingMoves: false, rewardChoices: [] });
+  delete game.mp;
+  game.result = superado ? `Has abandonado la aventura con el nivel ${game.floor} superado.` : `Has abandonado la aventura en el nivel ${game.floor}.`;
+  log(`🏳️ <b>${game.result}</b>`, true);
+  aplicarRolPestanas(); pintarCaja(); dibujar(); guardar();
+  $("dpTitle").textContent = "Aventura roguelike"; $("dpSubtitle").textContent = "";
+  dpRogueShowEnd();
+}
+document.querySelectorAll("[data-rg-abandonar]").forEach(b => { b.onclick = () => dpRogueAbandonar(b); });
 function dpRogueShowEnd() {
   const game = estado.dpGame;
   if (!game || game.mode !== "rogue" || !game.rogueOver) return;
   dpLiberarBloqueoFinCombate();
   game.selectingMoveReward = false;
   const premio = dpRoguePagarPuntos(game);
+  dpRogueVerAbandonar();
   $("dpBody").innerHTML = `<section class="rg rg-final"><h3>🏁 Fin de la aventura</h3><strong>${game.floor}</strong><p>Récord: nivel ${dpRogueRecord(game.floor)} · Zonas completadas: ${Math.floor((game.floor - 1) / 3)} · Monedas: ${game.monedas || 0}</p><p>${esc(game.result || "La aventura ha terminado.")}</p>
-    <p class="dp-note">Has superado ${Math.max(0, game.floor - (game.result === "No quedan recompensas disponibles. Fin de la aventura." ? 0 : 1))} nivel(es).</p>
+    <p class="dp-note">Has superado ${premio.niveles} nivel(es).</p>
     <p class="rg-perm-premio">🌟 <b>+${premio.puntos} puntos</b> (${premio.niveles} niveles${premio.mult !== 1 ? ` × ${premio.mult.toFixed(2).replace(".", ",")}` : ""}) · Tienes ${dpRogueMeta().puntos}</p>
     <div class="dp-actions"><button type="button" class="rg-principal" data-rg-perm>Gastar puntos</button><button type="button" data-dp-rogue-again>Empezar otra aventura</button><button type="button" data-dp-rogue-close>Volver al tablero</button></div></section>`;
   $("dpBody").querySelector("[data-rg-perm]").onclick = () => dpRogueShowPermanentes(() => { $("dpTitle").textContent = "Aventura roguelike"; $("dpSubtitle").textContent = ""; dpRogueShowEnd(); });
