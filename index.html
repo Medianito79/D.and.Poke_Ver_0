@@ -27193,8 +27193,8 @@ function dpRogueProgressLevel(floor = 1) {
   return Math.min(100, 6 + Math.max(0, Math.floor(Number(floor) || 1) - 1) * DP_ROGUE_NIVELES);
 }
 function dpRogueCombatLevel(floor = 1) {
-  const f = Math.max(1, Math.floor(Number(floor) || 1));       // rivales: +1,5 niveles por combate (tu equipo sube 2)
-  return Math.min(100, 5 + f + Math.floor((f - 1) / 2));
+  const f = Math.max(1, Math.floor(Number(floor) || 1));       // rivales: +1,85 niveles por combate (tu equipo sube unos 2)
+  return Math.min(100, 5 + f + Math.floor((f - 1) * 0.85));
 }
 function dpRogueAvailableMoves(ci, level, floor = 1) {
   const learnedAt = dpRogueMoveLevelMap(ci),
@@ -27702,9 +27702,12 @@ function dpRogueMoveOption(move, selected = false) {
   return `<option value="${esc(move.n)}"${selected ? " selected" : ""}>${esc(move.n)} · ${esc(detail)}</option>`;
 }
 const DP_ROGUE_RAREZA = { comun: { n: "Común", peso: 6 }, raro: { n: "Rara", peso: 3 }, epico: { n: "Épica", peso: 1.2 } };
-const DP_ROGUE_OBJETOS = ["Restos", "Baya Zidra", "Cascabel concha", "Lupa", "Garra afilada", "Periscopio", "Casco dentado"];
-const DP_ROGUE_OBJETOS_RAROS = ["Vidasfera", "Banda aguante", "Cinta experto"];
-const DP_ROGUE_OBJETOS_TIPO = { Agua: "Agua mistica", Fuego: "Carbón", Planta: "Semilla milagro", Electrico: "Imán", Normal: "Pañuelo de seda", Fantasma: "Hechizo", Siniestro: "Gafas de sol", Bicho: "Polvo plata" };
+const DP_ROGUE_OBJETOS = ["Restos", "Baya Zidra", "Cascabel concha", "Lupa", "Garra afilada", "Periscopio", "Casco dentado",
+  "Cinta fuerte", "Gafas especiales", "Telescopio", "Colmillo agudo", "Incienso suave", "Hierba blanca", "Seguro fallo",
+  "Guante de boxeo", "Metrónomo", "Tubérculo", "Pila", "Musgo brillante", "Bola de nieve", "Baya Higog", "Baya Arabol", "Baya Zonlan", "Baya Enigma", "Capa furtiva", "Botas gruesas", "Gafa protectora"];
+const DP_ROGUE_OBJETOS_RAROS = ["Vidasfera", "Banda aguante", "Cinta experto", "Seguro debilidad", "Chaleco asalto", "Cinta elección", "Gafas elección", "Pañuelo elección", "Cinta aguante"];
+const DP_ROGUE_OBJETOS_TIPO = { Agua: "Agua mistica", Fuego: "Carbón", Planta: "Semilla milagro", Electrico: "Imán", Normal: "Pañuelo de seda", Fantasma: "Hechizo", Siniestro: "Gafas de sol", Bicho: "Polvo plata",
+  Hielo: "Antiderretir", Tierra: "Arena fina", Lucha: "Cinturón negro", Dragon: "Colmillo dragón", Psiquico: "Cuchara torcida", Veneno: "Flecha venenosa", Volador: "Pico afilado", Roca: "Piedra dura", Hada: "Pluma feérica", Acero: "Revestimiento metalico" };
 const dpRogueElegir = lista => lista[dpRand(lista.length)];
 const dpRogueAdmiteMega = m => !!CRIT[m.ci] && (!m.f || m.f.rgMega == null) && formasMega(m.ci).length > 0;
 function dpRogueMegaPermanente(kind, target, ciMega) {     // cambia de especie para siempre; conserva los PS base y las mejoras de base ya ganadas
@@ -27786,6 +27789,7 @@ function dpRogueRewards(game) {
   const tipos = [...new Set(members.flatMap(m => CRIT[m.ci].t))].map(t => DP_ROGUE_OBJETOS_TIPO[t]).filter(Boolean);
   objeto(dpRogueElegir([...DP_ROGUE_OBJETOS, ...tipos]), "comun");
   objeto(dpRogueElegir(DP_ROGUE_OBJETOS_RAROS), "epico");
+  dpRogueExtras(game, members, pool);
   const evos = dpRogueOpcionesEvo(game);
   if (evos.length) pool.push(dpRogueEvoMejora(dpRogueElegir(evos)));
   dpRogueObjetosForma(game).slice(0, 1).forEach(o => pool.push({ type: "object", mega: true, rareza: "epico", title: o, detail: "Objeto de forma especial: equípalo y al siguiente nivel cambia de forma.", item: o }));
@@ -27821,19 +27825,75 @@ function dpRogueRewards(game) {
     const p = dpRogueElegir(ofertas);
     pool.push({ type, rareza, title: type === "base" ? `${titulo}: ${NOMBRES_STAT[p.stat]}` : titulo, detail: "Mejora de estadísticas.", target: ref(p.member), stat: p.stat, amount: p.amount });
   });
-  const choices = [], mt = dpRogueMT(game, members), recluta = Math.random() < (members.length < 3 ? 1 : 0.65) ? dpRogueRecluta(game, members) : null;
+  const choices = [], mt = Math.random() < 0.55 ? dpRogueMT(game, members) : null, recluta = Math.random() < (members.length < 3 ? 1 : 0.45) ? dpRogueRecluta(game, members) : null;
+  const cartas = 5 + (dpRogueTiene("trebol") ? 1 : 0), vistas = new Set(game.cartasVistas || []), peso = r => DP_ROGUE_RAREZA[r.rareza].peso * (vistas.has(r.title) ? 0.3 : 1);   // lo recién visto sale menos
   if (mt) choices.push(mt);
   if (recluta) choices.push(recluta);
   const urgente = pool.find(r => r.urgente);
   if (urgente) choices.push(urgente);
-  while (choices.length < 4) {                           // el resto, al azar según la rareza y sin repetir clase
+  while (choices.length < cartas) {                           // el resto, al azar según la rareza y sin repetir clase
     const libres = pool.filter(r => !choices.some(x => x.type === r.type && !!x.mega === !!r.mega));
     if (!libres.length) break;
-    let azar = Math.random() * libres.reduce((n, r) => n + DP_ROGUE_RAREZA[r.rareza].peso, 0);
-    choices.push(libres.find(r => (azar -= DP_ROGUE_RAREZA[r.rareza].peso) <= 0) || libres[0]);
+    let azar = Math.random() * libres.reduce((n, r) => n + peso(r), 0);
+    choices.push(libres.find(r => (azar -= peso(r)) <= 0) || libres[0]);
   }
   for (let k = choices.length - 1; k > 0; k--) { const r = dpRand(k + 1); [choices[k], choices[r]] = [choices[r], choices[k]]; }
+  game.cartasVistas = choices.map(r => r.title);
   return choices;
+}
+// Cada entrada sale como carta de mejora y como oferta de tienda. p = precio, ps = fracción de PS que cuesta.
+const DP_ROGUE_EXTRA = {
+  reposo: { ic: "🛌", n: "Descanso", d: "El equipo en pie recupera la mitad de sus PS y limpia estados.", p: 90, rareza: "comun", vale: (g, ms) => ms.some(m => m.hp > 0 && m.hp < m.maxHp),
+    usar: g => dpRogueCadaVivo(g, (t, m) => { t.est = {}; t.vida = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp / 2)); }) },
+  proteina: { ic: "🥩", n: "Proteínas", d: "Todo el equipo gana 24 EV en PS.", p: 140, rareza: "raro", vale: (g, ms) => ms.some(m => (Number((m.f.ev || [])[0]) || 0) < 252),
+    usar: g => dpRogueCadaStat(g, (t, c) => { const ev = Array.isArray(t.f.ev) ? t.f.ev.map(Number) : Array(6).fill(0); ev[0] = Math.min(252, ev[0] + 24); t.f.ev = ev; }) },
+  suero: { ic: "🧫", n: "Suero mutágeno", d: "Todo el equipo gana 3 de estadística base en PS, Velocidad y su mejor ataque.", p: 260, rareza: "epico",
+    usar: g => dpRogueCadaStat(g, (t, c) => { const base = Array.isArray(t.f.base) ? t.f.base.map(Number) : c.s.slice(); [0, dpRogueMejorAtaque(t.ci), 5].forEach(i => { base[i] = Math.min(999, base[i] + 3); }); t.f.base = base; }) },
+  intensivo: { ic: "🔥", n: "Entrenamiento extremo", d: "Todos suben 2 niveles, pero pierden un 35% de sus PS.", p: 250, rareza: "epico", ps: 0.35, vale: (g, ms) => ms.some(m => Number(m.f.nivel) < 100),
+    usar: g => { for (let i = 0; i < 2; i++) dpRogueApplyReward(g, { type: "caramelos" }); } },
+  prestamo: { ic: "💸", n: "Trabajo peligroso", d: "Ganas 300 monedas, pero el equipo pierde un 30% de sus PS.", p: 0, rareza: "raro", ps: 0.3,
+    usar: g => { g.monedas = (g.monedas || 0) + 300; } },
+  tera: { ic: "💠", n: "Resonancia teracristal", d: "Cada Pokémon cambia su teratipo a su primer tipo (teracristalizar potencia sus ataques).", p: 100, rareza: "comun", vale: (g, ms) => ms.some(m => m.f.tera !== CRIT[m.ci].t[0]),
+    usar: g => dpRogueCadaStat(g, (t, c) => { t.f.tera = c.t[0]; }) },
+  vale: { ic: "🎫", n: "Vale de mejora", d: "Tras el próximo combate eliges una mejora más.", p: 160, rareza: "raro", vale: g => !g.vale,
+    usar: g => { g.vale = 1; } },
+  contrato: { ic: "📜", n: "Contrato de caza", d: "El próximo combate tiene rivales +3 niveles. Si ganas: 150 monedas y recompensa extra.", p: 0, rareza: "raro", vale: g => !g.contrato,
+    usar: g => { g.contrato = true; } },
+  pack: { ic: "📦", n: "Paquete de objetos", d: "Dos objetos equipables al azar para el inventario.", p: 180, rareza: "raro",
+    usar: g => { for (let i = 0; i < 2; i++) dpRogueAlInventario(g, dpRogueElegir(DP_ROGUE_OBJETOS)); } },
+  tesoro: { ic: "⚱️", n: "Tumba maldita", d: "Dos reliquias, pero el equipo pierde la mitad de sus PS.", p: 0, rareza: "epico", ps: 0.5, vale: g => dpRogueReliquiasLibres(g).length >= 2,
+    usar: g => { dpRogueDarReliquia(g); dpRogueDarReliquia(g); } }
+};
+function dpRogueCadaVivo(game, fn) { dpRogueMembers(game).filter(m => m.hp > 0).forEach(m => { const t = dpRogueFindMember(game, m); if (t) fn(t, m); }); }
+function dpRogueCadaStat(game, fn) {                     // cambia estadísticas de todo el equipo conservando la proporción de PS
+  dpRogueMembers(game).forEach(m => { const t = dpRogueFindMember(game, m); if (!t) return; fn(t, CRIT[m.ci]); dpRogueRefreshMemberStats(m.kind, t, m.maxHp, m.hp); });
+}
+const dpRogueExtraVale = (k, game, ms = dpRogueMembers(game)) => !!DP_ROGUE_EXTRA[k] && (!DP_ROGUE_EXTRA[k].vale || DP_ROGUE_EXTRA[k].vale(game, ms));
+function dpRogueUsarExtra(game, k) {
+  const e = DP_ROGUE_EXTRA[k];
+  e.usar(game);
+  if (e.ps) dpRogueCadaVivo(game, (t, m) => { t.vida = Math.max(1, m.hp - Math.ceil(m.maxHp * e.ps)); });
+  return `${e.n}: ${e.d}`;
+}
+function dpRogueExtras(game, members, pool) {              // recompensas que no dependen de un Pokémon concreto
+  Object.entries(DP_ROGUE_EXTRA).forEach(([id, e]) => {
+    if (dpRogueExtraVale(id, game, members)) pool.push({ type: "x-" + id, icono: e.ic, rareza: e.rareza, title: e.n, detail: e.d });
+  });
+  const k = dpRogueElegir(Object.keys(DP_ROGUE_MEJORAS_GEN).filter(x => dpRogueGen(x) < 5));
+  if (k) pool.push({ type: "gen", gen: k, rareza: "raro", title: DP_ROGUE_MEJORAS_GEN[k].n, detail: `${DP_ROGUE_MEJORAS_GEN[k].d} Dura toda la aventura.` });
+  const p = dpRogueElegir(["ps", "atk", "def", "vel"].filter(x => x !== k && dpRogueGen(x) <= 3));
+  if (p) pool.push({ type: "pacto", gen: p, rareza: "epico", title: "Pacto arriesgado", detail: `${DP_ROGUE_MEJORAS_GEN[p].n} sube 2 rangos, pero el equipo pierde un 30% de sus PS.` });
+  const rel = dpRogueElegir(dpRogueReliquiasLibres(game));
+  if (rel) pool.push({ type: "reliquia", rel, rareza: "epico", title: DP_ROGUE_RELIQUIAS[rel].n, detail: `Reliquia: ${DP_ROGUE_RELIQUIAS[rel].d}` });
+  const oro = 80 + (game.floor || 1) * 8;
+  pool.push({ type: "monedas", n: oro, rareza: "comun", title: "Bolsa de monedas", detail: `Ganas ${oro} monedas para la tienda.` });
+  if (!dpRogueModo("sinObjetos", game)) { const items = dpRogueLote(game); pool.push({ type: "lote", items, rareza: "comun", title: "Lote de consumibles", detail: items.join(", ") + "." }); }
+  if (members.some(m => Number(m.f.nivel) < 100)) pool.push({ type: "caramelos", rareza: "epico", title: "Bolsa de caramelos", detail: "Todo el equipo sube 1 nivel." });
+}
+function dpRogueLote(game) {
+  const lista = ["Superpoción", "Cura total", "X Ataque", "X Ataque esp.", "X Defensa", "X Defensa esp.", "X Velocidad", "X Precisión", "Directo", "Protección especial",
+    ...((game.floor || 1) > 6 ? ["Hiperpoción", "Restaurar todo", "Poción máxima"] : ["Poción", "Refresco"])];
+  return Array.from({ length: 3 }, () => dpRogueElegir(lista));
 }
 // Evoluciones por objeto y formas especiales que el equipo puede conseguir ahora
 const DP_ROGUE_OBJ_FORMA = { Deoxys: "Meteorito", Rotom: "Catálogo Rotom", Dialga: "Gran diamansfera", Palkia: "Gran lustresfera", Shaymin: "Gracídea",
@@ -28059,6 +28119,30 @@ function dpRogueEquipoEV(t, elegida) {                 // +24 EV en la estadíst
   t.f.ev = ev;
 }
 function dpRogueApplyReward(game, reward) {
+  if (String(reward.type).startsWith("x-")) return dpRogueUsarExtra(game, reward.type.slice(2));
+  if (reward.type === "gen" || reward.type === "pacto") {
+    const g = (game.mejorasGen ||= {});
+    g[reward.gen] = Math.min(5, (g[reward.gen] || 0) + (reward.type === "pacto" ? 2 : 1));
+    if (reward.type === "pacto") dpRogueMembers(game).forEach(m => {
+      const t = dpRogueFindMember(game, m); if (!t || m.hp <= 0) return;
+      t.vida = Math.max(1, m.hp - Math.ceil(m.maxHp * 0.3));
+    });
+    return `${DP_ROGUE_MEJORAS_GEN[reward.gen].n}: rango ${g[reward.gen]}/5${reward.type === "pacto" ? ", a cambio de parte de vuestros PS" : ""}.`;
+  }
+  if (reward.type === "reliquia") {
+    if (!(game.reliquias ||= []).includes(reward.rel)) game.reliquias.push(reward.rel);
+    return `Consigues ${DP_ROGUE_RELIQUIAS[reward.rel].n}.`;
+  }
+  if (reward.type === "monedas") { game.monedas = (game.monedas || 0) + reward.n; return `+${reward.n} monedas.`; }
+  if (reward.type === "lote") {
+    const mochila = ocInv("rogue");
+    reward.items.forEach(o => { mochila[o] = (mochila[o] || 0) + 1; });
+    return `A la mochila: ${reward.items.join(", ")}.`;
+  }
+  if (reward.type === "caramelos") {
+    dpRogueMembers(game).filter(m => Number(m.f.nivel) < 100).forEach(m => dpRogueApplyReward(game, { type: "caramelo", target: { kind: m.kind, id: m.id } }));
+    return "Todo el equipo sube 1 nivel.";
+  }
   if (reward.type === "centro" || reward.type === "equipo") {
     dpRogueMembers(game).forEach(member => {
       const t = dpRogueFindMember(game, { kind: member.kind, id: member.id });
@@ -28215,7 +28299,7 @@ function dpRogueRewardEffect(rw, member) {
 }
 // ---- Menús de mejora: cartas de Pokémon, escaparate de la mejora y elección de estadística ----
 const DP_ROGUE_ICONO_OBJ = { "Restos": "🍎", "Baya Zidra": "🫐", "Cascabel concha": "🐚", "Lupa": "🔍", "Garra afilada": "🦅", "Periscopio": "🔭", "Casco dentado": "⛑️",
-  "Vidasfera": "🔮", "Banda aguante": "🎗️", "Cinta experto": "🥋", "Agua mistica": "💧", "Carbón": "🔥", "Semilla milagro": "🌱", "Imán": "🧲", "Pañuelo de seda": "🧣", "Hechizo": "👻", "Gafas de sol": "🕶️", "Polvo plata": "✨", "Megapiedra": "🧬" };
+  "Vidasfera": "🔮", "Banda aguante": "🎗️", "Cinta experto": "🥋", "Agua mistica": "💧", "Carbón": "🔥", "Semilla milagro": "🌱", "Imán": "🧲", "Pañuelo de seda": "🧣", "Hechizo": "👻", "Gafas de sol": "🕶️", "Polvo plata": "✨", "Megapiedra": "🧬", "Guante de boxeo": "🥊", "Metrónomo": "⏱️", "Tubérculo": "🥔", "Pila": "🔋", "Musgo brillante": "🌱", "Bola de nieve": "⛄", "Baya Higog": "🫚", "Baya Arabol": "🍒", "Baya Zonlan": "🍋", "Baya Enigma": "🫒", "Capa furtiva": "🥷", "Botas gruesas": "🥾", "Gafa protectora": "🥽", "Cinta aguante": "🎗️", "Cinta fuerte": "🎀", "Gafas especiales": "👓", "Telescopio": "🔭", "Colmillo agudo": "🦷", "Incienso suave": "🕯️", "Hierba blanca": "🌿", "Seguro fallo": "🧾", "Seguro debilidad": "📜", "Chaleco asalto": "🦺", "Cinta elección": "🎗️", "Gafas elección": "🤓", "Pañuelo elección": "🧣", "Antiderretir": "❄️", "Arena fina": "⏳", "Cinturón negro": "🥋", "Colmillo dragón": "🐉", "Cuchara torcida": "🥄", "Flecha venenosa": "🏹", "Pico afilado": "🐦", "Piedra dura": "🪨", "Pluma feérica": "🧚", "Revestimiento metalico": "⚙️" };
 const dpRogueIconoObj = n => DP_ROGUE_ICONO_OBJ[n] || "🎒";
 const DP_ROGUE_STATS = [["PS", "❤️", "#ff6b6b"], ["Ataque", "⚔️", "#ff9f43"], ["Defensa", "🛡️", "#f7d154"], ["At. especial", "🔮", "#6fa8ff"], ["Def. especial", "💠", "#6fd68a"], ["Velocidad", "👟", "#ff7ac0"]];
 const DP_ROGUE_ICONO_MEJORA = { tera: "💠", ev: "💊", iv: "🥈", ivmax: "🥇", base: "💪", caramelo: "🍬", habilidad: "🧬", menta: "🌿", mega: "🧬", equipo: "🏋️", crianza: "🐣", maestro: "🥋", criador: "🥚", campamento: "🏕️" };
@@ -28406,7 +28490,7 @@ function dpRogueShowRewards() {
     game.rogueOver = true; game.awaitingReward = false; game.result = "No quedan recompensas disponibles. Fin de la aventura.";
     guardar(); return dpRogueShowEnd();
   }
-  const iconos = { pokemon: "🔴", move: "🧠", mt: "💿", object: "🎒", evo: "💎", revive: "💖", tera: "💠", ev: "💊", iv: "🥈", ivmax: "🥇", crianza: "🐣", base: "💪", centro: "🏥", caramelo: "🍬", habilidad: "🧬", menta: "🌿", mega: "🧬", equipo: "🏋️" };
+  const iconos = { pokemon: "🔴", move: "🧠", mt: "💿", object: "🎒", evo: "💎", revive: "💖", tera: "💠", ev: "💊", iv: "🥈", ivmax: "🥇", crianza: "🐣", base: "💪", centro: "🏥", caramelo: "🍬", habilidad: "🧬", menta: "🌿", mega: "🧬", equipo: "🏋️", gen: "📈", pacto: "🤝", reliquia: "🏺", monedas: "💰", lote: "🧰", caramelos: "🍭" };
   const carta = (r, i) => {
     const rareza = DP_ROGUE_RAREZA[r.rareza] ? r.rareza : "comun", mov = r.type === "mt" ? dpMoveDato(r.move) : null;
     let extra = "", color = "";
@@ -28419,7 +28503,7 @@ function dpRogueShowRewards() {
     if (r.type === "tera") extra = `<span class="rg-mov">${dpTipoChip(r.tera)}</span>`;
     return `<button type="button" class="rg-carta ${rareza}" data-dp-reward="${i}" style="--i:${i}${color ? `;--tipo:${color}` : ""}">
       <span class="rg-rareza">${DP_ROGUE_RAREZA[rareza].n}</span>
-      ${r.type === "pokemon" && dpRogueSprite(r.mon.ci) || `<span class="rg-icono${mov ? " disco" : ""}" aria-hidden="true">${mov ? "" : r.type === "object" ? dpRogueIconoObj(r.item) : iconos[r.type] || "✨"}</span>`}
+      ${r.type === "pokemon" && dpRogueSprite(r.mon.ci) || `<span class="rg-icono${mov ? " disco" : ""}" aria-hidden="true">${mov ? "" : r.type === "object" ? dpRogueIconoObj(r.item) : r.icono || iconos[r.type] || "✨"}</span>`}
       <b>${esc(r.title)}</b>${extra}<small>${esc(DP_RECOMPENSA_ELIGE.has(r.type) ? dpRogueRewardGeneric(r) : r.detail)}</small>
       <span class="rg-elegir">Elegir →</span></button>`;
   };
@@ -28428,7 +28512,7 @@ function dpRogueShowRewards() {
   $("dpBody").querySelectorAll("[data-dp-reward]").forEach(button =>
     button.addEventListener("click", () => dpRogueChooseReward(Number(button.dataset.dpReward))));
   const usados = game.rerolls && game.rerolls.piso === game.floor ? game.rerolls.n : 0;   // cada cambio duplica el precio hasta el siguiente nivel
-  const gratis = dpRogueTiene("dado") && game.dadoPiso !== game.floor, coste = gratis ? 0 : 40 * 2 ** usados;
+  const gratis = dpRogueTiene("dado") && game.dadoPiso !== game.floor, coste = gratis ? 0 : 40 * 2 ** usados * (dpRogueTiene("vip") ? 0.5 : 1);
   $("dpBody").firstElementChild.insertAdjacentHTML("beforeend", `<div class="rg-tienda rg-reroll"><b>💰 ${game.monedas || 0}</b><button type="button" data-dp-reroll${(game.monedas || 0) < coste ? " disabled" : ""}>🎲 Cambiar recompensas (${gratis ? "gratis" : coste})</button></div>`);
   $("dpBody").querySelector("[data-dp-reroll]").addEventListener("click", () => {
     if ((game.monedas || 0) < coste) return;
@@ -28568,7 +28652,19 @@ const DP_ROGUE_EVENTOS = {
 Object.assign(DP_ROGUE_RELIQUIAS, {
   hoguera: { n: "🔥 Hoguera portátil", d: "Al empezar cada combate tu equipo recupera un 10% de PS." },
   trampa: { n: "🪤 Cepo", d: "Los rivales (salvo jefes) empiezan con un 10% menos de PS." },
-  cofrecito: { n: "💎 Gema brillante", d: "Cada victoria da 40 monedas extra." }
+  cofrecito: { n: "💎 Gema brillante", d: "Cada victoria da 40 monedas extra." },
+  estandarte: { n: "🚩 Estandarte de guerra", d: "+8% Ataque y Ataque especial a tu equipo." },
+  coraza: { n: "🐢 Coraza antigua", d: "+8% Defensa y Defensa especial a tu equipo." },
+  botas: { n: "👟 Botas aladas", d: "+10% Velocidad a tu equipo." },
+  corazon: { n: "💗 Corazón de roble", d: "+10% PS máximos a tu equipo." },
+  trebol: { n: "🍀 Trébol de cuatro hojas", d: "Las recompensas ofrecen una carta más." },
+  vip: { n: "🪪 Tarjeta VIP", d: "Cambiar recompensas y renovar la tienda cuesta la mitad." },
+  cristal: { n: "🔺 Cañón de cristal", d: "+18% Ataque y Ataque especial, -10% Defensa y Defensa especial." },
+  tortuga: { n: "🐚 Caparazón pesado", d: "+18% Defensa y Defensa especial, -10% Velocidad." },
+  medalla: { n: "🎖️ Medalla de cazador", d: "Vencer a un jefe o mini-jefe da el doble de monedas." },
+  iman: { n: "🧲 Imán de botín", d: "Cada victoria deja un consumible más." },
+  llave: { n: "🗝️ Llave del mercader", d: "La tienda rebaja dos ofertas en vez de una." },
+  cuaderno: { n: "📓 Diario de rachas", d: "El premio por racha sin bajas es el doble." }
 });
 Object.assign(DP_ROGUE_MUTADORES, {
   espejo: { n: "🪞 Combate espejo", d: "Os enfrentáis a copias de vuestro equipo. Monedas x1,5.", espejo: true, paga: 1.5, min: 4 },
@@ -29111,6 +29207,10 @@ function dpRogueAplicarMejoras(game) {                    // mejoras de la avent
     Object.entries(DP_ROGUE_PERM_GEN).forEach(([k, def]) => (def.i || []).forEach(i => { mul[i] *= 1 + 0.03 * dpRoguePermGen(k, game); }));
     Object.entries(DP_ROGUE_PERM_MON).forEach(([k, def]) => (def.i || []).forEach(i => { mul[i] *= 1 + 0.04 * (perm[k] || 0); }));
     const maxAntes = enTablero ? x.vidaMax : estadisticas(x.f).vidaMax, ps = enTablero ? x.vida : vidaCaja(x).actual;
+    [["estandarte", [1, 3], 0.08], ["coraza", [2, 4], 0.08], ["botas", [5], 0.1], ["corazon", [0], 0.1],
+      ["cristal", [1, 3], 0.18], ["cristal", [2, 4], -0.1], ["tortuga", [2, 4], 0.18], ["tortuga", [5], -0.1]].forEach(([r, stats, v]) => {
+      if (dpRogueTiene(r)) stats.forEach(i => { mul[i] *= 1 + v; });
+    });
     x.f.rgMul = mul;
     if (perm.iv && !x.f.rgIv) {                              // los IV se suman una sola vez
       x.f.iv = x.f.iv.map(v => Math.min(31, (Number(v) || 0) + 5 * perm.iv));
@@ -29127,19 +29227,27 @@ function dpRogueSurtidoTienda(game) {                      // ofertas al azar; c
   const servicios = ["centro", "revive", "caramelo", "menta"].filter(id => id === "revive" ? equipo.some(m => m.hp <= 0) : id === "centro" ? equipo.some(m => m.hp < m.maxHp) : true);
   const largas = Object.keys(DP_ROGUE_MEJORAS_GEN).filter(k => dpRogueGen(k) < 5).map(k => "gen:" + k);
   if ((game.reliquias || []).length < Object.keys(DP_ROGUE_RELIQUIAS).length) largas.push("reliquia");
-  return [...sacar([...DP_ROGUE_OBJETOS, ...DP_ROGUE_OBJETOS_RAROS], 3).map(o => "obj:" + o), ...sacar(servicios, 2),
-    ...(dpRogueModo("sinObjetos") ? [] : ["uso:" + sacar(["Superpoción", "Cura total", "X Ataque", "Restaurar todo"], 1)[0]]), ...sacar(largas, 1),
+  const tipos = equipo.flatMap(m => CRIT[m.ci].t).map(t => DP_ROGUE_OBJETOS_TIPO[t]).filter(Boolean);
+  return [...sacar([...new Set([...DP_ROGUE_OBJETOS, ...DP_ROGUE_OBJETOS_RAROS, ...tipos])], 4).map(o => "obj:" + o), ...sacar(servicios, 2),
+    ...sacar(Object.keys(DP_ROGUE_EXTRA).filter(k => dpRogueExtraVale(k, game, equipo)), 3).map(k => "x:" + k),
+    ...sacar(["caramelos:0", "caja:0", ...(dpRogueModo("sinObjetos") ? [] : ["lote:0"])], 2), ...sacar(dpRogueReliquiasLibres(game), 1).map(k => "rel:" + k),
+    ...(dpRogueModo("sinObjetos") ? [] : sacar(["Superpoción", "Hiperpoción", "Poción máxima", "Leche mu-mu", "Cura total", "Antídoto", "Despertar", "X Ataque", "X Ataque esp.", "X Defensa", "X Velocidad", "Directo", "Protección especial", "Restaurar todo"], 3).map(o => "uso:" + o)), ...sacar(largas, 2),
     ...sacar(dpRogueOpcionesEvo(game).map(dpRogueIdEvo), 2), ...dpRogueObjetosForma(game).slice(0, 1).map(o => "obj:" + o)];
 }
 function dpRogueOferta(id) {                               // datos de la carta de cada oferta
   const [tipo, val] = id.split(":");
+  if (tipo === "rel") { const r = DP_ROGUE_RELIQUIAS[val], [ic, ...n] = r.n.split(" "); return { id, rel: val, p: 280, ic, n: n.join(" "), d: r.d, chip: "Reliquia", clase: "epico" }; }
+  if (tipo === "x") { const e = DP_ROGUE_EXTRA[val]; return { id, extra: val, p: e.p, ic: e.ic, n: e.n, d: e.d, chip: e.ps ? "Con riesgo" : "Equipo", clase: e.rareza }; }
+  if (tipo === "lote") return { id, lote: true, p: 110, ic: "🧰", n: "Lote de consumibles", d: "Tres consumibles al azar para la mochila.", chip: "3 usos", clase: "comun" };
+  if (tipo === "caramelos") return { id, p: 240, ic: "🍭", n: "Bolsa de caramelos", d: "Todo el equipo sube 1 nivel.", chip: "Servicio", clase: "epico" };
+  if (tipo === "caja") return { id, caja: true, p: 120, ic: "🎁", n: "Caja misteriosa", d: "Un objeto, un puñado de monedas o, con suerte, una reliquia.", chip: "Sorpresa", clase: "raro" };
   if (tipo === "evo") {
     const o = estado.dpGame && dpRogueOpcionesEvo(estado.dpGame).find(x => dpRogueIdEvo(x) === id);
     return { id, evo: o ? dpRogueEvoMejora(o) : null, p: 150, ic: "💎", n: o ? o.obj : "Vendido", d: o ? dpRogueEvoDetalle(o) : "Ya no está disponible.", chip: "Permanente", clase: "raro" };
   }
   if (tipo === "obj" && FORMAS_OBJETO_BATALLA.some(r => r.objeto === val)) return { id, item: val, p: 200, ic: "💎", n: val, d: "Objeto de forma especial: equípalo y al siguiente nivel cambia de forma.", chip: "Permanente", clase: "epico" };
   if (tipo === "obj") { const raro = DP_ROGUE_OBJETOS_RAROS.includes(val); return { id, item: val, p: raro ? 150 : 80, ic: dpRogueIconoObj(val), n: val, d: OBJ.get(val.toLowerCase()) || "Objeto equipable.", chip: "♾️ No se gasta", clase: raro ? "epico" : "comun" }; }
-  if (tipo === "uso") return { id, uso: val, p: { "Superpoción": 60, "Cura total": 50, "X Ataque": 40, "Restaurar todo": 150 }[val], ic: "🧪", n: val, d: "Va a la mochila para usarlo en combate.", chip: "1 uso", clase: "comun" };
+  if (tipo === "uso") return { id, uso: val, p: { "Superpoción": 60, "Hiperpoción": 100, "Poción máxima": 130, "Leche mu-mu": 90, "Cura total": 50, "Restaurar todo": 150 }[val] || 40, ic: "🧪", n: val, d: "Va a la mochila para usarlo en combate.", chip: "1 uso", clase: "comun" };
   if (tipo === "gen") { const m = DP_ROGUE_MEJORAS_GEN[val], [ic, ...n] = m.n.split(" "); return { id, gen: val, p: 150 + 100 * dpRogueGen(val), ic, n: `${n.join(" ")} ${dpRogueGen(val)}/5`, d: m.d, chip: "Toda la aventura", clase: "raro" }; }
   return { id, quien: id === "menta", ...{
     centro: { p: 180, ic: "🏥", n: "Curar todo", d: "PS al máximo para todo el equipo.", chip: "Servicio", clase: "raro" },
@@ -29151,13 +29259,15 @@ function dpRogueOferta(id) {                               // datos de la carta 
 function dpRogueTienda(game) {                             // escaparate de 7 ofertas; se puede renovar pagando
   const equipo = dpRogueMembers(game), caido = equipo.find(m => m.hp <= 0), mochila = ocInv("rogue");
   const s = game.surtido && game.surtido.piso === game.floor ? game.surtido : (game.surtido = { piso: game.floor, ofertas: dpRogueSurtidoTienda(game), vendidas: [], cambios: 0 });
-  const cat = s.ofertas.map(dpRogueOferta), precio = a => dpRoguePrecio({ precio: a.p }), oro = () => game.monedas || 0;
-  const sirve = a => !s.vendidas.includes(a.id) && (a.id.startsWith("evo:") ? !!a.evo : a.gen ? dpRogueGen(a.gen) < 5 : a.id === "revive" ? !!caido : a.id === "centro" ? equipo.some(m => m.hp < m.maxHp)
+  s.rebaja ??= dpRogueElegir(s.ofertas);                     // una oferta de cada escaparate sale rebajada
+  if (dpRogueTiene("llave")) s.rebaja2 ??= dpRogueElegir(s.ofertas.filter(o => o !== s.rebaja));
+  const cat = s.ofertas.map(dpRogueOferta), precio = a => dpRoguePrecio({ precio: a.p * (a.id === s.rebaja || a.id === s.rebaja2 ? 0.7 : 1) }), oro = () => game.monedas || 0;
+  const sirve = a => !s.vendidas.includes(a.id) && (a.extra ? dpRogueExtraVale(a.extra, game, equipo) : a.rel ? !(game.reliquias || []).includes(a.rel) : a.id.startsWith("evo:") ? !!a.evo : a.gen ? dpRogueGen(a.gen) < 5 : a.id === "revive" ? !!caido : a.id === "centro" ? equipo.some(m => m.hp < m.maxHp)
     : a.id === "reliquia" ? (game.reliquias || []).length < Object.keys(DP_ROGUE_RELIQUIAS).length : true);
-  const renovar = dpRoguePrecio({ precio: 40 + 30 * s.cambios });
+  const renovar = dpRoguePrecio({ precio: (40 + 30 * s.cambios) * (dpRogueTiene("vip") ? 0.5 : 1) });
   const sec = $("dpBody").firstElementChild;
   sec.insertAdjacentHTML("beforeend", `<div class="rg-tienda rg-mercado"><p><b>💰 ${oro()}</b><span>Los objetos equipados no se gastan.</span><button type="button" class="rg-renovar" data-renovar${oro() < renovar ? " disabled" : ""}>🔄 Renovar escaparate · ${renovar} 💰</button></p>
-    <div class="rg-puestos">${cat.map((a, i) => { const vendida = s.vendidas.includes(a.id); return `<button type="button" class="rg-puesto ${a.clase}" data-c="${i}"${!sirve(a) || oro() < precio(a) ? " disabled" : ""}><span class="rg-ic" aria-hidden="true">${a.ic}</span><b>${esc(a.n)}</b><small>${esc(a.d)}</small><i>${a.chip}</i><em>${vendida ? "Vendido" : precio(a) + " 💰"}</em></button>`; }).join("")}</div>
+    <div class="rg-puestos">${cat.map((a, i) => { const vendida = s.vendidas.includes(a.id); return `<button type="button" class="rg-puesto ${a.clase}" data-c="${i}"${!sirve(a) || oro() < precio(a) ? " disabled" : ""}><span class="rg-ic" aria-hidden="true">${a.ic}</span><b>${esc(a.n)}</b><small>${esc(a.d)}</small><i>${a.id === s.rebaja || a.id === s.rebaja2 ? "🔥 Rebajado · " : ""}${a.chip}</i><em>${vendida ? "Vendido" : precio(a) + " 💰"}</em></button>`; }).join("")}</div>
     <div data-quien></div></div>`);
   const tienda = sec.lastElementChild;
   const pagar = a => { game.monedas -= precio(a); s.vendidas.push(a.id); };
@@ -29196,6 +29306,15 @@ function dpRogueTienda(game) {                             // escaparate de 7 of
     pagar(a);
     if (a.gen) (game.mejorasGen ||= {})[a.gen] = dpRogueGen(a.gen) + 1;
     else if (a.id === "reliquia") dpRogueDarReliquia(game);
+    else if (a.extra) log(`🛒 ${esc(dpRogueUsarExtra(game, a.extra))}`, true);
+    else if (a.rel) log(`🛒 ${esc(dpRogueApplyReward(game, { type: "reliquia", rel: a.rel }))}`, true);
+    else if (a.lote) log(`🛒 ${esc(dpRogueApplyReward(game, { type: "lote", items: dpRogueLote(game) }))}`, true);
+    else if (a.caja) {
+      const x = Math.random();
+      if (x < 0.15 && dpRogueDarReliquia(game)) {}
+      else if (x < 0.5) { const n = 60 + dpRand(201); log(`🎁 ${esc(dpRogueApplyReward(game, { type: "monedas", n }))}`, true); }
+      else log(`🎁 ${esc(dpRogueApplyReward(game, { type: "object", item: dpRogueElegir([...DP_ROGUE_OBJETOS, ...DP_ROGUE_OBJETOS_RAROS]) }))}`, true);
+    }
     else if (a.evo) log(`🛒 ${esc(dpRogueApplyReward(game, a.evo))}`, true);
     else if (a.item) log(`🛒 ${esc(dpRogueApplyReward(game, { type: "object", item: a.item }))}`, true);
     else if (a.uso) mochila[a.uso] = (mochila[a.uso] || 0) + 1;
@@ -29297,6 +29416,7 @@ function dpRogueStartWave(game) {
   }
   const mutId = floor % 10 === 0 ? null : game.mod?.mutador || (floor > 1 && floor % 3 !== 0 && Math.random() < 0.6 ? dpRogueElegir(Object.keys(DP_ROGUE_MUTADORES).filter(k => floor >= (DP_ROGUE_MUTADORES[k].min || 0) && k !== game.mutadorPrevio)) : null),
     mut = DP_ROGUE_MUTADORES[mutId] || {};
+  if (game.contrato) { game.mod = { ...game.mod, nivel: (game.mod?.nivel || 0) + 3, botin: (game.mod?.botin || 0) + 150, premio: true }; delete game.contrato; }
   game.mutador = game.mutadorPrevio = mutId; game.botin = game.mod?.botin || 0;
   const enemies = dpRogueWaveTeam(floor, dpRogueSpeciesAtLevel(game, dpRogueCombatLevel(floor)), {
     ...game.mod, extra: (game.mod && game.mod.extra || 0) + (mut.extra || 0), formato: dpRogueN(game), nivel: (dpRogueModo("reforzados") ? 3 : 0) + (game.mod && game.mod.nivel || 0) + (game.zona ? game.zona.nivel : 0) + (mut.nivel || 0), tipos: game.zona && game.zona.tipos });
@@ -29345,10 +29465,12 @@ function dpRogueStartWave(game) {
     if (p) { t.x = p.x; t.y = p.y; fijarAncla(t); }
     t.noActua = false;
   });
+  const extraRival = 1 + Math.min(0.3, Math.max(0, floor - 12) * 0.012);   // tarde en la aventura compensan tus reliquias y mejoras
+  if (extraRival > 1) cpu.forEach(t => { t.f.rgMul = Array(6).fill(extraRival); recalcular(t); t.vida = t.vidaMax; });
   estado.tokens.filter(t => t.dpGameId === game.id).forEach(t => {
     t.capas = (t.capas || []).filter(c => c.id !== "rogue");
     const jefe = t.id === cpu[0].id && (floor % 10 === 0 || !!mut.titan);
-    if (jefe) { t.f.jefeVida = mut.titan ? 2 : 3; alternarJefe(t, true); t.vida = t.vidaMax; }
+    if (jefe) { t.f.jefeVida = mut.titan ? 2 : Math.min(5, 3 + Math.max(0, Math.floor(floor / 10) - 1) * 0.5); alternarJefe(t, true); t.vida = t.vidaMax; }
     if (t.dpCpu && mut.vida) t.vida = Math.ceil(t.vidaMax * mut.vida);
     if (t.dpCpu && mut.escudo) { const m = Math.ceil(t.vidaMax * 0.2); t.capas.push({ id: "rogue", k: "escudo", n: 1, max: m, val: m }); }
     if (!jefe && (t.dpCpu || !(dpRogueTiene("escudo") || dpRogueGen("esc")))) return;
@@ -29604,8 +29726,8 @@ function dpComprobarResultado() {
       const t = dpRogueFindMember(game, caidos[0]);
       if (t) { t.vida = Math.ceil(caidos[0].maxHp / 4); log(`⛑️ El botiquín levanta a ${esc(caidos[0].name)}.`, true); }
     }
-    const bonus = Math.min(100, game.racha * 20), interes = dpRogueTiene("hucha") ? Math.min(100, Math.floor((game.monedas || 0) / 10)) : 0;
-    const paga = Math.round((50 + game.floor * 10) * (dpRogueTiene("moneda") ? 1.5 : 1) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro"))) + bonus + interes;
+    const bonus = Math.min(100, game.racha * 20) * (dpRogueTiene("cuaderno") ? 2 : 1), interes = dpRogueTiene("hucha") ? Math.min(100, Math.floor((game.monedas || 0) / 10)) : 0;
+    const paga = Math.round((50 + game.floor * 10) * (dpRogueTiene("moneda") ? 1.5 : 1) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro")) * (dpRogueTiene("medalla") && game.floor % 5 === 0 ? 2 : 1)) + bonus + interes;
     if (bonus) log(`🔥 Racha sin bajas x${game.racha}: +${bonus} monedas.`, true);
     delete game.mutador;
     const rapido = game.rondas > 0 && game.rondas <= 3 ? 60 : 0;
@@ -29613,7 +29735,7 @@ function dpComprobarResultado() {
     const extraOro = rapido + (game.botin || 0) + (!window.mpPremiosPropios?.() && dpRogueTiene("cofrecito") ? 40 : 0);
     if (extraOro) { game.monedas = (game.monedas || 0) + extraOro; game.botin = 0; log(`💎 Botín extra: +${extraOro} monedas.`, true); }
     const mochila = ocInv("rogue");
-    for (let i = dpRogueModo("sinObjetos") ? 0 : game.floor % 10 === 0 ? 3 : 1; i > 0; i--) {
+    for (let i = dpRogueModo("sinObjetos") ? 0 : (game.floor % 10 === 0 ? 3 : 1) + (dpRogueTiene("iman") ? 1 : 0); i > 0; i--) {
       const o = dpRogueElegir(["Poción", "Superpoción", "Antídoto", "Antiparalizar", "Antiquemar", "Despertar", "Cura total", "X Ataque", "X Ataque esp.", "X Velocidad", "Directo", ...(game.floor > 6 ? ["Hiperpoción", "Restaurar todo"] : [])]);
       mochila[o] = (mochila[o] || 0) + 1;
       log(`🎒 Encuentras <b>${o}</b>.`, true);
@@ -29638,7 +29760,7 @@ function dpComprobarResultado() {
     }
     log(`💰 Ganas ${paga} monedas.`, true);
     game.awaitingReward = true;
-    game.mejorasQuedan = DP_ROGUE_MEJORAS; delete game.premioRonda;
+    game.mejorasQuedan = DP_ROGUE_MEJORAS + (game.vale || 0); delete game.premioRonda; delete game.vale;
     game.rewardChoices = dpRogueRewards(game);
     aplicarRolPestanas(); pintarCaja();
     log(`<b>${game.result}</b> Elige ${DP_ROGUE_MEJORAS} mejoras para continuar.`, true); guardar();
