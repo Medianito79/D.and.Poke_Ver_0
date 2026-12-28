@@ -15549,7 +15549,7 @@ function cerrarUso(att, m, r) {                        // final del uso de un mo
     if (tiene(att, "atrapado")) log(`⛓ ${esc(att.nombre)} está atrapado: no puede ser cambiado.`, true);
     else if (cerrojoActivo()) log(`🔒 Cerrojo feérico: ${esc(att.nombre)} no puede ser cambiado todavía.`, true);
     else if (r && r.fallo) log(`🔄 ${esc(m.n)} no permite cambiar porque no alcanzó a ningún objetivo.`, true);
-    else if (att.dpCpu && relevosDe(att).length) programarCambioSolo(att, m.n, true);
+    else if (att.dpCpu && !att.rgLider && relevosDe(att).length) programarCambioSolo(att, m.n, true);
     else if ((!r || !r.fallo) && puedeActuar(att) && pokemonsCambio(att).length) {
       pedirCambio(att.id, true);
       if (cambioPendiente) return;
@@ -16492,6 +16492,7 @@ function finTurnoSinAvisos(att, forzar = false, hecho = "atacado") { // gasta un
 function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = null) { // n negativo = curar
   const t = buscar(id);
   if (!t || isNaN(n) || (n < 0 && t.vida <= 0)) return;
+  if (n > 0 && t.rgInmune && !forzarDebilitamiento) { log(`🔮 ${esc(t.nombre)} es invulnerable mientras queden cristales.`, true); return; }
   const antes = t.vida, antesFases = { actual: vidaTotalFase(t), max: vidaMaxFase(t), barras: capturarBarrasFase(t) };
   let absorbido = 0;
   if (n > 0) {                                               // cada golpe daña una sola barra
@@ -16507,6 +16508,7 @@ function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = n
   if (!silencio && !(absorbido && n === 0)) log(`${esc(t.nombre)} ${n >= 0 ? "recibe " + n + " de daño" : "recupera " + (-n)} (${t.vida}/${t.vidaMax}).` + det([`Vida: ${antes} → ${t.vida}/${t.vidaMax}`]), true);
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && espT(t, "aguante") && (t.spAguante || 0) < 3) { t.spAguante = (t.spAguante || 0) + 1; t.vida = 1; log(`✨ ${esc(t.nombre)} usa Resistencia legendaria (${t.spAguante}/3).`, true); }
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && (conHab(t, "robot") || habAct(t) === "robustez") && !t.habUsada) { t.habUsada = true; t.vida = 1; log(`🔰 ${esc(t.nombre)} (${esc(habAct(t) === "robustez" ? habNombre(t) : "Robot")}) sobrevive con 1 de vida.`, true); }
+  if (t.vida === 0 && n > 0 && t.rgVidas > 0) dpRogueNuevaFase(t);
   const danoReal = Math.max(0, antes - t.vida);
   if (origenId != null && origenId !== id && danoReal > 0) {
     t.danoVenganza ||= [];
@@ -16535,7 +16537,7 @@ function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = n
   if (t.dpGameId && t.vida === 0 && n > 0) {
     const terminado = dpComprobarResultado();
     if (!terminado) {
-      if (t.dpCpu) dpProgramarReemplazoCPU(t.id, t.dpGameId);
+      if (t.dpCpu) { if (!t.rgObjeto && !t.rgInvocado && !t.rgLider) dpProgramarReemplazoCPU(t.id, t.dpGameId); }
       else if (caePokemon) encolarCambioKO(t.id);
     }
   }
@@ -17715,7 +17717,7 @@ function ordenProximoTurnoGeneral() {
   if (!enCombate() || estado.turnoId == null) return null;
   const ronda = (estado.ronda || 1) + 1;
   const espacioRaro = !sinEfectoClima() && (estado.campos || []).some(c => sinTilde(CLIMAS[c.i].n) === "espacio raro" && (c.hasta == null || ronda <= c.hasta));
-  const tokens = estado.tokens.filter(t => t.vida > 0 && !t.oculto
+  const tokens = estado.tokens.filter(t => t.vida > 0 && !t.oculto && !t.rgObjeto
     && (t.iniciativaProximaRonda != null || t.iniPend != null || t.ini != null));
   const valorPreparado = t => {
     const v = t.iniciativaProximaRonda ?? t.iniPend ?? (t.bonusKO || t.bonusKOPuesto ? t.ini : null);
@@ -17814,7 +17816,7 @@ function pintarIniciativa() {
 }
 // El orden depende de la iniciativa; Espacio raro invierte solo ese orden.
 const BONUS_KO = 30;   // iniciativa extra de quien sustituye a un debilitado
-const ordenIniciativa = () => estado.tokens.filter(t => t.ini != null && !t.oculto).sort((a, b) => hayCampo("espacio raro") ? a.ini - b.ini : b.ini - a.ini);
+const ordenIniciativa = () => estado.tokens.filter(t => t.ini != null && !t.oculto && !t.rgObjeto).sort((a, b) => hayCampo("espacio raro") ? a.ini - b.ini : b.ini - a.ini);
 function quitarApuntado() { estado.areas = []; estado.confUsr = null; }
 function cerrarBajasTurno() {
   estado.bajasUltimoTurno = (estado.bajasTurno || []).slice();
@@ -19648,9 +19650,9 @@ function dpRogueContador() {
   const zona = g.zona ? ` · ${MAPA_TEMAS[g.zona.tema].nombre} ${(g.floor - 1) % 3 + 1}/3` : "";
   const reliquias = (g.reliquias || []).map(k => DP_ROGUE_RELIQUIAS[k].n.split(" ")[0]).join("");
   const datos = [`💰 ${g.monedas || 0}`, `🏆 ${dpRogueRecord(g.floor)}`, g.racha ? `🔥 ${g.racha}` : "", `🏺 ${reliquias || "0"}`,
-    DP_ROGUE_MUTADORES[g.mutador] ? DP_ROGUE_MUTADORES[g.mutador].n : ""].filter(Boolean);
+    DP_ROGUE_MUTADORES[g.mutador] ? DP_ROGUE_MUTADORES[g.mutador].n : "", dpRogueInfoBatalla(g)?.nombre || ""].filter(Boolean);
   el.innerHTML = `<b>${g.floor % 10 === 0 ? "👑 " : ""}Nivel ${g.floor}${esc(zona)}</b> ${datos.map(d => `<span>${esc(d)}</span>`).join(" ")}`;
-  el.title = (g.reliquias || []).map(k => `${DP_ROGUE_RELIQUIAS[k].n}: ${DP_ROGUE_RELIQUIAS[k].d}`).join("\n");
+  el.title = [dpRogueInfoBatalla(g)?.d, ...(g.reliquias || []).map(k => `${DP_ROGUE_RELIQUIAS[k].n}: ${DP_ROGUE_RELIQUIAS[k].d}`)].filter(Boolean).join("\n");
 }
 function dibujar() {
   dpRogueContador();
@@ -19685,9 +19687,9 @@ function dibujar() {
     el.style.cssText = `--tt:-${Math.round(performance.now() % 72000)}ms;--eq:${colorEq(t)};--tera:${COLOR[t.f.tera] || "#fff"};left:${t.x * CASILLA}px;top:${t.y * CASILLA}px;width:${w}px;height:${w}px`;
     const rx = reacciones.get(t.id); let flota = "";
     if (rx) { const ms = Math.round(performance.now() - rx.t0); const V = velAnim(); if (ms >= (rx.dur || DUR_REAC) / V) reacciones.delete(t.id); else { el.classList.add("rx", "rx-" + rx.nivel); const desfase = Math.round(ms < 0 ? -ms : -ms * V); el.style.animationDelay = `${desfase}ms`; el.style.setProperty("--ux", rx.ux ?? 1); el.style.setProperty("--uy", rx.uy ?? 0); if (rx.nivel !== "crit") flota = `<span class="flota rx-${rx.nivel}" style="animation-delay:${desfase}ms">${esc(rx.txt)}${rx.nivel === "fuerte" ? "<small>¡Superefectivo!</small>" : rx.nivel === "leve" ? "<small>Poco eficaz</small>" : ""}</span>`; if (DANO_CON_IMPACTO.has(rx.nivel)) flota += `<span class="golpe rx-${rx.nivel}" style="animation-delay:${desfase}ms" aria-hidden="true"><b></b>${"<i></i>".repeat(8)}</span>`; } }
-    const spriteUrl = pokemonSpriteUrl(t), tm = !t.f.color && t.tipos.filter(Boolean).length > 1 ? t.tipos.filter(Boolean).slice(0, 2).map(colorDeToken) : null,
+    const spriteUrl = t.rgIcono ? "" : pokemonSpriteUrl(t), tm = !t.f.color && t.tipos.filter(Boolean).length > 1 ? t.tipos.filter(Boolean).slice(0, 2).map(colorDeToken) : null,
       caraStyle = `background:${colorToken(t)}${tm ? `;--ca:${tm[0]};--cb:${tm[1]};--dlyTipo:-${Math.round(performance.now() % 12000)}ms` : ""};border-color:${colorEq(t)}${(t.f.emb || "").length > 2 ? ";font-size:10px" : ""}`,
-      caraHtml = `<div class="cara${tm ? " multi" : ""}" style="${caraStyle}">${tm ? '<i class="giro-tipos"><b></b></i>' : ""}${esc(t.f.emb || t.nombre.slice(0, 2))}</div>`;
+      caraHtml = `<div class="cara${tm ? " multi" : ""}" style="${caraStyle}">${tm ? '<i class="giro-tipos"><b></b></i>' : ""}${esc(t.rgIcono || t.f.emb || t.nombre.slice(0, 2))}</div>`;
     if (spriteUrl) el.classList.add("pokemon-sprite-activo");
     const estiloVida = animVida(t.id, pct);
     el.innerHTML = `<i class="giro-eq"><b></b></i>${spriteUrl ? `<img class="pokemon-sprite-token" src="${esc(spriteUrl)}" alt="" loading="lazy">` : caraHtml}
@@ -23874,6 +23876,7 @@ function habMult(att, m, t, mt) {                      // multiplicador de daño
     if (d === "sal purificadora" && es("fantasma")) x(0.5, `${n}: fantasma −50%`);
   }
   if (estado.tokens.some(o => o.vida > 0 && o.id !== t.id && mismoBando(o, t) && habAct(o) === "compiescolta" && distPies(t, o) <= 15)) x(0.8, "Compiescolta: aliado a ≤15 pies −20%");
+  if (t.rgInmune) x(0, "Protegido por sus cristales");
   if (espT(t, "armadura")) x(0.5, "Blindado: −50%");
   if (espT(t, "vulnerable")) x(1.5, "Vulnerable: +50%");
   if (espT(t, "cristal") && mt > 1) x(0.5, "Coraza de cristal: −50%");
@@ -26563,6 +26566,7 @@ function limpiarDebilitados() {
     if (!muertosDesde.has(t.id)) muertosDesde.set(t.id, ahora);
     if (ocupado || ahora - muertosDesde.get(t.id) < 1200 || protegidos.has(t.id)) return;
     if (juego && t.dpGameId === juego.id && !t.dpCpu && !juego.result && dpReservasJugador(juego).length) return;   // aún puede reemplazarse con una reserva
+    if (t.rgGemelo) return;
     if (!t.dpGameId && puedeReemplazar(t)) return;   // modo normal: si quedan Pokémon guardados, se conserva para poder elegir el cambio (también tras «Saltar» o si el jugador está en remoto)
     quitar.push(t);
   });
@@ -28739,7 +28743,6 @@ Object.assign(DP_ROGUE_EVENTOS, {
   huellas: ev2("🐾", "Huellas colosales", "Algo enorme pasó por aquí.", "Rastrear", "Lucha contra un Titán. Premio: 150 monedas y recompensa extra.",
     g => { g.mod = { mutador: "titan", botin: 150, premio: true }; })
 });
-const DP_ROGUE_JEFES = [["el Coloso", "armadura", "inamovible"], ["la Hidra", "regenera", "aguante"], ["el Berserker", "furia", "potenciado"], ["el Devorador", "vampiro", "armadura"], ["el Erizo", "espinas", "regenera"]];
 function dpRogueDarEstados(t, lista) { t.f.sp = { ...(t.f.sp || {}), ...Object.fromEntries(lista.map(k => [k, true])) }; delete t.spAguante; recalcular(t); }
 (() => {   // resumen del equipo en las pantallas del roguelike
   const body = document.getElementById("dpBody"); if (!body) return;
@@ -28813,7 +28816,7 @@ function dpRogueEventosPosibles(piso, previo) {
   const TACTICAS = {
     aliento: ["💚 Aliento", 50, "Tu equipo recupera un 25% de PS", g => vivos(g, false).forEach(t => { t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.25)); })],
     muralla: ["🛡️ Muralla", 40, "Escudo del 15% a tu equipo", g => vivos(g, false).forEach(t => { const v = Math.ceil(t.vidaMax * 0.15); (t.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v }); })],
-    bombardeo: ["💥 Bombardeo", 90, "Los rivales pierden un 20% de PS (jefes 10%); no debilita", g => vivos(g, true).forEach(t => { t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * (t.jefe ? 0.1 : 0.2))); })]
+    bombardeo: ["💥 Bombardeo", 90, "Los rivales pierden un 20% de PS (jefes 10%); no debilita", g => vivos(g, true).filter(t => !t.rgInmune).forEach(t => { t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * (t.jefe ? 0.1 : 0.2))); })]
   };
   const aventura = g => {
     const ruta = [1, 2, 3, 4, 5, 6].map(i => g.floor + i).map(n => `<li>Nivel ${n}: ${n % 10 === 0 ? "👑 Jefe" : n % 5 === 0 ? "⚔️ Mini-jefe" : "Combate"}${n % 3 === 0 ? " · ❓ Evento" : ""}</li>`).join("");
@@ -28823,7 +28826,7 @@ function dpRogueEventosPosibles(piso, previo) {
   };
   const presentar = g => {
     const m = DP_ROGUE_MUTADORES[g.mutador], lista = vivos(g, true).map(t => `<li><b>${esc(t.nombre)}</b> · ${(t.tipos || []).map(esc).join(" / ")} · ${t.vidaMax} PS</li>`).join("");
-    panel(`<h2>${g.floor % 10 === 0 ? "👑 Jefe" : g.floor % 5 === 0 ? "⚔️ Mini-jefe" : "Combate"} · Nivel ${g.floor}</h2>${m ? `<p><b>${m.n}</b><br>${m.d}</p>` : ""}<ul>${lista}</ul>`);
+    panel(`<h2>${g.floor % 10 === 0 ? "👑 Jefe" : g.floor % 5 === 0 ? "⚔️ Mini-jefe" : "Combate"} · Nivel ${g.floor}</h2>${m ? `<p><b>${m.n}</b><br>${m.d}</p>` : ""}${dpRogueInfoBatalla(g) ? `<p><b>${dpRogueInfoBatalla(g).nombre}</b><br>${dpRogueInfoBatalla(g).d}</p>` : ""}<ul>${lista}</ul>`);
   };
 
   window.rgxTactica = k => {   // solo se aplica en solitario o en el anfitrión
@@ -29432,6 +29435,328 @@ function dpRogueResolveEvent(op, elegidas) {
   game.pendingEvent = false; game.awaitingReward = false;
   guardar(); pintarCaja(); dibujar(); dpRogueStartWave(game);
 }
+/* ===== Roguelike: jefes con mecánicas propias, mini-jefes y tipos de batalla =====
+   Todo el estado vive en game.batalla y en las fichas, así se guarda con la aventura y se sincroniza en multijugador.
+   Las mecánicas por ronda las aplica solo el anfitrión (o el jugador en solitario). */
+const DP_JEFES_UNICOS = {
+  coloso: { n: "Groudon", dex: 383, ic: "🗿", color: "#c98a3c", sp: ["inamovible"],
+    d: "Cada 3 rondas acumula energía. En la ronda siguiente, un seísmo quita el 40% de PS a quien siga dentro del círculo rojo. ¡Alejaos!" },
+  reina: { n: "Vespiquen", dex: 416, ic: "🥚", color: "#9ccc3c", sp: ["inmune"],
+    d: "Pone huevos cada 3 rondas. Si no los destruís en 2 rondas, eclosionan en nuevas crías." },
+  prisma: { n: "Diancie", dex: 719, ic: "🔮", color: "#63d8ff", sp: ["inamovible"],
+    d: "Es invulnerable mientras quede algún cristal en pie. Al bajar de media vida, vuelve a levantarlos." },
+  fenix: { n: "Ho-oh", dex: 250, ic: "🔥", color: "#ff5a2a", sp: [],
+    d: "Tiene dos vidas. Al caer renace como Siniestro/Fuego, más agresivo." },
+  verdugo: { n: "Darkrai", dex: 491, ic: "☠️", color: "#9b4dff", sp: ["inamovible"],
+    d: "Sentencia a un Pokémon cada ronda. Si en la siguiente sigue a 5 casillas o menos, pierde el 45% de PS y Darkrai se cura. Aléjalo o cámbialo." },
+  magma: { n: "Heatran", dex: 485, ic: "🌋", color: "#ff8a00", sp: ["inamovible"],
+    d: "Cada ronda convierte en lava casillas cercanas a tu equipo." },
+  avatar: { n: "Arceus", dex: 493, ic: "🌀", color: "#4dffb0", sp: ["inmune"],
+    d: "Cambia de tipo cada 2 rondas: ajusta tus ataques a su nueva debilidad." }
+};
+const DP_AVATAR_TIPOS = ["Fuego", "Agua", "Planta", "Electrico", "Hielo", "Dragon"];
+const DP_MINIJEFES = {
+  capitan: { n: "Bisharp", dex: [625], ic: "🚩", color: "#e8b923", d: "Sus escoltas están potenciadas mientras siga en pie." },
+  chaman: { n: "Trevenant", dex: [709], ic: "🪵", color: "#46c46a", d: "Su tótem cura a los rivales cada ronda. Destruidlo." },
+  gemelos: { n: "Plusle y Minun", dex: [311, 312], ic: "♊", color: "#ff66c4", d: "Si cae solo uno, se levanta al cabo de una ronda. Derribad a los dos casi a la vez." },
+  cazador: { n: "Weavile", dex: [461], ic: "🎯", color: "#ff4444", d: "Marca una presa: si sigue a 5 casillas o menos en la siguiente ronda, pierde un 30% de PS." }
+};
+const DP_BATALLAS = {
+  supervivencia: { n: "🕰️ Supervivencia", d: "Aguantad 5 rondas. Llegan refuerzos cada 2 rondas.", min: 4 },
+  cabecilla: { n: "🎯 Cazar al cabecilla", d: "Derribad al rival marcado con 🎯 para ganar al instante. Es mucho más duro que el resto.", min: 4 },
+  nucleos: { n: "💠 Romper los núcleos", d: "Destruid los 3 núcleos para ganar. Mientras quede alguno, los rivales se curan.", min: 6 },
+  oleadas: { n: "🌊 Oleadas", d: "Tres oleadas seguidas sin descanso. La última trae un líder.", min: 5 },
+  colina: { n: "⛰️ Rey de la colina", d: "Ocupad la zona dorada sin rivales dentro al empezar 3 rondas.", min: 4 },
+  arena: { n: "🔥 Arena menguante", d: "Cada 2 rondas la lava se cierra un anillo más.", min: 7 },
+  contrarreloj: { n: "⏳ Contrarreloj", d: "Ganad antes de la ronda 6 para cobrar un botín extra. Después, vuestro equipo pierde un 10% de PS cada ronda.", min: 5 }
+};
+const dpRogueAnfitrion = () => !(typeof red !== "undefined" && red && red.rol === "invitado");
+const dpRogueHayMas = g => !!(g && g.batalla && g.batalla.oleadas > 0);
+const dpRogueVivos = (g, cpu) => estado.tokens.filter(t => t.dpGameId === g.id && !!t.dpCpu === cpu && t.vida > 0);
+const dpRogueDist = (a, b) => Math.max(0, a.x - (b.x + b.anc - 1), b.x - (a.x + a.anc - 1), a.y - (b.y + b.anc - 1), b.y - (a.y + a.anc - 1));
+
+function dpRogueElegirBatalla(game, floor) {             // tipo de combate especial en niveles sin jefe
+  if (floor < 4 || floor % 5 === 0 || game.mod?.mutador || Math.random() >= 0.45) return null;
+  const k = dpRogueElegir(Object.keys(DP_BATALLAS).filter(k => floor >= DP_BATALLAS[k].min && k !== game.batallaPrevia));
+  if (k) game.batallaPrevia = k;
+  return k || null;
+}
+function dpRogueElegirJefe(game) {                       // no se repiten hasta haberlos visto todos
+  let libres = Object.keys(DP_JEFES_UNICOS).filter(k => !(game.jefesVistos || []).includes(k));
+  if (!libres.length) { game.jefesVistos = []; libres = Object.keys(DP_JEFES_UNICOS); }
+  const k = dpRogueElegir(libres);
+  (game.jefesVistos ||= []).push(k);
+  return k;
+}
+function dpRogueMonFijo(dex, floor, nivel, tope) {      // Pokémon concreto, con sus estadísticas base limitadas según lo avanzada que va la aventura
+  const especie = dpSpeciesByDex.get(dex);
+  if (!especie) return null;
+  const mon = dpRogueMon(especie.i, nivel, false, 6, floor, Math.max(0, Math.min(1, (floor - 3) / 20)));
+  if (mon) mon.tope = tope;
+  return mon;
+}
+// Añade un rival (o un objeto destructible) en mitad del combate.
+function dpRogueInvocar(game, mon, { x, y, icono, nombre, tipos, pv = 1 } = {}) {
+  if (!mon) return null;
+  const sel = estado.sel, t = crearToken(mon.ci, game.rival, dpBoardPlan(mon));
+  estado.sel = sel;
+  if (!t) return null;
+  Object.assign(t, { dpGameId: game.id, dpCpu: true, rgEsp: true });
+  if (nombre) t.nombre = nombre;
+  if (tipos) t.tipos = tipos.slice();
+  if (icono) {                                             // objeto: ni actúa ni tiene turno
+    Object.assign(t, { rgIcono: icono, rgObjeto: true, noActua: true });
+    t.f.hab = ""; t.f.rgMul = [pv, 1, 1, 1, 1, 1]; recalcular(t); t.vida = t.vidaMax; delete t.ini;
+  } else {
+    t.rgInvocado = true;
+    const ref = estado.tokens.find(o => o.dpGameId === game.id && o.dpCpu && o !== t && o.ini != null);
+    if (ref) { t.ini = Math.max(1, ref.ini - 1); t.actuadoRonda = estado.ronda || 1; }
+  }
+  const p = celdaLibre(t, x ?? dpRand(Math.max(1, COLUMNAS - t.anc)), y ?? dpRand(Math.max(1, FILAS - t.anc)), false);
+  if (p) { t.x = p.x; t.y = p.y; fijarAncla(t); }
+  return t;
+}
+function dpRogueRefuerzos(game, n) {
+  const b = game.batalla, mons = dpRogueWaveTeam(game.floor, [], { formato: Math.max(2, n), nivel: b.nivel - dpRogueCombatLevel(game.floor) }).slice(0, n);
+  const punto = dpRogueSalida({ id: -999999, anc: 1 }, true) || {};
+  const nuevos = mons.map(m => dpRogueInvocar(game, m, { x: punto.x, y: punto.y })).filter(Boolean);
+  if (nuevos.length) log(`📣 Llegan refuerzos: <b>${nuevos.map(t => esc(t.nombre)).join(", ")}</b>.`, true);
+  return nuevos;
+}
+function dpRogueObjetos(game, n, icono, nombre, tipos, pv) {
+  const mon = game.batalla.plantilla, vertical = dpLadoVertical(game);
+  const alFondo = !(game.lado === "der" || game.lado === "aba");       // lado de los rivales
+  return Array.from({ length: n }, (_, i) => {
+    const largo = vertical ? FILAS : COLUMNAS, ancho = vertical ? COLUMNAS : FILAS,
+      u = Math.round(largo * (alFondo ? 0.68 : 0.32)), v = Math.min(ancho - 1, Math.round(ancho * (i + 0.5) / n));
+    return dpRogueInvocar(game, mon, { x: vertical ? v : u, y: vertical ? u : v, icono, nombre: n > 1 ? `${nombre} ${i + 1}` : nombre, tipos, pv });
+  }).filter(Boolean);
+}
+function dpRogueLiderar(t, info, nombre) {
+  Object.assign(t, { rgLider: true, rgEsp: true, rgColor: info.color });
+  if (nombre) t.nombre = nombre;
+}
+// Se llama al montar el nivel, antes de tirar iniciativa.
+function dpRogueBatallaMontar(game, cpu) {
+  const b = game.batalla, lider = cpu[0];
+  if (!b) return;
+  if (b.jefe) {
+    const j = DP_JEFES_UNICOS[b.jefe];
+    dpRogueLiderar(lider, j);
+    if (b.jefe === "avatar") lider.tipos = [DP_AVATAR_TIPOS[0]];
+    if (j.sp.length) dpRogueDarEstados(lider, j.sp);
+    if (game.floor >= 30) dpRogueDarEstados(lider, ["potenciado"]);
+    if (b.jefe === "fenix") { lider.rgVidas = 1; lider.f.jefeVida = (lider.f.jefeVida || 3) * 0.65; recalcular(lider); lider.vida = lider.vidaMax; }
+    game.botinEsp = (game.botinEsp || 0) + 2;
+    log(`👑 <b>${j.ic} ${j.n}</b>: ${j.d}`, true);
+  } else if (b.mini) {
+    const m = DP_MINIJEFES[b.mini];
+    dpRogueLiderar(lider, m);
+    const v = Math.ceil(lider.vidaMax * 0.3); (lider.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v });
+    dpRogueDarEstados(lider, ["aguante"]);
+    if (b.mini === "gemelos" && cpu[1]) { dpRogueLiderar(cpu[1], m); lider.rgGemelo = cpu[1].rgGemelo = true; }
+    if (b.mini === "capitan") cpu.slice(1).forEach(t => { t.rgEscolta = true; dpRogueDarEstados(t, ["potenciado"]); });
+    log(`⚔️ <b>Mini-jefe ${m.ic} ${m.n}</b>: ${m.d}`, true);
+  } else if (b.tipo) {
+    const info = DP_BATALLAS[b.tipo];
+    if (b.tipo === "cabecilla") {
+      dpRogueLiderar(lider, { color: "#ff4444" }, `🎯 ${lider.nombre}`);
+      dpRogueDarEstados(lider, ["inamovible", "potenciado"]);
+      lider.f.jefeVida = 1.8; alternarJefe(lider, true); lider.vida = lider.vidaMax;
+    }
+    if (b.tipo === "oleadas") { b.oleadas = 2; game.reserveCpu = []; }
+    if (b.tipo === "colina") b.zona = { x: Math.floor(COLUMNAS / 2) - 1, y: Math.floor(FILAS / 2) - 1, w: 3, puntos: 0 };
+    game.botin = (game.botin || 0) + 40 + game.floor * 4;
+    log(`<b>${info.n}</b>: ${info.d}`, true);
+  }
+}
+// Objetos y marcas, una vez colocado el mapa y tirada la iniciativa.
+function dpRogueBatallaRematar(game) {
+  const b = game.batalla;
+  if (!b) return;
+  if (b.tipo === "nucleos") dpRogueObjetos(game, 3, "💠", "Núcleo", ["Acero"], 0.6);
+  if (b.mini === "chaman") dpRogueObjetos(game, 1, "🪵", "Tótem sanador", ["Planta"], 0.8);
+  if (b.jefe === "prisma") {
+    dpRogueObjetos(game, 3, "🔮", "Cristal", ["Roca"], 0.55);
+    dpRogueVivos(game, true).forEach(t => { if (t.rgLider) t.rgInmune = true; });
+  }
+  dibujar(); guardar();
+}
+function dpRogueLava(game, celdas) {
+  const T = estado.terrenos ||= {};
+  let n = 0;
+  celdas.forEach(([x, y]) => {
+    const k = `${x},${y}`;
+    if (x < 0 || y < 0 || x >= COLUMNAS || y >= FILAS || T[k] === "lava" || (estado.paredes || []).includes(k)) return;
+    T[k] = "lava"; (game.mapaProcedural ||= []).push(k); n++;
+  });
+  return n;
+}
+function dpRogueForzarVictoria(game, motivo) {
+  log(`🏆 <b>${motivo}</b>`, true);
+  game.reserveCpu = []; if (game.batalla) game.batalla.oleadas = 0;
+  estado.tokens.forEach(t => { if (t.dpGameId === game.id && t.dpCpu) { t.vida = 0; t.est = {}; delete t.rgVidas; } });
+  dpComprobarResultado();
+}
+function dpRogueSentencia(game, b, lider, parte) {
+  const m = b.marca, t = m && buscar(m.id);
+  if (t && t.vida > 0 && t.nombre === m.nombre && dpRogueDist(lider, t) <= 5) {
+    perderVida(t, Math.ceil(t.vidaMax * parte), "la sentencia");
+    if (b.jefe === "verdugo") curarVida(lider, pctPS(lider, 10), "Sentencia cumplida");
+  } else if (m) log("💨 La presa escapa de la sentencia.", true);
+  const presa = dpRogueElegir(dpRogueVivos(game, false));
+  b.marca = presa ? { id: presa.id, nombre: presa.nombre } : null;
+  if (presa) log(`☠️ <b>${esc(presa.nombre)}</b> está marcado: alejadlo a más de 5 casillas o cambiadlo.`, true);
+}
+function dpRogueRondaBatalla(game, b) {                  // r = ronda que empieza
+  const r = estado.ronda, lider = dpRogueVivos(game, true).find(t => t.rgLider), objetos = dpRogueVivos(game, true).filter(t => t.rgObjeto),
+    normales = () => dpRogueVivos(game, true).filter(t => !t.rgObjeto), tope = dpRogueN(game) + 2;
+  if (b.jefe === "coloso" && lider) {
+    const radio = lider.vida <= lider.vidaMax / 2 ? 4 : 3;
+    if (b.carga) {
+      log("💥 <b>¡Seísmo!</b>", true);
+      dpRogueVivos(game, false).filter(t => dpRogueDist(lider, t) <= b.carga).forEach(t => perderVida(t, Math.ceil(t.vidaMax * 0.4), "el seísmo"));
+      delete b.carga;
+    } else if (r % 3 === 2) { b.carga = radio; log(`⚠️ <b>${esc(lider.nombre)}</b> acumula energía: salid del círculo rojo (${radio} casillas) antes de la próxima ronda.`, true); }
+  }
+  if (b.jefe === "reina") {
+    objetos.filter(t => t.rgEclosion && r >= t.rgEclosion).forEach(h => {
+      h.vida = 0;
+      if (normales().length < tope) dpRogueRefuerzos(game, 1);
+    });
+    if (lider && r % 3 === 2 && dpRogueVivos(game, true).filter(t => t.rgEclosion).length < 3) {
+      [0, 1].forEach(i => { const h = dpRogueInvocar(game, b.plantilla, { x: lider.x + (i ? 2 : -2), y: lider.y + (i ? 1 : -1), icono: "🥚", nombre: "Huevo", tipos: ["Bicho"], pv: 0.4 }); if (h) h.rgEclosion = r + 2; });
+      log("🥚 Vespiquen pone huevos: destruidlos antes de 2 rondas.", true);
+    }
+  }
+  if (b.jefe === "verdugo" && lider) dpRogueSentencia(game, b, lider, 0.45);
+  if (b.mini === "cazador" && lider) dpRogueSentencia(game, b, lider, 0.3);
+  if (b.jefe === "magma" && lider) {
+    const cerca = dpRogueVivos(game, false).flatMap(t => [[t.x + 1, t.y], [t.x - 1, t.y], [t.x, t.y + 1], [t.x, t.y - 1], [t.x, t.y]]);
+    for (let i = cerca.length - 1; i > 0; i--) { const j = dpRand(i + 1); [cerca[i], cerca[j]] = [cerca[j], cerca[i]]; }
+    if (dpRogueLava(game, cerca.slice(0, 2 + dpRogueN(game)))) log("🌋 El suelo se abre en lava junto a tu equipo.", true);
+  }
+  if (b.jefe === "avatar" && lider && r % 2 === 1) {
+    b.elemento = ((b.elemento || 0) + 1) % DP_AVATAR_TIPOS.length;
+    lider.tipos = [DP_AVATAR_TIPOS[b.elemento]];
+    log(`🌀 Arceus cambia de tabla: ahora es tipo <b>${lider.tipos[0]}</b>.`, true);
+  }
+  if (b.mini === "chaman" && objetos.length) normales().forEach(t => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, 12), "Tótem sanador"); });
+  if (b.mini === "gemelos") {
+    const par = estado.tokens.filter(t => t.dpGameId === game.id && t.rgGemelo);
+    if (par.some(t => t.vida > 0)) par.filter(t => t.vida <= 0).forEach(t => {
+      if (t.rgCaido) { delete t.rgCaido; t.vida = Math.ceil(t.vidaMax * 0.4); log(`♊ <b>${esc(t.nombre)}</b> se levanta gracias al vínculo.`, true); }
+      else { t.rgCaido = true; log(`♊ Queda una ronda para derribar al otro gemelo o ${esc(t.nombre)} volverá.`, true); }
+    });
+  }
+  if (b.tipo === "nucleos" && objetos.length) normales().forEach(t => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, 8), "Núcleos"); });
+  if ((b.tipo === "supervivencia" || b.tipo === "nucleos") && r % 2 === 1 && normales().length < tope) dpRogueRefuerzos(game, Math.min(2, tope - normales().length));
+  if (b.tipo === "supervivencia" && r >= 6) return dpRogueForzarVictoria(game, "¡Habéis resistido!");
+  if (b.tipo === "colina" && b.zona) {
+    const z = { x: b.zona.x, y: b.zona.y, anc: b.zona.w }, dentro = t => dpRogueDist(z, t) === 0;
+    if (dpRogueVivos(game, false).some(dentro) && !dpRogueVivos(game, true).some(dentro)) {
+      b.zona.puntos++; log(`⛰️ Controláis la colina: <b>${b.zona.puntos}/3</b>.`, true);
+      if (b.zona.puntos >= 3) return dpRogueForzarVictoria(game, "¡La colina es vuestra!");
+    }
+  }
+  if (b.tipo === "arena" && r % 2 === 1) {
+    const a = (b.anillo || 0);
+    if (COLUMNAS - 2 * (a + 1) >= 5 && FILAS - 2 * (a + 1) >= 3) {
+      const borde = [];
+      for (let x = a; x < COLUMNAS - a; x++) borde.push([x, a], [x, FILAS - 1 - a]);
+      for (let y = a + 1; y < FILAS - 1 - a; y++) borde.push([a, y], [COLUMNAS - 1 - a, y]);
+      dpRogueLava(game, borde); b.anillo = a + 1; log("🔥 La arena se cierra.", true);
+    }
+  }
+  if (b.tipo === "contrarreloj" && r >= 6) {
+    if (r === 6) { game.botin = Math.max(0, (game.botin || 0) - 40 - game.floor * 4); log("⌛ Se acabó el tiempo: adiós al botín extra.", true); }
+    dpRogueVivos(game, false).forEach(t => perderVida(t, Math.ceil(t.vidaMax * 0.1), "el tiempo agotado"));
+  }
+}
+function dpRogueDirector() {
+  const game = estado && estado.dpGame, b = game && game.mode === "rogue" && game.batalla;
+  if (!b || !dpRogueAnfitrion() || game.result || game.awaitingReward || game.rogueOver) return;
+  if (enResolucion || preparandoAtaque || restoAnim()) return;       // nunca en mitad de un ataque
+  const rivales = estado.tokens.filter(t => t.dpGameId === game.id && t.dpCpu);
+  let cambio = false;
+  rivales.forEach(t => { if (t.rgObjeto) { t.noActua = true; if (t.ini != null && estado.turnoId !== t.id) delete t.ini; } });
+  const lider = rivales.find(t => t.rgLider && t.vida > 0), objetos = rivales.filter(t => t.rgObjeto && t.vida > 0);
+  if (b.jefe && !lider && objetos.length) { objetos.forEach(t => t.vida = 0); delete b.carga; delete b.marca; cambio = true; dpComprobarResultado(); }
+  if (b.mini && !lider) {
+    if (b.marca) { delete b.marca; cambio = true; }
+    objetos.forEach(t => { t.vida = 0; cambio = true; });
+    if (b.mini === "capitan") rivales.filter(t => t.rgEscolta && t.f.sp?.potenciado).forEach(t => { delete t.f.sp.potenciado; recalcular(t); cambio = true; });
+    if (cambio) dpComprobarResultado();
+  }
+  if (b.tipo === "cabecilla" && !lider) return dpRogueForzarVictoria(game, "¡El cabecilla ha caído!");
+  if (b.tipo === "nucleos" && b.montado && !objetos.length) return dpRogueForzarVictoria(game, "¡Núcleos destruidos!");
+  if (objetos.length && b.tipo === "nucleos") b.montado = true;
+  if (b.jefe === "prisma" && lider) {
+    if (!b.segundos && lider.vida <= lider.vidaMax / 2) {
+      b.segundos = true; dpRogueObjetos(game, 3, "🔮", "Cristal", ["Roca"], 0.45);
+      log("🔮 ¡Diancie vuelve a levantar sus cristales!", true); lider.rgInmune = true; cambio = true;
+    } else if (!!lider.rgInmune !== !!objetos.length) {
+      lider.rgInmune = !!objetos.length; cambio = true;
+      if (!lider.rgInmune) log("💔 Sin cristales: ¡Diancie es vulnerable!", true);
+    }
+  }
+  if (b.tipo === "oleadas" && b.oleadas > 0 && !rivales.some(t => t.vida > 0)) {
+    b.oleadas--;
+    estado.tokens = estado.tokens.filter(t => !(t.dpGameId === game.id && t.dpCpu && t.vida <= 0 && t.id !== estado.turnoId));
+    const nuevos = dpRogueRefuerzos(game, Math.min(6, dpRogueN(game) + (b.oleadas ? 0 : 1)));
+    if (!nuevos.length) b.oleadas = 0;
+    else if (!b.oleadas) { dpRogueLiderar(nuevos[0], { color: "#e8b923" }); dpRogueDarEstados(nuevos[0], ["potenciado", "aguante"]); }
+    cambio = true;
+  }
+  if ((estado.ronda || 1) > (b.ronda || 1)) { b.ronda = estado.ronda; dpRogueRondaBatalla(game, b); cambio = true; }
+  if (cambio) { dibujar(); guardar(); }
+  if (!game.result && !dpRogueVivos(game, true).length && !dpRogueHayMas(game)) dpComprobarResultado();
+}
+setInterval(() => { try { dpRogueDirector(); } catch (e) { console.warn("Director roguelike", e); } }, 500);
+function dpRogueNuevaFase(t) {                           // el jefe con varias vidas renace
+  t.rgVidas--; t.vida = t.vidaMax; t.tipos = ["Siniestro", "Fuego"]; t.est = {}; t.nombre = "Ho-oh Renacido"; t.rgColor = "#b01bff";
+  dpRogueDarEstados(t, ["furia", "potenciado"]); t.vida = t.vidaMax;
+  log("🔥 <b>¡Ho-oh renace de sus cenizas!</b> Ahora es Siniestro/Fuego y ataca con más fuerza.", true);
+}
+function dpRogueInfoBatalla(game) {                      // nombre, explicación y progreso del combate
+  const b = game && game.batalla;
+  if (!b) return null;
+  const i = b.jefe ? DP_JEFES_UNICOS[b.jefe] : b.mini ? DP_MINIJEFES[b.mini] : DP_BATALLAS[b.tipo];
+  if (!i) return null;
+  const r = estado.ronda || 1, avance = b.tipo === "supervivencia" ? ` ${Math.min(r, 5)}/5` : b.tipo === "contrarreloj" ? ` ${Math.min(r, 6)}/5` :
+    b.tipo === "oleadas" ? ` ${3 - (b.oleadas || 0)}/3` : b.tipo === "colina" && b.zona ? ` ${b.zona.puntos}/3` : "";
+  return { nombre: (b.tipo ? i.n : `${i.ic} ${i.n}`) + avance, d: i.d };
+}
+// Marcas sobre el tablero: aura del líder, presa sentenciada, círculo del seísmo y colina.
+(() => {
+  const css = document.createElement("style");
+  css.textContent = `#tablero .token.rg-lider{box-shadow:0 0 0 3px var(--rg),0 0 20px 8px var(--rg)}
+  #tablero .token.rg-marcado::after{content:"☠️";position:absolute;top:-10px;right:-8px;font-size:20px;z-index:6;pointer-events:none}
+  #tablero .rg-zona{position:absolute;box-sizing:border-box;pointer-events:none;z-index:2}
+  #tablero .rg-zona.colina{border:3px dashed #ffd54a;background:#ffd54a2b}
+  #tablero .rg-zona.peligro{border:3px solid #ff3b30;background:#ff3b3026;border-radius:8px}`;
+  document.head.appendChild(css);
+  const base = dibujar;
+  dibujar = function () {
+    const r = base.apply(this, arguments), g = estado.dpGame, b = g && g.mode === "rogue" && g.batalla;
+    const tab = $("tablero");
+    tab.querySelectorAll(".rg-zona").forEach(e => e.remove());
+    if (!b || g.awaitingReward) return r;
+    estado.tokens.filter(t => t.dpGameId === g.id && t.vida > 0).forEach(t => {
+      const el = tab.querySelector(`.token[data-id="${t.id}"]`);
+      if (!el) return;
+      if (t.rgColor) { el.classList.add("rg-lider"); el.style.setProperty("--rg", t.rgColor); }
+      if (b.marca && b.marca.id === t.id && b.marca.nombre === t.nombre) el.classList.add("rg-marcado");
+    });
+    const zona = (clase, x, y, w, h) => { const d = document.createElement("div"); d.className = "rg-zona " + clase;
+      d.style.cssText = `left:${x * CASILLA}px;top:${y * CASILLA}px;width:${w * CASILLA}px;height:${h * CASILLA}px`; tab.appendChild(d); };
+    if (b.zona) zona("colina", b.zona.x, b.zona.y, b.zona.w, b.zona.w);
+    const l = b.carga && estado.tokens.find(t => t.dpGameId === g.id && t.rgLider && t.vida > 0);
+    if (l) { const x = Math.max(0, l.x - b.carga), y = Math.max(0, l.y - b.carga);
+      zona("peligro", x, y, Math.min(COLUMNAS, l.x + l.anc + b.carga) - x, Math.min(FILAS, l.y + l.anc + b.carga) - y); }
+    return r;
+  };
+})();
 function dpRogueStartWave(game) {
   const floor = game.floor + 1, members = dpRogueMembers(game);
   if (game.premioExtra) {
@@ -29465,7 +29790,9 @@ function dpRogueStartWave(game) {
     game.pendingEvent = true; game.awaitingReward = true;
     guardar(); return dpRogueShowEvent(game);
   }
-  const mutId = floor % 10 === 0 ? null : game.mod?.mutador || (floor > 1 && floor % 3 !== 0 && Math.random() < 0.6 ? dpRogueElegir(Object.keys(DP_ROGUE_MUTADORES).filter(k => floor >= (DP_ROGUE_MUTADORES[k].min || 0) && k !== game.mutadorPrevio)) : null),
+  const especial = dpRogueElegirBatalla(game, floor);
+  delete game.batalla;
+  const mutId = floor % 10 === 0 || especial ? null : game.mod?.mutador || (floor > 1 && floor % 3 !== 0 && Math.random() < 0.6 ? dpRogueElegir(Object.keys(DP_ROGUE_MUTADORES).filter(k => floor >= (DP_ROGUE_MUTADORES[k].min || 0) && k !== game.mutadorPrevio)) : null),
     mut = DP_ROGUE_MUTADORES[mutId] || {};
   if (game.contrato) { game.mod = { ...game.mod, nivel: (game.mod?.nivel || 0) + 3, botin: (game.mod?.botin || 0) + 150, premio: true }; delete game.contrato; }
   game.mutador = game.mutadorPrevio = mutId; game.botin = game.mod?.botin || 0;
@@ -29481,6 +29808,12 @@ function dpRogueStartWave(game) {
     const copias = Array.from({ length: n }, (_, i) => dpRogueMon(mut.espejo ? members[i].ci : base.ci, mut.espejo ? base.level : Math.max(1, base.level - 3), floor <= 4, Math.min(6, 3 + Math.floor((floor - 1) / 3)), floor)).filter(Boolean);
     if (copias.length) enemies.splice(0, enemies.length, ...copias);
   }
+  let jefe = floor % 10 === 0 ? dpRogueElegirJefe(game) : null;
+  const mini = !jefe && floor % 5 === 0 ? dpRogueElegir(Object.keys(DP_MINIJEFES).filter(k => k !== game.miniPrevio)) : null;
+  if (mini) game.miniPrevio = mini;
+  if (jefe) { const m = dpRogueMonFijo(DP_JEFES_UNICOS[jefe].dex, floor, enemies[0].level, floor < 20 ? 530 : floor < 30 ? 580 : 700); if (m) enemies[0] = m; }
+  if (mini) DP_MINIJEFES[mini].dex.forEach((dex, i) => { const m = dpRogueMonFijo(dex, floor, enemies[0].level, Math.min(600, 360 + floor * 8)); if (m) enemies[i] = m; });
+  const plantilla = dpClone(enemies[0]), nivelRival = enemies[0].level;
   dpRogueApplyMapSize(floor);
   estado.tokens = estado.tokens.filter(t => !(t.dpGameId === game.id && t.dpCpu));
   game.premioExtra = !!(game.mod && game.mod.premio || floor % 3 === 0 && game.zona && game.zona.peligro === 2); delete game.mod;
@@ -29530,12 +29863,13 @@ function dpRogueStartWave(game) {
     if (jefe) log(`👑 <b>${esc(t.nombre)}</b> es el jefe: tiene su estado especial y una barra de vida extra.`, true);
   });
   game.botinEsp = 0;
+  if (jefe || mini || especial) game.batalla = { jefe, mini, tipo: especial, ronda: 1, plantilla, nivel: nivelRival };
+  if (jefe || mini) cpu[0].rgEsp = true;
   estado.tokens.filter(t => t.dpGameId === game.id && t.dpCpu).forEach(dpRogueEspeciales);
   const rivales = estado.tokens.filter(t => t.dpGameId === game.id && t.dpCpu);
   if (mut.sp) rivales.forEach(t => dpRogueDarEstados(t, [mut.sp]));
   if (mut.elite) rivales.forEach(t => dpRogueDarEstados(t, [DP_ROGUE_ESP[dpRand(DP_ROGUE_ESP.length)]]));
-  if (floor % 10 === 0) { const [nombre, ...sp] = dpRogueElegir(DP_ROGUE_JEFES); dpRogueDarEstados(cpu[0], sp); log(`👑 Os corta el paso <b>${esc(cpu[0].nombre)}, ${nombre}</b>.`, true); }
-  else if (floor % 5 === 0) { dpRogueDarEstados(cpu[0], ["potenciado", "aguante"]); const v = Math.ceil(cpu[0].vidaMax * 0.3); (cpu[0].capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v }); log(`⚔️ <b>Mini-jefe:</b> ${esc(cpu[0].nombre)} lidera a los rivales.`, true); }
+  dpRogueBatallaMontar(game, cpu);
   estado.tokens.filter(t => t.dpGameId === game.id && t.vida > 0).forEach(t => {
     if (t.dpCpu) { if ([game.reliquias, ...Object.values(game.jug || {}).map(c => c.reliquias)].some(r => r?.includes("trampa")) && !t.jefe) t.vida = Math.max(1, Math.ceil(t.vida * 0.9)); return; }
     if (dpRogueTiene("hoguera") && (window.mpClave ? ["rogue", "rogue:master"].includes(window.mpClave(t)) : true)) t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.1));
@@ -29548,6 +29882,7 @@ function dpRogueStartWave(game) {
   log(`<b>Comienza el nivel ${floor}</b>: sales por ${DP_LADOS[game.lado]}; ${enemies.length} rivales, nivel ${enemies[0].level}. Tu equipo ${dpRogueModo("sinCura") ? "no recupera PS," : "recupera hasta el 30% de PS,"} limpia estados y cambios de estadísticas y aplica automáticamente las evoluciones directas por nivel. 🗺️ Mapa ${COLUMNAS} × ${FILAS}, ${mapa.celdas} casillas especiales y ${mapa.paredes} muros simétricos.`, true);
   if (mutId) log(`<b>${mut.n}</b>: ${mut.d}`, true);
   guardar(); tirarIniciativa();
+  dpRogueBatallaRematar(game);
 }
 // Cada nivel tu equipo sale por un lado al azar y los rivales por el de enfrente.
 const DP_LADOS = { izq: "la izquierda", der: "la derecha", arr: "arriba", aba: "abajo" };
@@ -29684,6 +30019,8 @@ function dpBoardPlan(mon) {
   f.base = c.s.slice(); f.nivel = Number(mon.level) || dpLevel;
   f.iv = mon.iv.slice(); f.ev = mon.ev.slice(); f.nat = mon.nat;
   f.mv = mon.mv.slice(0, 6); f.teraOn = false;
+  const suma = f.base.reduce((a, b) => a + b, 0);
+  if (mon.tope && suma > mon.tope) f.base = f.base.map(v => Math.round(v * mon.tope / suma));
   return { nombre: mon.nick || c.n, tipos: Array.isArray(mon.tipos) ? mon.tipos.slice() : c.t.filter(Boolean), f, cpuUid: mon.uid };
 }
 function dpGuardarReserva(mon, gameId) {
@@ -29804,7 +30141,7 @@ function dpComprobarResultado() {
   if (!tokens.length) return false;
   const playerAlive = tokens.some(t => !t.dpCpu && t.vida > 0), cpuAlive = tokens.some(t => t.dpCpu && t.vida > 0);
   const playerCanContinue = playerAlive || dpReservasJugador(game).length > 0;
-  const cpuCanContinue = cpuAlive || (game.reserveCpu || []).length > 0;
+  const cpuCanContinue = cpuAlive || (game.reserveCpu || []).length > 0 || dpRogueHayMas(game);
   if (playerCanContinue && cpuCanContinue) return false;
   if (game.mode === "rogue" && playerCanContinue && !cpuCanContinue) {
     game.result = `¡Nivel ${game.floor} superado!`;
@@ -36573,7 +36910,7 @@ if (window.BroadcastChannel) (() => {
     if (invitado()) {
       if (g.result) return true;
       const suyos = estado.tokens.filter(t => t.dpGameId === g.id);
-      return suyos.length > 0 && (!suyos.some(t => t.dpCpu && t.vida > 0) && !(g.reserveCpu || []).length || !suyos.some(t => !t.dpCpu && t.vida > 0) && !dpReservasJugador(g).length);
+      return suyos.length > 0 && (!suyos.some(t => t.dpCpu && t.vida > 0) && !(g.reserveCpu || []).length && !dpRogueHayMas(g) || !suyos.some(t => !t.dpCpu && t.vida > 0) && !dpReservasJugador(g).length);
     }
     return comprobarBase.apply(this, arguments);
   };
