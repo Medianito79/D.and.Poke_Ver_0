@@ -1381,6 +1381,9 @@ body.modo-rogue #seccionDadosPokemon,body.modo-rogue #buscadorMovimientos .dados
 .rg-lote span{grid-row:span 2;font-size:26px}.rg-lote small{color:#c4c6c9}.rg-botin h4{margin:12px 0 8px}
 .dp-dialog .rg-tienda button{display:flex;flex:1 1 230px;justify-content:space-between;align-items:center;gap:10px;min-height:58px;text-align:left;border-radius:11px}
 .rg-tienda button small{display:block;color:#c4c6c9;font-size:11px}.rg-tienda button em{font-style:normal;font-weight:700;color:#f0d57a;white-space:nowrap}
+/* mejoras al superar nivel: todas en una sola fila (en pantallas estrechas se desliza) */
+.dp-dialog:has(.rg-mejoras){width:min(1180px,calc(calc(100 * var(--vw,1vw)) - 20px))}
+.dp-dialog .rg .rg-cartas.rg-mejoras{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);overflow-x:auto;padding:6px 4px 12px}
 @media(max-width:560px){.dp-dialog .rg-cartas .rg-carta{min-height:0;padding:28px 12px 10px}.rg-carta .rg-icono{width:46px;height:46px;font-size:24px}}
 #rgHud{position:fixed;z-index:40;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);max-width:94vw;padding:5px 14px;border-radius:20px;background:#1d2026ee;border:1px solid #d6b759;color:#fff;font:700 12px Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .rg-tienda{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding:12px;border-radius:12px;border:1px dashed #d6b759}
@@ -16552,7 +16555,7 @@ function programarCambiosKO() {
 function puedeElegirCambioKO(t) {
   if (!redActivo()) return true;
   if (red.rol === "invitado") return puedeActuar(t);
-  const e = eqDe(t.bando), padre = padreDe(e), jugador = (e && e.jugador) || (padre && padre.jugador);
+  const g = estado.dpGame, e = eqDe(t.bando), padre = padreDe(e), jugador = (g && g.mode === "rogue" && t.f && t.f.dpJug) || (e && e.jugador) || (padre && padre.jugador);
   return !jugador || ![...red.conns.values()].some(i => i.jug === jugador);
 }
 // El turno no pasa mientras quede un relevo por entrar.
@@ -16615,13 +16618,16 @@ function revisarHuecos() {
   });
 }
 if (!location.hash.startsWith("#vista")) setInterval(revisarHuecos, 500);
+// Roguelike cooperativo: cada Pokémon es de un jugador y solo se cambia por otro suyo.
+const dpMismoDueno = (t, p) => { const g = estado.dpGame; return !(t.dpGameId && g && g.mode === "rogue" && estado.dpCoop && (estado.dpCoop.jugs || []).length)
+  || ((t.f && t.f.dpJug) || "master") === ((p.f && p.f.dpJug) || "master"); };
 function pokemonsCambio(t) {
   asegurarCarpetas();
   const actual = cajaDeToken(t);
   return (estado.caja || []).filter(p => (!actual || p.id !== actual.id)
     && vidaCaja(p).actual > 0 && !(estado.tokens || []).some(u => u.cajaId === p.id)
     && (t.dpGameId ? p.dpGameId === t.dpGameId && !p.dpCpu : !p.dpGameId)
-    && cajaPermiteCambio(t.bando, p));
+    && dpMismoDueno(t, p) && cajaPermiteCambio(t.bando, p));
 }
 // Cambios automáticos (Rugido, Remolino, Cola dragón, Huida, Retirada y los ataques de cambio de la CPU).
 const relevosDe = t => {
@@ -19895,7 +19901,7 @@ function pintarEquipoModo() {
   const fichaReserva = p => {
     const c = CRIT[p.ci]; if (!c) return "";
     const ps = vidaCaja(p);
-    return `<div class="pk" style="${estiloTipos(c.t)}"><div class="pk-t">${embTipos(c.t, p.nombre)}<div class="pk-tx"><b>${esc(p.nombre)}</b><small>${esc(c.n)} · Reserva · PS ${ps.actual}/${ps.max}</small>${barraPS(ps.actual, ps.max)}${dpRogueXpHtml(p.f)}</div></div>${statsHtml("box", p, `box:${p.id}`)}<div class="fila">${btnFicha("box", p.id)}${!game.result && ps.actual > 0 && dpHayHueco(game) ? `<button type="button" data-dp-sacar="${p.id}">⬆ Sacar al combate</button>` : ""}</div></div>`;
+    return `<div class="pk" style="${estiloTipos(c.t)}"><div class="pk-t">${embTipos(c.t, p.nombre)}<div class="pk-tx"><b>${esc(p.nombre)}</b><small>${esc(c.n)} · Reserva · PS ${ps.actual}/${ps.max}</small>${barraPS(ps.actual, ps.max)}${dpRogueXpHtml(p.f)}</div></div>${statsHtml("box", p, `box:${p.id}`)}<div class="fila">${btnFicha("box", p.id)}${!game.result && ps.actual > 0 && dpHayHueco(game) && dpHuecoPara(game, p) !== false ? `<button type="button" data-dp-sacar="${p.id}">⬆ Sacar al combate</button>` : ""}</div></div>`;
   };
   const html = activos.map(fichaToken).join("") + reservas.map(fichaReserva).join("");
   roster.innerHTML = html || '<p class="vacio">No quedan Pokémon disponibles en tu equipo.</p>';
@@ -28549,7 +28555,7 @@ function dpRogueShowRewards() {
       <span class="rg-elegir">Elegir →</span></button>`;
   };
   $("dpBody").innerHTML = `<section class="rg"><header class="rg-banner"><span>🏆</span><div><h3>Nivel ${game.floor} superado</h3><p>${(game.mejorasQuedan ?? DP_ROGUE_MEJORAS) > 1 ? `Elige ${game.mejorasQuedan ?? DP_ROGUE_MEJORAS} mejoras` : game.premioRonda ? "Elige 1 mejora extra" : "Elige 1 mejora más"}. Después tu equipo recupera hasta el 30% de sus PS.</p></div></header>${dpRogueRuta(game.floor)}
-    <div class="rg-cartas">${choices.map(carta).join("")}</div></section>`;
+    <div class="rg-cartas rg-mejoras">${choices.map(carta).join("")}</div></section>`;
   $("dpBody").querySelectorAll("[data-dp-reward]").forEach(button =>
     button.addEventListener("click", () => dpRogueChooseReward(Number(button.dataset.dpReward))));
   const usados = game.rerolls && game.rerolls.piso === game.floor ? game.rerolls.n : 0;   // cada cambio duplica el precio hasta el siguiente nivel
@@ -29690,12 +29696,20 @@ function dpReservasJugador(game) {
 function dpHayHueco(game) {                              // caben tantos propios como marque el formato (2 por defecto)
   return estado.tokens.filter(t => t.dpGameId === game.id && !t.dpCpu && t.vida > 0).length < dpRogueN(game);
 }
+// Caído que ocuparía esta reserva; null = hueco vacío; false = el hueco es de otro jugador.
+function dpHuecoPara(game, p) {
+  const caidos = estado.tokens.filter(t => t.dpGameId === game.id && !t.dpCpu && t.vida <= 0), propio = caidos.find(t => dpMismoDueno(t, p));
+  if (propio) return propio;
+  const reservas = dpReservasJugador(game);
+  return caidos.some(t => reservas.some(q => dpMismoDueno(t, q))) ? false : caidos[0] || null;
+}
 function dpSacarReserva(id) {
   const game = estado.dpGame;
   if (!game || game.result || !dpHayHueco(game)) return null;
   const p = dpReservasJugador(game).find(x => x.id === id);
   if (!p) return null;
-  const caido = estado.tokens.find(t => t.dpGameId === game.id && !t.dpCpu && t.vida <= 0);
+  const caido = dpHuecoPara(game, p);
+  if (caido === false) return null;
   let t;
   if (caido) t = crearToken(p.ci, caido.bando, p, caido.id, true);
   else {
