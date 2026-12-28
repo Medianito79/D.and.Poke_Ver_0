@@ -4073,7 +4073,8 @@ body.sin-anim #pestanas button{transition:none}
 <nav>
 <button type="button" data-modo="" style="--c:#2fa36b" autofocus><i aria-hidden="true">🗺️</i><span><b>Tablero</b><small>Juega libre sobre el mapa</small></span></button>
 <button type="button" data-modo="btnModoDoble" style="--c:#e3350d"><i aria-hidden="true">🎮</i><span><b>Combate contra CPU</b><small>Monta tu equipo y pelea</small></span></button>
-<button type="button" data-modo="btnModoRoguelike" style="--c:#8b5cf6"><i aria-hidden="true">🧭</i><span><b>Aventura roguelike</b><small>Sube niveles, consigue reliquias y vence jefes</small></span></button>
+<button type="button" data-modo="btnModoRoguelike" style="--c:#8b5cf6"><i aria-hidden="true">🧭</i><span><b>Nueva aventura roguelike</b><small>Sube niveles, consigue reliquias y vence jefes</small></span></button>
+<button type="button" data-modo="btnModoRogueCargar" style="--c:#c2557a"><i aria-hidden="true">📂</i><span><b>Cargar aventura</b><small>Sigue una partida guardada o abre un archivo</small></span></button>
 <button type="button" data-modo="btnModoMazmorra" style="--c:#d9911a"><i aria-hidden="true">🗝️</i><span><b>Mazmorra misteriosa</b><small>Explora piso a piso</small></span></button>
 <button type="button" data-modo="coop" style="--c:#1597b8"><i aria-hidden="true">🔗</i><span><b>Partida cooperativa</b><small>Juega con más gente</small></span></button>
 </nav>
@@ -4192,7 +4193,12 @@ body.sin-anim #pestanas button{transition:none}
         </button>
         <button id="btnModoRoguelike" class="dp-mode-card rogue" type="button" data-solo-anfitrion>
           <span class="dp-mode-icon" aria-hidden="true">🧭</span>
-          <span class="dp-mode-copy"><strong>Aventura roguelike</strong></span>
+          <span class="dp-mode-copy"><strong>Nueva aventura roguelike</strong></span>
+          <span class="dp-mode-arrow" aria-hidden="true">›</span>
+        </button>
+        <button id="btnModoRogueCargar" class="dp-mode-card rogue" type="button" data-solo-anfitrion>
+          <span class="dp-mode-icon" aria-hidden="true">📂</span>
+          <span class="dp-mode-copy"><strong>Cargar aventura roguelike</strong></span>
           <span class="dp-mode-arrow" aria-hidden="true">›</span>
         </button>
         <button id="btnModoMazmorra" class="dp-mode-card rogue" type="button">
@@ -33089,6 +33095,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     dlg.innerHTML = `<div class="g">${["normal", "rogue"].map(m => `<button type="button" data-a="modo" data-m="${m}" aria-pressed="${m === modo}">${m === "rogue" ? "Roguelike" : "Normal"}</button>`).join("")}<span style="flex:1"></span>${boton("cerrar", "✖")}</div>
       <div class="g" style="margin-top:10px"><input type="text" placeholder="Nombre de la partida" maxlength="60">${boton("nueva", "➕ Guardar")}${boton("subir", "📥 Importar archivo")}</div>
       ${modo === "rogue" ? `<div class="g" style="margin-top:8px">${boton("exportar", "📤 Guardar aventura en archivo")}${boton("abrirarchivo", "📂 Cargar aventura de un archivo")}</div>` : ""}
+      ${modo === "rogue" && estado.dpGame?.mode !== "rogue" && dpRogueSaveAvailable() ? `<div class="g" style="margin-top:8px">${boton("continuar", "▶ Continuar la última aventura")}</div>` : ""}
       <h3>Mis partidas</h3>${mias.map(tarjeta).join("") || "<p>Todavía no hay ninguna.</p>"}
       <h3>Copias automáticas (últimas ${MAX_COPIAS})</h3>${copias.map(tarjeta).join("") || "<p>Se crean solas mientras juegas.</p>"}`;
   }
@@ -33101,6 +33108,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       if (a === "modo") modo = b.dataset.m;
       if (a === "subir") return archivo.click();
       if (a === "exportar") return descargarAventura();
+      if (a === "continuar") { dlg.close(); if ($("dpDialog").open) $("dpDialog").close(); return dpRogueLoad(); }
       if (a === "abrirarchivo") return entrada.click();
       const p = b.dataset.id && await bd("get", b.dataset.id), campo = dlg.querySelector("input"), texto = campo?.value.trim();
       if (a === "nueva" || a === "pisar") {
@@ -33146,6 +33154,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }
 
   window.copiarAventuraActual = motivo => copia("rogue", motivo);
+  $("btnModoRogueCargar").onclick = () => invitado() ? alert("Solo el anfitrión puede cargar partidas.") : abrir("rogue");
 
   // Archivo propio de la aventura roguelike (independiente de partida.json)
   function descargarAventura() {
