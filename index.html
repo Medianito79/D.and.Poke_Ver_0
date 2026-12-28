@@ -30587,7 +30587,7 @@ function dpBeginRogue(zona) {
   }
   const species = player.map(mon => CRIT[mon.ci].dex);
   const boton = $("dpBody").querySelector("[data-dp-rogue-begin]");   // sin confirm(): algunos visores lo bloquean y no dejaba empezar
-  if (!zona && boton && !boton.dataset.seguro && dpRogueSaveAvailable()) { boton.dataset.seguro = "1"; boton.textContent = "Pulsa otra vez para sustituir la aventura guardada"; return; }
+  if (window.dpSlotLibre && !window.dpSlotLibre(dpRogueCoopNueva)) return alert("Los 5 slots están llenos. Borra una aventura en «Cargar aventura» para empezar otra.");
   if (!zona) return dpRogueShowZones(1, dpRogueOfertaZonas(), dpBeginRogue);
   player.forEach(mon => {
     mon.level = Math.min(100, (Number(mon.level) || 5) + 1);
@@ -30601,7 +30601,6 @@ function dpBeginRogue(zona) {
   dpLaunchBattle(player, cpu, { modos, mode: "rogue", floor: 1, rogueSpecies: species, zona: { ...zona, piso: 1 } });
   if (estado.dpGame && estado.dpGame.mode === "rogue") {
     dpRogueStartingTeam = null; dpRogueElegidos = [];
-    if (anterior && anterior.mode === "rogue") dpRoguePagarPuntos(anterior);   // la aventura sustituida también cuenta
     dpRogueDarReliquia(estado.dpGame);                       // reliquia inicial
     dpRogueMetaInicio(estado.dpGame); guardar(); pintarCaja(); dibujar();
   }
@@ -33015,9 +33014,9 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 // #endregion
 </script>
 <script id="gestor-partidas">
-(() => {   // Gestor de partidas: varias ranuras y copias automáticas (IndexedDB), para modo normal y roguelike
-  const MAX_COPIAS = 5, CADA = 5 * 60000;
-  let modo = "normal", base;
+(() => {   // Gestor de partidas: 5 slots por tipo (solo, multijugador y tablero). Cada aventura vive en su slot y se sobrescribe.
+  const N = 5, TIPOS_G = { solo: "Solo", coop: "Multijugador", normal: "Tablero" };
+  let modo = "solo", base, slots = [], antiguas = [];
   const abrirBD = () => base || (base = new Promise((ok, no) => {
     const r = indexedDB.open("tableroCosoPartidas", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("p", { keyPath: "id" });
@@ -33027,56 +33026,149 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const t = (await abrirBD()).transaction("p", "readwrite"), r = t.objectStore("p")[op](arg);
     return new Promise((ok, no) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); });
   };
-  const leer = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const invitado = () => typeof red !== "undefined" && red && red.rol === "invitado";
+  const parse = t => { try { return JSON.parse(t); } catch (e) { return null; } };
+  const de = tipo => slots.filter(p => p.tipo === tipo);
+  const libre = tipo => Array.from({ length: N }, (_, i) => i + 1).find(n => !de(tipo).some(p => p.slot === n));
+  const deRun = id => slots.find(p => p.partida === id);
+  const avisarFallo = e => { console.error(e); if (!window.slotFallo) { window.slotFallo = true; log("⚠️ No se pudo escribir el slot. Usa «Guardar en archivo» para no perder el progreso.", true); } };
+  const escribir = p => { slots = slots.filter(x => x.id !== p.id).concat(p); return bd("put", p).then(() => { window.slotFallo = false; }); };
+  const borrar = id => { slots = slots.filter(x => x.id !== id); antiguas = antiguas.filter(x => x.id !== id); return bd("delete", id); };
 
-  // La partida actual de un modo, como texto, con un resumen para la lista
-  function actual(m) {
-    if (m === "rogue") {
-      if (estado.dpGame?.mode === "rogue") dpRogueAutoSave();
-      const s = JSON.parse(dpCopias.get(dpEsCoop(estado) ? dpCoopSaveKey : dpRogueSaveKey) || "null"), g = s?.state?.dpGame;
-      if (!g || g.rogueOver) return null;
-      const equipo = s.state.tokens.filter(t => t.dpGameId === g.id && !t.dpCpu).map(t => t.nombre).join(", ");
-      return { info: `Piso ${g.floor || 1} · ${equipo}${dpEsCoop(s.state) ? " · 👥 " + dpNombresCoop(s.state) : ""}`, piso: g.floor, datos: JSON.stringify(s) };
+  function ficha(s) {   // resumen de una aventura
+    const g = s.state.dpGame, equipo = s.state.tokens.filter(t => t.dpGameId === g.id && !t.dpCpu).map(t => t.nombre).join(", ");
+    return { partida: g.id, piso: g.floor || 1, info: `${equipo}${dpEsCoop(s.state) ? " · 👥 " + dpNombresCoop(s.state) : ""}` };
+  }
+  // Escribe una aventura en SU slot; si es nueva, ocupa el primero libre. Devuelve null si no queda sitio.
+  function ponerAventura(s, datos, coop, destino) {
+    let p = deRun(s.state.dpGame.id);
+    const tipo = coop || p?.tipo === "coop" ? "coop" : "solo";
+    if (!p || p.tipo !== tipo) {
+      const n = destino || libre(tipo);
+      if (n) { if (p) borrar(p.id).catch(avisarFallo); p = { id: `slot-${tipo}-${n}`, slot: n, tipo, modo: "rogue", nombre: p?.nombre || `Aventura ${n}` }; }
+      else if (!p) return null;
     }
+    const nuevo = { ...p, ...ficha(s), datos, fecha: Date.now() };
+    escribir(nuevo).catch(avisarFallo);
+    return nuevo;
+  }
+
+  const listo = (async () => {
+    const todo = await bd("getAll");
+    slots = todo.filter(p => p.tipo); antiguas = todo.filter(p => !p.tipo).sort((a, b) => b.fecha - a.fecha);
+    await new Promise(ok => setTimeout(ok, 800));           // las copias grandes del navegador tardan en leerse
+    for (const k of [dpRogueSaveKey, dpCoopSaveKey]) {       // la aventura que ya estaba autoguardada entra en un slot
+      const t = dpCopias.get(k), s = parse(t);
+      if (s?.state?.dpGame && !s.state.dpGame.rogueOver && !deRun(s.state.dpGame.id)) ponerAventura(s, t, k === dpCoopSaveKey);
+    }
+    let migrado = false; try { migrado = !!localStorage.getItem("tableroSlotsV1"); } catch (e) {}
+    if (migrado) return;
+    for (const v of [...antiguas]) {                          // guardados del sistema anterior: a los slots libres, lo demás se conserva aparte
+      const d = parse(v.datos);
+      if (v.modo === "rogue") {
+        if (!d?.state?.dpGame || d.state.dpGame.rogueOver || deRun(d.state.dpGame.id)) continue;
+        const p = ponerAventura(d, v.datos, dpEsCoop(d.state)); if (!p) continue;
+        if (!v.auto) escribir({ ...p, nombre: v.nombre }).catch(avisarFallo);
+      } else {
+        const n = libre("normal"); if (v.auto || !n) continue;
+        await escribir({ ...v, id: `slot-normal-${n}`, slot: n, tipo: "normal" });
+      }
+      await borrar(v.id);
+    }
+    try { localStorage.setItem("tableroSlotsV1", "1"); } catch (e) {}
+  })().catch(avisarFallo);
+
+  // Autoguardado: cada cambio de la aventura sobrescribe su slot; al terminar, el slot queda libre
+  const autoBase = dpRogueAutoSave;
+  dpRogueAutoSave = function () {
+    const r = autoBase.apply(this, arguments), g = estado.dpGame;
+    if (g?.mode !== "rogue" || invitado() || location.hash.startsWith("#vista")) return r;
+    const coop = dpRogueCoopNueva || dpEsCoop(estado), fin = g.rogueOver, id = g.id;
+    const s = { state: estado, dpBattle: dpBattle || null, dpPending: dpPending || null, tab: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p || "pokemon", savedAt: Date.now() };
+    const datos = JSON.stringify(s), copia = parse(datos);
+    listo.then(() => { if (fin) { const p = deRun(id); if (p) borrar(p.id).catch(avisarFallo); } else ponerAventura(copia, datos, coop); });
+    return r;
+  };
+  window.dpSlotLibre = coop => !!libre(coop ? "coop" : "solo");
+
+  // Archivo propio de la aventura roguelike (independiente de partida.json)
+  function bajar(texto, nombre) {
+    const url = URL.createObjectURL(new Blob([texto], { type: "application/json" })), a = document.createElement("a");
+    a.href = url; a.download = nombre.replace(/[\\/:*?"<>|]/g, "-"); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const archivoAventura = s => JSON.stringify({ formato: "aventura-roguelike", version: 1, ...s, rogueMeta: dpRogueMeta() });
+  function descargarAventura(coop) {
+    if (invitado()) return alert("Solo el anfitrión puede guardar la aventura.");
+    const enRogue = estado.dpGame?.mode === "rogue";
+    const s = enRogue ? { state: estado, dpBattle: dpBattle || null, dpPending: dpPending || null, tab: "pokemon", savedAt: Date.now() }
+      : parse(dpCopias.get(coop === true ? dpCoopSaveKey : dpRogueSaveKey));
+    const g = s?.state?.dpGame;
+    if (!g || g.rogueOver) return alert("No hay ninguna aventura en marcha que guardar.");
+    const nombre = `aventura-roguelike_piso-${g.floor || 1}_${new Date().toISOString().slice(0, 10)}.json`;
+    bajar(archivoAventura(s), nombre);
+    log(`📤 Aventura guardada en el archivo ${esc(nombre)}.`, true);
+  }
+  const esAventura = d => d?.state?.dpGame?.mode === "rogue" && Array.isArray(d.state.tokens) && Array.isArray(d.state.tableros);
+  async function cargarAventura(f, destino, tipo) {   // con destino solo se guarda en ese slot; sin él, además se juega
+    if (invitado()) return alert("Solo el anfitrión puede cargar partidas.");
+    try {
+      await listo;
+      const datos = await f.text(), d = parse(datos);
+      if (!esAventura(d)) throw new Error("no es un archivo de aventura roguelike");
+      if (d.state.dpGame.rogueOver) throw new Error("esa aventura ya había terminado");
+      if (estado.dpGame?.mode === "rogue") dpRogueAutoSave();
+      await listo;
+      const previa = deRun(d.state.dpGame.id), coop = tipo ? tipo === "coop" : dpEsCoop(d.state);
+      if (previa && !await uiConfirmar(`Esta aventura ya está en «${previa.nombre}». ¿Sobrescribirla con la del archivo?`)) return;
+      if (!previa && !libre(coop ? "coop" : "solo")) throw new Error(`los ${N} slots de ${coop ? "multijugador" : "solo"} están llenos; borra uno`);
+      const p = ponerAventura(d, datos, coop, destino);
+      dpRogueMetaImportar(parse(datos));
+      if (destino) return pintar();
+      jugar(p);
+    } catch (e) { alert("No se pudo cargar: " + (e?.message || e?.name || "archivo no válido")); }
+  }
+  function jugar(p) {
+    if (dlg.open) dlg.close();
+    if ($("dpDialog").open) $("dpDialog").close();
+    try { dpCopias.set(p.tipo === "coop" ? dpCoopSaveKey : dpRogueSaveKey, p.datos); } catch (e) { console.warn(e); }
+    dpRogueMetaImportar(parse(p.datos));
+    dpRogueLoad(p.datos);
+  }
+
+  function tablero() {   // la partida de tablero actual (en combate, la que quedó aparte)
     let d;
-    if (estado.dpGame) d = JSON.parse(dpCopias.get(dpReturnKey) || "null")?.state;     // en combate, la partida normal es la que quedó aparte
+    if (estado.dpGame) d = parse(dpCopias.get(dpReturnKey))?.state;
     else { sincVidasCaja(); d = exportable(); }
-    if (!d) return null;
-    const mapa = d.tableros?.find(x => x.id === d.tabAct)?.nombre || "";
-    return { info: `${d.tokens.length} fichas · ${mapa}`, datos: JSON.stringify(d) };
+    return d && { info: `${d.tokens.length} fichas · ${d.tableros?.find(x => x.id === d.tabAct)?.nombre || ""}`, datos: JSON.stringify(d) };
   }
-
-  const lista = async m => (await bd("getAll")).filter(p => p.modo === m).sort((a, b) => b.fecha - a.fecha);
-  async function meter(m, a, nombre, auto, id) {
-    await bd("put", { id: id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, modo: m, nombre, auto, fecha: Date.now(), info: a.info, piso: a.piso, datos: a.datos });
-    if (auto) for (const v of (await lista(m)).filter(p => p.auto).slice(MAX_COPIAS)) await bd("delete", v.id);
-  }
-  async function copia(m, motivo) {
-    const a = actual(m); if (!a) return;
-    const ultima = (await lista(m)).find(p => p.auto);
-    const sinHora = t => t?.replace(/,"savedAt":\d+/, "");
-    if (sinHora(ultima?.datos) !== sinHora(a.datos)) await meter(m, a, motivo, true);
-  }
-
   async function cargarRanura(p) {
     if (invitado()) return alert("Solo el anfitrión puede cargar partidas.");
-    if (!await uiConfirmar(`¿Cargar «${p.nombre}»? Antes se guardará una copia de lo que tienes ahora.`)) return;
-    try { await copia("normal", "Antes de cargar"); await copia("rogue", "Antes de cargar"); }
-    catch (e) { return alert("No se pudo hacer la copia de seguridad; no se ha cargado nada."); }
-    escribirGuardado(); dlg.close();
     if (p.modo === "rogue") {
-      try { dpCopias.set(dpEsCoop(JSON.parse(p.datos).state) ? dpCoopSaveKey : dpRogueSaveKey, p.datos); } catch (e) { return alert("No hay espacio para cargar la aventura."); }
-      if ($("dpDialog").open) $("dpDialog").close();
-      dpRogueMetaImportar(JSON.parse(p.datos));
-      return dpRogueLoad(p.datos);
+      if (estado.dpGame?.mode === "rogue") dpRogueAutoSave();   // la que dejas queda en su slot
+      if (!p.tipo) {   // guardado antiguo: necesita un slot
+        const d = parse(p.datos), coop = dpEsCoop(d.state);
+        if (!deRun(d.state.dpGame.id) && !libre(coop ? "coop" : "solo")) return alert("Borra antes un slot para recuperar esta partida.");
+        p = ponerAventura(d, p.datos, coop);
+      }
+      return jugar(p);
     }
+    if (!await uiConfirmar(`¿Cargar «${p.nombre}»? El tablero actual se sustituye: guárdalo antes en un slot si quieres conservarlo.`)) return;
+    escribirGuardado(); dlg.close();
     if ($("dpDialog").open) $("dpDialog").close();
     clearTimeout(dpCpuTimer); clearTimeout(saltoT); clearTimeout(finTurnoT); dpCpuTimer = saltoT = finTurnoT = 0;
     dpBattle = dpPending = null;
     dpCopias.remove(dpReturnKey);
-    await $("archivo").onchange({ target: { files: [new Blob([p.datos])], value: "" } });   // misma validación que Importar
+    await importarNormal({ target: { files: [new Blob([p.datos])], value: "" } });
     pintarClima(); pintarEquipos(); listarCrit(); listarCaja(); aplicarRolPestanas(); dibujar(); guardar();
+  }
+  async function eliminar(p) {
+    const aviso = p.tipo && p.modo === "rogue" ? " La aventura se dará por abandonada y cobrarás sus puntos." : "";
+    if (!await uiConfirmar(`¿Borrar «${p.nombre}»?${aviso}`)) return;
+    if (aviso) {
+      const s = parse(p.datos); if (s?.state?.dpGame) dpRoguePagarPuntos(s.state.dpGame);
+      for (const k of [dpRogueSaveKey, dpCoopSaveKey]) if (parse(dpCopias.get(k))?.state?.dpGame?.id === p.partida) dpCopias.remove(k);
+    }
+    await borrar(p.id);
   }
 
   const dlg = document.createElement("dialog");
@@ -33085,7 +33177,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   const css = document.createElement("style");
   css.textContent = `
 #gestorPartidas{--ac:#2fa36b;width:min(680px,95vw);max-height:90vh;padding:0;overflow:auto;border:2px solid var(--ac);border-radius:18px;background:#161a26;color:#eef0f7;box-shadow:0 24px 60px #000a}
-#gestorPartidas[data-modo=rogue]{--ac:#8b5cf6}
+#gestorPartidas[data-modo=solo]{--ac:#8b5cf6}#gestorPartidas[data-modo=coop]{--ac:#1597b8}
 #gestorPartidas::backdrop{background:#080a12cc}
 #gestorPartidas header{position:relative;padding:18px 20px 0;background:radial-gradient(circle at 85% 0,color-mix(in srgb,var(--ac) 55%,transparent),transparent 65%),#1d2233;border-bottom:3px solid var(--ac)}
 #gestorPartidas h2{margin:0;font-size:1.45rem}#gestorPartidas header p{margin:4px 0 14px;opacity:.75}
@@ -33109,169 +33201,106 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 #gestorPartidas .datos small{display:block;color:#c3cade;margin:2px 0 8px}
 #gestorPartidas .vacio{padding:18px;text-align:center;border:2px dashed #ffffff2b;border-radius:14px;opacity:.75}
 #gestorPartidas summary{cursor:pointer;margin-top:22px;font-weight:700}
-@media(max-width:520px){#gestorPartidas main{padding:14px 12px}#gestorPartidas .piso{width:46px;height:54px}}`;
+@media(max-width:520px){#gestorPartidas main{padding:14px 12px}#gestorPartidas .piso{width:46px;height:54px}}
+#gestorPartidas article.seguir{box-shadow:0 0 0 2px #f2c14e}
+#gestorPartidas article.vacio{padding:12px;text-align:left;opacity:1;background:none;border:2px dashed #ffffff2b}
+#gestorPartidas article.vacio .piso{background:#2a3147}
+#gestorPartidas article.vacio .datos b{display:block;margin-bottom:8px}`;
   document.head.appendChild(css);
 
   async function pintar() {
-    let ps;
-    try { ps = await lista(modo); } catch (e) { dlg.innerHTML = `<p>Este navegador no permite guardar ranuras. Usa Exportar e Importar.</p><button data-a="cerrar">Cerrar</button>`; return; }
-    const boton = (a, t, id, extra = "") => `<button type="button" data-a="${a}"${id ? ` data-id="${id}"` : ""} ${extra}>${t}</button>`;
-    const rogue = modo === "rogue";
-    const emblema = piso => `<div class="piso" aria-hidden="true">${rogue ? (piso ? `<small>Piso</small><b>${+piso}</b>` : "<b>🧭</b>") : "<b>🗺️</b>"}</div>`;
-    const tarjeta = p => `<article>${emblema(p.piso)}<div class="datos"><b>${esc(p.nombre)}</b><small>${new Date(p.fecha).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" })} · ${esc(p.info || "")}</small><div class="g">${boton("cargar", "▶ Cargar", p.id, 'class="principal"')}${p.auto ? boton("fijar", "📌 Conservar", p.id) : boton("pisar", "💾 Sobrescribir", p.id) + boton("nombre", "✏️ Renombrar", p.id)}${boton("bajar", "📤 Descargar", p.id)}${boton("borrar", "🗑️", p.id, `aria-label="Borrar" title="Borrar"`)}</div></div></article>`;
-    const mias = ps.filter(p => !p.auto), copias = ps.filter(p => p.auto);
-    let seguir = "";
-    if (rogue && estado.dpGame?.mode !== "rogue" && dpRogueSaveAvailable()) {
-      let st = null;
-      for (const k of [dpRogueSaveKey, dpCoopSaveKey]) try { const x = JSON.parse(dpCopias.get(k) || "null")?.state; if (x?.dpGame && !x.dpGame.rogueOver) { st = x; break; } } catch (e) {}
-      if (st) seguir = `<div class="seguir">${emblema(st.dpGame.floor || 1)}<div class="datos"><b>Tu última aventura</b><small>${esc(st.tokens.filter(t => t.dpGameId === st.dpGame.id && !t.dpCpu).map(t => t.nombre).join(", "))}</small></div>${boton("continuar", "▶ Continuar la última aventura", "", 'class="principal"')}</div>`;
-    }
-    const abiertas = dlg.querySelector("details")?.open ?? !mias.length;
+    await listo;
+    const boton = (a, t, extra = "") => `<button type="button" data-a="${a}" ${extra}>${t}</button>`;
+    const rogue = modo !== "normal", jugando = estado.dpGame?.mode === "rogue" ? estado.dpGame.id : null;
+    const reciente = de(modo).reduce((a, b) => !a || b.fecha > a.fecha ? b : a, null);
+    const emblema = (p, n) => `<div class="piso" aria-hidden="true">${p && rogue ? `<small>Piso</small><b>${+p.piso || 1}</b>` : `<small>Slot</small><b>${n}</b>`}</div>`;
+    const tarjeta = (p, n) => {
+      const id = `data-id="${p.id}"`, activa = jugando && p.partida === jugando;
+      return `<article${p === reciente ? ' class="seguir"' : ""}>${emblema(p, n)}<div class="datos"><b>${esc(p.nombre)}</b><small>${n !== "·" ? `Slot ${n} · ` : ""}${new Date(p.fecha).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" })} · ${esc(p.info || "")}</small><div class="g">${activa ? "<em>En juego, se guarda sola</em>" : boton("cargar", p === reciente && rogue ? "▶ Continuar" : "▶ Cargar", id + ' class="principal"')}${!rogue && p.tipo ? boton("pisar", "💾 Sobrescribir", id) : ""}${p.tipo ? boton("nombre", "✏️ Renombrar", id) : ""}${boton("bajar", "📤 Descargar", id)}${activa ? "" : boton("borrar", "🗑️", id + ' aria-label="Borrar" title="Borrar"')}</div></div></article>`;
+    };
+    const huecos = Array.from({ length: N }, (_, i) => {
+      const n = i + 1, p = de(modo).find(x => x.slot === n);
+      return p ? tarjeta(p, n) : `<article class="vacio">${emblema(null, n)}<div class="datos"><b>Slot ${n} libre</b><div class="g">${rogue ? "" : boton("nueva", "➕ Guardar aquí", `data-n="${n}"`)}${boton("subir", "📥 Importar archivo", `data-n="${n}"`)}</div></div></article>`;
+    }).join("");
+    const viejas = antiguas.filter(p => modo === "normal" ? p.modo === "normal" : p.modo === "rogue" && dpEsCoop(parse(p.datos)?.state) === (modo === "coop"));
     dlg.dataset.modo = modo;
     dlg.setAttribute("aria-label", "Mis partidas");
-    dlg.innerHTML = `<header>${boton("cerrar", "✖", "", 'class="x" aria-label="Cerrar"')}<h2>${rogue ? "🧭 Cargar aventura" : "🗺️ Cargar partida"}</h2><p>${rogue ? "Retoma tu ascenso donde lo dejaste" : "Tus tableros guardados"}</p><nav>${["normal", "rogue"].map(m => `<button type="button" data-a="modo" data-m="${m}" aria-pressed="${m === modo}">${m === "rogue" ? "Roguelike" : "Normal"}</button>`).join("")}</nav></header>
-      <main>${seguir}
-      <div class="g">${rogue ? boton("abrirarchivo", "📂 Cargar aventura de un archivo") + boton("exportar", "📤 Guardar aventura en archivo") : ""}${boton("subir", "📥 Añadir archivo a la lista")}</div>
-      <h3>Mis partidas</h3>
-      <div class="g"><input type="text" placeholder="Nombre de la partida" aria-label="Nombre de la partida" maxlength="60">${boton("nueva", "➕ Guardar la actual")}</div>
-      ${mias.map(tarjeta).join("") || `<p class="vacio">Aún no tienes partidas guardadas. Escribe un nombre y pulsa «Guardar la actual» durante una ${rogue ? "aventura" : "partida"}.</p>`}
-      <details${abiertas ? " open" : ""}><summary>Copias automáticas (${copias.length} de ${MAX_COPIAS})</summary>${copias.map(tarjeta).join("") || `<p class="vacio">Se crean solas mientras juegas.</p>`}</details></main>`;
+    dlg.innerHTML = `<header>${boton("cerrar", "✖", 'class="x" aria-label="Cerrar"')}<h2>${rogue ? "🧭 Cargar aventura" : "🗺️ Cargar tablero"}</h2><p>${rogue ? `Cada aventura ocupa un slot y se sobrescribe sola · ${de(modo).length} de ${N} ocupados` : `${de(modo).length} de ${N} slots ocupados`}</p><nav>${Object.entries(TIPOS_G).map(([m, t]) => boton("modo", t, `data-m="${m}" aria-pressed="${m === modo}"`)).join("")}</nav></header>
+      <main>${rogue ? `<div class="g">${boton("abrirarchivo", "📂 Cargar aventura de un archivo")}${boton("exportar", "📤 Guardar aventura en archivo")}</div>` : ""}${huecos}
+      ${viejas.length ? `<details><summary>Partidas del sistema anterior (${viejas.length})</summary>${viejas.map(p => tarjeta(p, "·")).join("")}</details>` : ""}</main>`;
   }
 
+  let destino = 0;
   dlg.addEventListener("click", async e => {
     const b = e.target.closest("[data-a]"); if (!b) return;
-    const a = b.dataset.a;
+    const a = b.dataset.a, n = +b.dataset.n || 0;
     try {
       if (a === "cerrar") return dlg.close();
       if (a === "modo") modo = b.dataset.m;
-      if (a === "subir") return archivo.click();
-      if (a === "exportar") return descargarAventura();
-      if (a === "continuar") { dlg.close(); if ($("dpDialog").open) $("dpDialog").close(); return dpRogueLoad(); }
-      if (a === "abrirarchivo") return entrada.click();
-      const p = b.dataset.id && await bd("get", b.dataset.id), campo = dlg.querySelector("input"), texto = campo?.value.trim();
+      if (a === "exportar") return descargarAventura(modo === "coop");
+      if (a === "abrirarchivo") { destino = 0; return entrada.click(); }
+      if (a === "subir") { destino = n; return entrada.click(); }
+      const p = slots.concat(antiguas).find(x => x.id === b.dataset.id);
       if (a === "nueva" || a === "pisar") {
-        const d = actual(modo);
-        if (!d) return alert(modo === "rogue" ? "No hay ninguna aventura en marcha." : "No hay partida normal que guardar.");
-        if (a === "pisar" && !await uiConfirmar(`¿Sustituir «${p.nombre}» por la partida actual?`)) return;
-        await meter(modo, d, p ? p.nombre : texto || `Partida del ${new Date().toLocaleDateString("es-ES")}`, false, p?.id);
+        const d = tablero();
+        if (!d) return alert("No hay partida de tablero que guardar.");
+        if (a === "pisar" && !await uiConfirmar(`¿Sobrescribir «${p.nombre}» con el tablero actual?`)) return;
+        const s = p || { id: `slot-normal-${n}`, slot: n, tipo: "normal", modo: "normal", nombre: `Tablero ${n}` };
+        await escribir({ ...s, ...d, fecha: Date.now() });
       }
-      if (a === "cargar") return cargarRanura(p);
-      if (a === "fijar") await bd("put", { ...p, auto: false });
-      if (a === "nombre") {
-        if (!texto) { campo.focus(); campo.placeholder = "Escribe aquí el nombre nuevo y pulsa Renombrar"; return; }
-        await bd("put", { ...p, nombre: texto });
+      if (a === "cargar") return await cargarRanura(p);
+      if (a === "nombre") {   // se edita en la propia tarjeta
+        const t = b.closest(".datos").querySelector("b"), i = document.createElement("input");
+        i.type = "text"; i.value = p.nombre; i.maxLength = 60; i.setAttribute("aria-label", "Nombre nuevo (Intro para guardar)");
+        i.onkeydown = ev => { if (ev.key === "Enter") i.blur(); };
+        i.onblur = () => { const actual = slots.find(x => x.id === p.id); if (actual && i.value.trim()) escribir({ ...actual, nombre: i.value.trim() }).catch(avisarFallo); pintar(); };
+        t.replaceWith(i); return i.select();
       }
-      if (a === "borrar") { if (!await uiConfirmar(`¿Borrar «${p.nombre}»?`)) return; await bd("delete", p.id); }
-      if (a === "bajar") {
-        const url = URL.createObjectURL(new Blob([p.datos], { type: "application/json" })), l = document.createElement("a");
-        l.href = url; l.download = `${p.nombre.replace(/[\\/:*?"<>|]/g, "-")}.json`; l.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-        return;
-      }
+      if (a === "borrar") await eliminar(p);
+      if (a === "bajar") return bajar(p.modo === "rogue" ? archivoAventura(parse(p.datos)) : p.datos, `${p.nombre}.json`);
       pintar();
     } catch (err) { alert("No se pudo completar: " + (err?.message || err?.name || "error de almacenamiento")); }
   });
 
-  const archivo = document.createElement("input");
-  archivo.type = "file"; archivo.accept = ".json"; archivo.hidden = true; document.body.appendChild(archivo);
-  archivo.onchange = async () => {
-    const f = archivo.files[0]; if (!f) return;
-    try {
-      const datos = await f.text(), d = JSON.parse(datos), g = d?.state?.dpGame;
-      if (g?.mode === "rogue" && Array.isArray(d.state.tokens)) modo = "rogue";
-      else if (Array.isArray(d?.tokens) && !d.dpGame) modo = "normal";
-      else throw new Error("no es una partida válida");
-      await meter(modo, { datos, info: "Importada de archivo" }, f.name.replace(/\.json$/i, ""), false);
-      pintar();
-    } catch (e) { alert("No se pudo importar: " + e.message); }
-    archivo.value = "";
-  };
-
-  async function abrir(m) {
-    modo = m || (estado.dpGame?.mode === "rogue" ? "rogue" : "normal");
-    await pintar(); if (!dlg.open) dlg.showModal();
-  }
-
-  window.copiarAventuraActual = motivo => copia("rogue", motivo);
-  $("btnModoRogueCargar").onclick = () => invitado() ? alert("Solo el anfitrión puede cargar partidas.") : abrir("rogue");
-
-  // Archivo propio de la aventura roguelike (independiente de partida.json)
-  function descargarAventura() {
-    if (invitado()) return alert("Solo el anfitrión puede guardar la aventura.");
-    const enRogue = estado.dpGame?.mode === "rogue";
-    if (enRogue) dpRogueAutoSave();
-    let s = null;
-    try {
-      // en marcha: se toma lo que hay en pantalla, aunque el almacenamiento del navegador esté lleno
-      s = enRogue ? { state: estado, dpBattle: dpBattle || null, dpPending: dpPending || null, tab: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p || "pokemon", savedAt: Date.now() }
-        : JSON.parse(dpCopias.get(dpRogueSaveKey) || dpCopias.get(dpCoopSaveKey) || "null");
-    } catch (e) {}
-    const g = s?.state?.dpGame;
-    if (!g || g.rogueOver) return alert("No hay ninguna aventura en marcha que guardar.");
-    const f = new Date(), dos = n => String(n).padStart(2, "0");
-    const nombre = `aventura-roguelike_piso-${g.floor || 1}_${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}_${dos(f.getHours())}${dos(f.getMinutes())}.json`;
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ formato: "aventura-roguelike", version: 1, ...s, rogueMeta: dpRogueMeta() })], { type: "application/json" })), a = document.createElement("a");
-    a.href = url; a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    log(`📤 Aventura guardada en el archivo ${esc(nombre)}.`, true);
-  }
-  const esAventura = d => d?.state?.dpGame?.mode === "rogue" && Array.isArray(d.state.tokens) && Array.isArray(d.state.tableros);
-  async function cargarAventura(f) {
-    if (invitado()) return alert("Solo el anfitrión puede cargar partidas.");
-    try {
-      const datos = await f.text(), d = JSON.parse(datos);
-      if (!esAventura(d)) throw new Error("no es un archivo de aventura roguelike");
-      if (d.state.dpGame.rogueOver) throw new Error("esa aventura ya había terminado");
-      if (!await uiConfirmar(`¿Cargar la aventura del piso ${d.state.dpGame.floor || 1}? Sustituirá a la aventura autoguardada (antes se hace una copia).`)) return;
-      if (estado.dpGame?.mode === "rogue") dpRogueAutoSave();
-      for (const k of [dpRogueSaveKey, dpCoopSaveKey]) {   // copia de los dos huecos: en solitario y con amigos
-        const t = dpCopias.get(k); if (!t) continue;
-        const g = JSON.parse(t).state?.dpGame;
-        if (g && !g.rogueOver) await meter("rogue", { datos: t, info: `Piso ${g.floor || 1}`, piso: g.floor }, "Antes de cargar archivo", true);
-      }
-      if (dlg.open) dlg.close();
-      if ($("dpDialog").open) $("dpDialog").close();
-      dpRogueMetaImportar(JSON.parse(datos));
-      try { dpCopias.set(dpEsCoop(d.state) ? dpCoopSaveKey : dpRogueSaveKey, datos); } catch (e) { console.warn(e); }
-      dpRogueLoad(datos);
-    } catch (e) { alert("No se pudo cargar: " + (e?.message || e?.name || "archivo no válido")); }
-  }
   const entrada = document.createElement("input");
   entrada.type = "file"; entrada.accept = ".json"; entrada.hidden = true; document.body.appendChild(entrada);
-  entrada.onchange = () => { const f = entrada.files[0]; entrada.value = ""; if (f) cargarAventura(f); };
-  $("btnRogueFile").onclick = descargarAventura;
-  const importarNormal = $("archivo").onchange;           // «Importar» también reconoce archivos de aventura
-  $("archivo").onchange = async e => {
-    const f = e.target.files[0];
-    let d = null; try { d = JSON.parse(await f.text()); } catch (_) {}
-    if (!esAventura(d)) return importarNormal(e);
-    e.target.value = ""; await cargarAventura(f);
+  entrada.onchange = async () => {
+    const f = entrada.files[0]; entrada.value = ""; if (!f) return;
+    if (modo !== "normal") return cargarAventura(f, destino, destino ? modo : null);
+    try {
+      const datos = await f.text(), d = parse(datos);
+      if (!Array.isArray(d?.tokens) || d.dpGame) throw new Error("no es una partida de tablero");
+      await escribir({ id: `slot-normal-${destino}`, slot: destino, tipo: "normal", modo: "normal", nombre: f.name.replace(/\.json$/i, ""), info: "Importada de archivo", datos, fecha: Date.now() });
+      pintar();
+    } catch (e) { alert("No se pudo importar: " + e.message); }
   };
 
-  // Accesos: pestañas Guardado y Ajustes, «Cargar partida» del roguelike y Ctrl+S
+  const importarNormal = $("archivo").onchange;           // «Importar» también reconoce archivos de aventura
+  $("archivo").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (!esAventura(parse(await f.text()))) return importarNormal(e);
+    e.target.value = ""; await cargarAventura(f);
+  };
+  $("btnRogueFile").onclick = () => descargarAventura();
+
+  async function abrir(m) {
+    modo = m || (estado.dpGame?.mode === "rogue" ? (dpEsCoop(estado) ? "coop" : "solo") : "normal");
+    await pintar(); if (!dlg.open) dlg.showModal();
+  }
+  $("btnModoRogueCargar").onclick = () => invitado() ? alert("Solo el anfitrión puede cargar partidas.") : abrir("solo");
   for (const p of ["guardado", "ajustes"]) {
     const sec = document.querySelector(`.pestana[data-p="${p}"]`); if (!sec) continue;
     const b = document.createElement("button"); b.type = "button"; b.textContent = "💾 Mis partidas"; b.style.width = "100%"; b.onclick = () => abrir();
     sec.prepend(b);
   }
-  $("btnRogueLoadSettings").onclick = () => abrir("rogue");
+  $("btnRogueLoadSettings").onclick = () => abrir();
   $("btnRogueLoadSettings").disabled = false;
   document.addEventListener("click", e => {
-    if (e.target.closest?.("[data-dp-rogue-load]")) { e.stopPropagation(); $("dpDialog").close(); abrir("rogue"); }
+    if (e.target.closest?.("[data-dp-rogue-load]")) { e.stopPropagation(); $("dpDialog").close(); abrir("solo"); }
   }, true);
-  $("btnReset").addEventListener("click", () => { copia("normal", "Antes de vaciar").catch(() => {}); }, true);
   addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !invitado()) { e.preventDefault(); abrir(); }
   });
-
-  // Copias automáticas: cada 5 minutos y en cada piso nuevo del roguelike
-  let antes = Date.now(), piso = 0;
-  setInterval(() => {
-    if (invitado() || location.hash.startsWith("#vista")) return;
-    const g = estado.dpGame, nuevo = g?.mode === "rogue" && !g.rogueOver && g.floor !== piso;
-    if (nuevo) { piso = g.floor; copia("rogue", `Piso ${piso}`).catch(() => {}); }
-    if (Date.now() - antes < CADA) return;
-    antes = Date.now();
-    copia(g?.mode === "rogue" ? "rogue" : "normal", "Copia automática").catch(() => {});
-  }, 10000);
 })();
 </script>
 
