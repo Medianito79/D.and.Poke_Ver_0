@@ -21382,8 +21382,8 @@ function aplicarRolPestanas() {
   if (botonMas) botonMas.hidden = !masDisponible;
   $("dpExit").hidden = !enDuelo;
   const rogueSettings = $("dpRogueSaveSettings");
-  if (rogueSettings) rogueSettings.hidden = !(estado && estado.dpGame && estado.dpGame.mode === "rogue");
-  $("btnRogueSaveSettings").hidden = !(estado && estado.dpGame && estado.dpGame.mode === "rogue");
+  if (rogueSettings) rogueSettings.hidden = inv || !(estado && estado.dpGame && estado.dpGame.mode === "rogue");
+  $("btnRogueSaveSettings").hidden = inv || !(estado && estado.dpGame && estado.dpGame.mode === "rogue");
   dpRogueVerAbandonar();
   const rogueLoad = $("btnRogueLoadSettings");
   if (rogueLoad && typeof dpRogueSaveAvailable === "function") rogueLoad.disabled = !dpRogueSaveAvailable();
@@ -22107,7 +22107,7 @@ function redEnvolver(c) {
     if (m.t === "estado") ultimoEstado = m;
     entrada = entrada.then(async () => {
       if (m.t === "img") return void recibidas.set(m.k, String(m.d));
-      if (m.z) {
+      if (m.z === 1 && m.s && typeof m.s !== "string") {   // solo si el texto llega en binario: otros mensajes usan «z» para otra cosa
         m.s = await redFlujo(m.s, DecompressionStream).text();
         if (m.b && typeof m.b !== "string") m.b = await redFlujo(m.b, DecompressionStream).text();
       }
@@ -29696,6 +29696,47 @@ function dpRogueBajasNuzlocke(game) {
     log(`💀 ${esc(m.name)} ha caído y no volverá.`, true);
   });
 }
+// Botín de una victoria. En multijugador se llama una vez por jugador, con su equipo, sus reliquias y su cartera.
+function dpRogueBotinReliquia(game) {
+  if (game.floor % 5 === 0) dpRogueDarReliquia(game);
+}
+function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
+  const quien = window.mpQuien ? window.mpQuien() : "";
+  if (dpRogueTiene("lazo")) dpRogueSubirIVEquipo(game, 1);
+  const equipo = dpRogueMembers(game), caidos = equipo.filter(m => m.hp <= 0);
+  if (dpRogueTiene("botiquin") && caidos.length) {
+    const t = dpRogueFindMember(game, caidos[0]);
+    if (t) { t.vida = Math.ceil(caidos[0].maxHp / 4); log(`⛑️ El botiquín levanta a ${esc(caidos[0].name)}.`, true); }
+  }
+  const bonus = Math.min(100, game.racha * 20) * (dpRogueTiene("cuaderno") ? 2 : 1), interes = dpRogueTiene("hucha") ? Math.min(100, Math.floor((game.monedas || 0) / 10)) : 0;
+  const paga = Math.round((50 + game.floor * 10) * (dpRogueTiene("moneda") ? 1.5 : 1) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro")) * (dpRogueTiene("medalla") && game.floor % 5 === 0 ? 2 : 1)) + bonus + interes;
+  if (bonus) log(`${quien}🔥 Racha sin bajas x${game.racha}: +${bonus} monedas.`, true);
+  const extraOro = rapido + botin + (dpRogueTiene("cofrecito") ? 40 : 0);
+  if (extraOro) { game.monedas = (game.monedas || 0) + extraOro; log(`${quien}💎 Botín extra: +${extraOro} monedas.`, true); }
+  const mochila = ocInv("rogue");
+  for (let i = dpRogueModo("sinObjetos") ? 0 : (game.floor % 10 === 0 ? 3 : 1) + (dpRogueTiene("iman") ? 1 : 0); i > 0; i--) {
+    const o = dpRogueElegir(["Poción", "Superpoción", "Antídoto", "Antiparalizar", "Antiquemar", "Despertar", "Cura total", "X Ataque", "X Ataque esp.", "X Velocidad", "Directo", ...(game.floor > 6 ? ["Hiperpoción", "Restaurar todo"] : [])]);
+    mochila[o] = (mochila[o] || 0) + 1;
+    log(`${quien}🎒 Encuentras <b>${o}</b>.`, true);
+  }
+  game.monedas = (game.monedas || 0) + paga;
+  if (equipo.some(x => { const o = dpRogueFindMember(game, x); return o && o.f && String(o.f.hab || "").toLowerCase() === "recogida"; })) {
+    const mas = Math.round(paga * 0.2);
+    game.monedas += mas;
+    log(`${quien}🧺 Recogida: +${mas} monedas.`, true);
+  }
+  if (esp) {                                              // extra por cada estado especial vencido
+    const extra = esp * (40 + game.floor * 3);
+    game.monedas += extra;
+    log(`${quien}⭐ Botín por estados especiales (${esp}): +${extra} monedas.`, true);
+    for (let i = 0; i < esp && !dpRogueModo("sinObjetos"); i++) {
+      const o = dpRogueElegir(Math.random() < 0.2 ? ["Restaurar todo"] : ["Superpoción", "Cura total", "X Ataque", "X Velocidad"]);
+      mochila[o] = (mochila[o] || 0) + 1;
+      log(`${quien}⭐ Botín extra: <b>${o}</b>.`, true);
+    }
+  }
+  log(`${quien}💰 Ganas ${paga} monedas.`, true);
+}
 function dpComprobarResultado() {
   const game = estado.dpGame;
   if (!game) return false;
@@ -29709,56 +29750,14 @@ function dpComprobarResultado() {
   if (game.mode === "rogue" && playerCanContinue && !cpuCanContinue) {
     game.result = `¡Nivel ${game.floor} superado!`;
     dpRogueDarXp(game);
-    if (game.floor % 10 === 0 || game.floor % 5 === 0) {
-      const libres = dpRogueReliquiasLibres(game);
-      if (libres.length) {
-        const id = dpRogueElegir(libres);
-        (game.reliquias ||= []).push(id);
-        log(`🏺 Consigues <b>${DP_ROGUE_RELIQUIAS[id].n}</b>: ${DP_ROGUE_RELIQUIAS[id].d}`, true);
-      }
-    }
+    dpRogueBotinReliquia(game);
     const huboBajas = dpRogueMembers(game).some(m => m.hp <= 0);
     if (dpRogueModo("nuzlocke")) dpRogueBajasNuzlocke(game);
-    if (!(window.mpPremiosPropios && window.mpPremiosPropios()) && dpRogueTiene("lazo")) dpRogueSubirIVEquipo(game, 1);
-    const mut = DP_ROGUE_MUTADORES[game.mutador], equipo = dpRogueMembers(game), caidos = equipo.filter(m => m.hp <= 0);
     game.racha = huboBajas ? 0 : (game.racha || 0) + 1;
-    if (!(window.mpPremiosPropios && window.mpPremiosPropios()) && dpRogueTiene("botiquin") && caidos.length) {
-      const t = dpRogueFindMember(game, caidos[0]);
-      if (t) { t.vida = Math.ceil(caidos[0].maxHp / 4); log(`⛑️ El botiquín levanta a ${esc(caidos[0].name)}.`, true); }
-    }
-    const bonus = Math.min(100, game.racha * 20) * (dpRogueTiene("cuaderno") ? 2 : 1), interes = dpRogueTiene("hucha") ? Math.min(100, Math.floor((game.monedas || 0) / 10)) : 0;
-    const paga = Math.round((50 + game.floor * 10) * (dpRogueTiene("moneda") ? 1.5 : 1) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro")) * (dpRogueTiene("medalla") && game.floor % 5 === 0 ? 2 : 1)) + bonus + interes;
-    if (bonus) log(`🔥 Racha sin bajas x${game.racha}: +${bonus} monedas.`, true);
-    delete game.mutador;
-    const rapido = game.rondas > 0 && game.rondas <= 3 ? 60 : 0;
-    if (rapido) log("⚡ Victoria rápida.", true);
-    const extraOro = rapido + (game.botin || 0) + (!window.mpPremiosPropios?.() && dpRogueTiene("cofrecito") ? 40 : 0);
-    if (extraOro) { game.monedas = (game.monedas || 0) + extraOro; game.botin = 0; log(`💎 Botín extra: +${extraOro} monedas.`, true); }
-    const mochila = ocInv("rogue");
-    for (let i = dpRogueModo("sinObjetos") ? 0 : (game.floor % 10 === 0 ? 3 : 1) + (dpRogueTiene("iman") ? 1 : 0); i > 0; i--) {
-      const o = dpRogueElegir(["Poción", "Superpoción", "Antídoto", "Antiparalizar", "Antiquemar", "Despertar", "Cura total", "X Ataque", "X Ataque esp.", "X Velocidad", "Directo", ...(game.floor > 6 ? ["Hiperpoción", "Restaurar todo"] : [])]);
-      mochila[o] = (mochila[o] || 0) + 1;
-      log(`🎒 Encuentras <b>${o}</b>.`, true);
-    }
-    game.monedas = (game.monedas || 0) + paga;
-    const recoge = equipo.some(x => { const o = dpRogueFindMember(game, x); return o && o.f && String(o.f.hab || "").toLowerCase() === "recogida"; });
-    if (recoge) {
-      const mas = Math.round(paga * 0.2);
-      game.monedas += mas;
-      log(`🧺 Recogida: +${mas} monedas.`, true);
-    }
-    if (game.botinEsp) {                                    // extra por cada estado especial vencido
-      const extra = game.botinEsp * (40 + game.floor * 3);
-      game.monedas += extra;
-      log(`⭐ Botín por estados especiales (${game.botinEsp}): +${extra} monedas.`, true);
-      for (let i = 0; i < game.botinEsp && !dpRogueModo("sinObjetos"); i++) {
-        const raro = Math.random() < 0.2, o = dpRogueElegir(raro ? ["Restaurar todo"] : ["Superpoción", "Cura total", "X Ataque", "X Velocidad"]);
-        mochila[o] = (mochila[o] || 0) + 1;
-        log(`⭐ Botín extra: <b>${o}</b>.`, true);
-      }
-      delete game.botinEsp;
-    }
-    log(`💰 Ganas ${paga} monedas.`, true);
+    const datos = { mut: DP_ROGUE_MUTADORES[game.mutador], rapido: game.rondas > 0 && game.rondas <= 3 ? 60 : 0, botin: game.botin || 0, esp: game.botinEsp || 0 };
+    delete game.mutador; delete game.botinEsp; game.botin = 0;
+    if (datos.rapido) log("⚡ Victoria rápida.", true);
+    dpRogueCobrar(game, datos);
     game.awaitingReward = true;
     game.mejorasQuedan = DP_ROGUE_MEJORAS + (game.vale || 0); delete game.premioRonda; delete game.vale;
     game.rewardChoices = dpRogueRewards(game);
@@ -30537,7 +30536,8 @@ function dpStartRogue(elegidos) {
   $("dpBody").innerHTML = `<section><p class="dp-note"><b>⚙️ ${esc(dpRogueResumenModos(dpRogueModos))}</b></p><p class="dp-note">Selecciona la habilidad y los 3 movimientos con los que empezará cada Pokémon. Podrás aprender más como recompensas o al subir de nivel. Cuando un Pokémon pueda evolucionar, tú decides.</p>
     <div class="dp-starter-team">${player.map((mon, member) => {
       const c = CRIT[mon.ci], defaults = mon.mv.filter(Boolean).slice(0, 3), moves = dpRogueAvailableMoves(mon.ci, mon.level + 1, 1);
-      return `<section class="dp-starter-card" style="${estiloTipos(c.t)}">${dpRogueSprite(mon.ci)}<h3>${esc(mon.nick || c.n)}</h3>${dpTiposChips(c.t)}<div class="dp-move-picks">${Array.from({ length: 3 }, (_, slot) => {
+      const huecos = Math.min(3, new Set(moves.map(m => m.n)).size);   // algunos solo saben 1 o 2 movimientos a este nivel
+      return `<section class="dp-starter-card" style="${estiloTipos(c.t)}">${dpRogueSprite(mon.ci)}<h3>${esc(mon.nick || c.n)}</h3>${dpTiposChips(c.t)}<div class="dp-move-picks">${Array.from({ length: huecos }, (_, slot) => {
         const selected = defaults[slot] || (moves[slot] && moves[slot].n);
         return `<label>Movimiento ${slot + 1}<select data-dp-rogue-start-member="${member}">${moves.map(move => dpRogueMoveOption(move, move.n === selected)).join("")}</select></label>`;
       }).join("")}<label>Habilidad<select data-dp-rogue-start-hab="${member}">${dpRogueHabs(mon.ci).map(h => `<option value="${esc(h)}"${h === mon.ficha.hab ? " selected" : ""}>${esc(h)}${dpRogueHabOculta(mon.ci, h) ? " (oculta)" : ""}</option>`).join("")}</select><small>${esc(dpRogueHabDesc(mon.ficha.hab))}</small></label></div></section>`;
@@ -30554,9 +30554,10 @@ function dpBeginRogue(zona) {
   for (let member = 0; !zona && member < player.length; member++) {
     const mon = player[member], selects = [...$("dpBody").querySelectorAll(`[data-dp-rogue-start-member="${member}"]`)],
       moves = selects.map(select => select.value), available = new Set(dpRogueAvailableMoves(mon.ci, mon.level + 1, 1).map(move => move.n));
-    if (moves.length !== 3 || moves.some(move => !available.has(move)) || new Set(moves).size !== 3)
-      return alert(`Elige tres movimientos distintos para ${CRIT[mon.ci].n}.`);
-    mon.mv = [...moves, "", "", ""];
+    const huecos = Math.min(3, available.size);
+    if (moves.length !== huecos || moves.some(move => !available.has(move)) || new Set(moves).size !== huecos)
+      return alert(`Elige movimientos distintos para ${CRIT[mon.ci].n}.`);
+    mon.mv = [...moves, "", "", "", "", "", ""].slice(0, 6);
     mon.ficha.mv = mon.mv.slice();
     const elegidaHab = $("dpBody").querySelector(`[data-dp-rogue-start-hab="${member}"]`)?.value;
     if (elegidaHab) mon.ficha.hab = elegidaHab;
@@ -35678,6 +35679,17 @@ function sonarParalisis() { AUDIO_PARALISIS.currentTime = 0; AUDIO_PARALISIS.pla
     });
     return cambio;
   }
+  function reforzar() {                       // rivales más fuertes: conservan la proporción de PS con la que salían
+    const g = estado.dpGame, c = datos(); let cambio = false;
+    if (c.jugs.length) estado.tokens.filter(t => t.dpGameId === g.id && t.dpCpu && !t.f.dpDuro).forEach(t => {
+      const parte = t.vidaMax ? t.vida / t.vidaMax : 1;
+      t.f.dpDuro = true;
+      t.f.nivel = Math.min(100, Math.round(Number(t.f.nivel) * (1 + 0.15 * c.jugs.length)));
+      dpRogueRefreshMemberStats("token", t, t.vidaMax, t.vida); t.vida = Math.ceil(t.vidaMax * parte); cambio = true;
+    });
+    return cambio;
+  }
+  window.coopReforzar = () => { if (reforzar()) { salvar(); dibujar(); } };
   function anfitrion() {
     const g = estado.dpGame, c = datos(); let cambio = repartir();
     const antes = Object.keys(c.pide).length;
@@ -35698,11 +35710,7 @@ function sonarParalisis() { AUDIO_PARALISIS.currentTime = 0; AUDIO_PARALISIS.pla
       o.lista.splice(p.i, 1); o.quedan = Math.min(o.quedan - 1, o.lista.length);
       log(`👥 ${esc(nombre(id))} elige: ${esc(r.title)}.`, true);
     });
-    if (c.jugs.length) estado.tokens.filter(t => t.dpGameId === g.id && t.dpCpu && !t.f.dpDuro).forEach(t => {
-      t.f.dpDuro = true;
-      t.f.nivel = Math.min(100, Math.round(Number(t.f.nivel) * (1 + 0.15 * c.jugs.length)));
-      dpRogueRefreshMemberStats("token", t, t.vidaMax, t.vida); t.vida = t.vidaMax; cambio = true;
-    });
+    if (reforzar()) cambio = true;
     if (cambio) { salvar(); dibujar(); }
     if (antes && $("dpDialog").open && g.awaitingReward) dpRogueShowRewards();
   }
@@ -35825,12 +35833,14 @@ if (window.BroadcastChannel) (() => {
   const dlg = document.getElementById("mpDlg");
   let ficha = "";   // identifica a esta pestaña, aunque se recargue
   try { ficha = sessionStorage.getItem("mpFicha") || Math.random().toString(36).slice(2); sessionStorage.setItem("mpFicha", ficha); } catch (e) {}
-  const VERSION_MP = "v14";
+  const VERSION_MP = "v15";
   let mios = [], porJugador = 1, eraInvitado = false, solo = false, vista = "", sala = null, elegidos = {}, mio = { ci: null, mv: [] }, nombre = "", entrar = false, firma = "";
   try { nombre = localStorage.getItem("mpNombre") || ""; } catch (e) {}
   const el = (tag, texto, padre) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (padre) padre.append(e); return e; };
   const boton = (texto, padre, fn) => { const b = el("button", texto, padre); b.type = "button"; b.onclick = fn; return b; };
   const soyAnfitrion = () => red.rol === "anfitrion";
+  // Muchos iniciales solo saben 2 movimientos (o 1) a ese nivel: se piden los que haya, hasta 3
+  const huecosMov = ci => Math.min(3, new Set(dpRogueAvailableMoves(ci, 6, 1).map(m => m.n)).size);
   const miId = () => soyAnfitrion() ? "master" : red.miJug;
   const conectados = () => [...red.conns].filter(([c, i]) => c.open && i.jug).map(([, i]) => i);
 
@@ -35924,7 +35934,7 @@ if (window.BroadcastChannel) (() => {
 
   const enAventura = () => {
     const g = estado.dpGame;
-    return red.rol !== "invitado" && !!g && g.mode === "rogue" && !g.rogueOver && !!estado.dpCoop && dpRogueMembers(g).some(m => m.f.dpJug && m.f.dpJug !== "master");
+    return red.rol !== "invitado" && !!g && !g.rogueOver && dpEsCoop(estado);   // mira todos los equipos, también en plena fase de menús
   };
   function invitacion(texto) {
     const c = caja("mp-invita", dlg), t = caja("", c); el("small", texto, t); el("div", red.codigo, t).className = "mp-cod";
@@ -35983,7 +35993,7 @@ if (window.BroadcastChannel) (() => {
     const pintarMovs = () => {
       ficha.replaceChildren(); ficha.hidden = mio.ci == null; if (mio.ci == null) return;
       const c = CRIT[mio.ci], disponibles = dpRogueAvailableMoves(mio.ci, 6, 1);
-      if (mio.mv.length !== 3) mio.mv = disponibles.slice(0, 3).map(m => m.n);
+      if (mio.mv.length !== huecosMov(mio.ci)) mio.mv = disponibles.slice(0, huecosMov(mio.ci)).map(m => m.n);
       const cab = caja("mp-ficha-cab", ficha);
       cab.innerHTML = `${dpRogueSprite(mio.ci)}<div><b>${esc(c.n)}</b><span class="mp-tipos">${dpTiposChips(c.t)}</span></div>`;
       const st = caja("mp-stats", ficha);
@@ -36125,7 +36135,7 @@ if (window.BroadcastChannel) (() => {
   }
   function confirmar() {
     const e = { ci: mio.ci, especie: CRIT[mio.ci].n, mv: mio.mv.slice(), hab: mio.hab };
-    if (new Set(e.mv).size !== 3) return alert("Elige tres movimientos distintos.");
+    if (new Set(e.mv).size !== huecosMov(e.ci)) return alert("Elige movimientos distintos.");
     if (mios.length >= cuantos()) mios.length = cuantos() - 1;   // equipo completo: cambia el último
     mios.push(e);
     mio = { ci: null, mv: [] };
@@ -36156,7 +36166,7 @@ if (window.BroadcastChannel) (() => {
     dpRogueModos = { ...previos, dificultad: previos.dificultad || dpDifficulty, formato: picks.length };
     const equipo = picks.map(p => {
       const mon = dpRogueStarterTeam([p.ci])[0]; if (!mon) return null;
-      mon.mv = [...p.mv, "", "", ""]; mon.ficha.mv = mon.mv.slice(); if (p.hab) mon.ficha.hab = p.hab; return mon;
+      mon.mv = [...p.mv, "", "", "", "", "", ""].slice(0, 6); mon.ficha.mv = mon.mv.slice(); if (p.hab) mon.ficha.hab = p.hab; return mon;
     });
     if (equipo.some(m => !m)) { dpRogueModos = previos; return alert("No se pudo crear algún Pokémon."); }
     dpRogueStartingTeam = equipo;
@@ -36170,6 +36180,7 @@ if (window.BroadcastChannel) (() => {
       estado.dpCoop = { jugs: js.slice(1).map(j => j.id), usadas: {}, pide: {} };
       try { localStorage.setItem("dpCoop2", JSON.stringify(estado.dpCoop)); } catch (e) {}
       carterasIniciales();
+      window.coopReforzar();
       dpRogueModos = previos; elegidos = {}; mios = []; mio = { ci: null, mv: [] };
       guardar(); dibujar(); difundir({ t: "mp", op: "sala", abierta: false });
     });
@@ -36217,7 +36228,7 @@ if (window.BroadcastChannel) (() => {
         const vale = e => {
           const c = e && CRIT[e.ci]; if (c && dpRogueModos.mono && !c.t.includes(dpRogueModos.mono)) return false; if (!c || c.n !== e.especie || !Array.isArray(e.mv)) return false;
           const validos = new Set(dpRogueAvailableMoves(e.ci, 6, 1).map(x => x.n));
-          return e.mv.length === 3 && new Set(e.mv).size === 3 && e.mv.every(x => validos.has(x));
+          return e.mv.length === huecosMov(e.ci) && new Set(e.mv).size === e.mv.length && e.mv.every(x => validos.has(x));
         };
         if (i && sala && Array.isArray(m.equipo) && !m.equipo.length) { delete elegidos[i.jug]; actualizarSala(); return; }
         if (!i || !sala || !Array.isArray(m.equipo) || m.equipo.length !== porJugador || !m.equipo.every(vale)) return;
@@ -36225,6 +36236,7 @@ if (window.BroadcastChannel) (() => {
       }
     } else if (red.rol === "invitado" && conn === red.host && m.op === "sala") {
       if (!m.abierta) { if (dlg.open) dlg.close(); vista = ""; sala = null; return; }
+      if (!sala && $("dpDialog").open) $("dpDialog").close();
       if (sala && sala.n !== m.n) mios = [];
       const a = sala && sala.m, b = m.m || {};
       if (a && (a.mono !== b.mono || a.azar !== b.azar)) { mios = []; mio = { ci: null, mv: [] }; vista = ""; }
@@ -36283,7 +36295,7 @@ if (window.BroadcastChannel) (() => {
   // ───────────── Menús del roguelike: cada jugador hace los suyos en su dispositivo, como en 1 jugador ─────────────
   const PROPIOS = ["monedas", "inventario", "mochila", "reliquias", "mejorasGen", "surtido", "rerolls", "dadoPiso", "mejorasQuedan", "premioRonda", "rewardChoices",
     "moveRewardIndex", "selectingMoveReward", "pendingShop", "pendingEvent", "pendingEvolution", "pendingMoves", "evoElegidas", "movElegidos", "mod", "evento",
-    "eventoPiso", "tiendaPiso", "reclutaZona", "paso", "voto", "regalos"];
+    "eventoPiso", "tiendaPiso", "reclutaZona", "paso", "voto", "regalos", "vale", "contrato", "cartasVistas"];
   const copia = o => o === undefined ? o : JSON.parse(JSON.stringify(o));
   const tomar = g => Object.fromEntries(PROPIOS.filter(k => g[k] !== undefined).map(k => [k, copia(g[k])]));
   const poner = (g, d) => PROPIOS.forEach(k => { if (d[k] === undefined) delete g[k]; else g[k] = copia(d[k]); });
@@ -36379,31 +36391,15 @@ if (window.BroadcastChannel) (() => {
       const suyos = estado.tokens.filter(t => t.dpGameId === g.id);
       return suyos.length > 0 && (!suyos.some(t => t.dpCpu && t.vida > 0) && !(g.reserveCpu || []).length || !suyos.some(t => !t.dpCpu && t.vida > 0) && !dpReservasJugador(g).length);
     }
-    if (g.result) return true;
-    const oro = g.monedas || 0, mochila = copia(g.mochila || {}), reliquias = (g.reliquias || []).length, piso = g.floor;
-    const factor = () => (dpRogueTiene("moneda") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro"));
-    const factorMaster = factor();
-    const r = comprobarBase.apply(this, arguments);
-    if (!r || g.rogueOver || !g.awaitingReward) return r;
-    const paga = (g.monedas || 0) - oro, extra = Object.entries(g.mochila || {}).map(([o, n]) => [o, n - (mochila[o] || 0)]).filter(x => x[1] > 0),
-      reliquia = (g.reliquias || []).length > reliquias && (piso % 5 === 0);
-    duenos().forEach(id => comoJugador(id, () => {
-      if (id !== "master") {
-        g.monedas = (g.monedas || 0) + Math.round(paga / factorMaster * factor());
-        const m = g.mochila ||= {}; extra.forEach(([o, n]) => { m[o] = (m[o] || 0) + n; });
-        if (reliquia) dpRogueDarReliquia(g);
-      }
-      if (dpRogueTiene("cofrecito")) g.monedas = (g.monedas || 0) + 40;
-      const equipo = dpRogueMembers(g), caidos = equipo.filter(x => x.hp <= 0);
-      if (dpRogueTiene("lazo")) dpRogueSubirIVEquipo(g, 1);
-      if (dpRogueTiene("botiquin") && caidos.length) {
-        const t = dpRogueFindMember(g, caidos[0]);
-        if (t) { t.vida = Math.ceil(caidos[0].maxHp / 4); log(`⛑️ El botiquín levanta a ${esc(caidos[0].name)}.`, true); }
-      }
-    }));
-    guardar();
-    return r;
+    return comprobarBase.apply(this, arguments);
   };
+  dpRogueBotinReliquia = porCadaUno(dpRogueBotinReliquia);
+  const cobrarBase = dpRogueCobrar;               // cada jugador cobra según sus reliquias y su equipo
+  dpRogueCobrar = function (g, datos) {
+    if (!hayGrupo()) return cobrarBase.apply(this, arguments);
+    duenos().forEach(id => comoJugador(id, () => cobrarBase(g, datos)));
+  };
+  window.mpQuien = () => hayGrupo() && solo_ ? esc(nombreDe(solo_)) + ": " : "";
 
   // ── La fase de menús entre niveles ──
   function prepararFase() {                       // anfitrión
@@ -36417,7 +36413,8 @@ if (window.BroadcastChannel) (() => {
     estado.dpCoop.jugs.forEach(id => {
       const c = cartera(g, id);
       ["pendingShop", "pendingEvent", "pendingEvolution", "pendingMoves", "selectingMoveReward", "premioRonda", "evoElegidas", "movElegidos", "mod", "evento", "voto", "surtido", "regalos"].forEach(k => delete c[k]);
-      Object.assign(c, { paso: "premios", mejorasQuedan: DP_ROGUE_MEJORAS, rewardChoices: [] });
+      Object.assign(c, { paso: "premios", mejorasQuedan: DP_ROGUE_MEJORAS + (c.vale || 0), rewardChoices: [] });
+      delete c.vale;
     });
     delete g.voto; delete g.regalos; g.paso = "premios";
     g.rewardChoices = [];                        // se sortean de nuevo solo con el equipo del anfitrión
@@ -36473,7 +36470,7 @@ if (window.BroadcastChannel) (() => {
     if (hayGrupo() && enFase()) return avanzar();
     if (hayGrupo() && invitado()) return;
     const r = olaBase.apply(this, arguments);
-    if (hayGrupo()) escudos();
+    if (hayGrupo()) { window.coopReforzar(); escudos(); }
     return r;
   };
   function escudos() {                            // los escudos de reliquias y mejoras son de cada jugador
@@ -36538,6 +36535,9 @@ if (window.BroadcastChannel) (() => {
       Object.assign(c, { pendingShop: false, pendingEvent: false, pendingEvolution: false, pendingMoves: false, selectingMoveReward: false, rewardChoices: [], evoElegidas: c.evoElegidas || {}, movElegidos: c.movElegidos || {} });
     });
     if (mods.length) g.mod = { nivel: Math.max(0, ...mods.map(m => m.nivel || 0)), extra: Math.max(0, ...mods.map(m => m.extra || 0)), mutador: mods.find(m => m.mutador)?.mutador, botin: Math.max(0, ...mods.map(m => m.botin || 0)), premio: mods.some(m => m.premio) };
+    const contrato = todos.some(c => c.contrato);   // lo firme quien lo firme, afecta a los rivales de todos
+    todos.forEach(c => delete c.contrato);
+    if (contrato) g.contrato = true;
     g.tiendaPiso = piso; if (plan.evento) g.eventoPiso = piso;
     g.awaitingReward = false; delete g.mp;
     difundir({ t: "mp", op: "finfase" });
@@ -36661,6 +36661,12 @@ if (window.BroadcastChannel) (() => {
     return confirmarBase.apply(this, arguments);
   };
 
+  $("dpExit").addEventListener("click", e => {
+    if (!invitado() || !hayGrupo()) return;
+    e.stopImmediatePropagation();
+    if (confirm("¿Salir de la partida? Podrás volver con «Volver a la partida».")) { redOlvidar(); redSalir(true); }
+  }, true);
+
   // Invitado: entrar y salir de la fase
   let pendiente = null;
   function abrirFase(m, conn) {
@@ -36772,6 +36778,7 @@ if (window.BroadcastChannel) (() => {
       if (hayGrupo() && g.rogueOver && finVisto !== g.id) {
         finVisto = g.id; faseInv = null;
         comoJugador(red.miJug, () => dpRogueShowEnd());
+        $("dpTitle").textContent = "Aventura roguelike"; $("dpSubtitle").textContent = "";
         $("dpBody").querySelectorAll("[data-dp-rogue-again],[data-dp-rogue-close],[data-rg-perm]").forEach(b => { b.hidden = true; });
       }
       return;
