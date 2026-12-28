@@ -21809,15 +21809,6 @@ function revisarPoderOculto() {
     return;
   }
 }
-// En multijugador el autoguardado (partida entera a texto y a disco) se agrupa para no frenar cada acción
-let autoRogueT = 0;
-function volcarAutoRogue() { if (!autoRogueT) return; clearTimeout(autoRogueT); autoRogueT = 0; dpRogueAutoSave(); }
-function autoGuardarRogue() {
-  if (red && red.rol === "anfitrion" && !dpRogueCoopNueva && !estado?.dpGame?.rogueOver) { autoRogueT ||= setTimeout(volcarAutoRogue, 1000); return; }
-  clearTimeout(autoRogueT); autoRogueT = 0; dpRogueAutoSave();
-}
-addEventListener("pagehide", volcarAutoRogue);
-document.addEventListener("visibilitychange", () => { if (document.hidden) volcarAutoRogue(); });
 function guardar() {
   setTimeout(revisarPoderOculto, 0);
   if (viajesPortalPendientes) return;                       // el cambio se publica atómicamente tras resolver el viaje al otro tablero
@@ -21825,7 +21816,7 @@ function guardar() {
   if (!(red && red.rol === "invitado") && !window.aplicandoPestana) {
     clearTimeout(guardadoT); guardadoT = setTimeout(escribirGuardado, 250);
   }
-  if (typeof dpRogueAutoSave === "function" && !location.hash.startsWith("#vista")) autoGuardarRogue();
+  if (typeof dpRogueAutoSave === "function" && !location.hash.startsWith("#vista")) dpRogueAutoSave();
   if (window.redEnviar) window.redEnviar();
   if (window.masterTrasGuardar) window.masterTrasGuardar();
 }   // el invitado no pisa su partida local
@@ -27114,10 +27105,12 @@ function dpSave() {
 }
 let dpRogueCoopNueva = false;        // true mientras se crea una aventura multijugador (aún sin dueños asignados)
 function dpRogueSaveAvailable() {
-  try {
-    const game = JSON.parse(dpCopias.get(dpRogueSaveKey) || "null")?.state?.dpGame;
-    return !!game && !game.rogueOver;
-  } catch (e) { return false; }
+  return [dpRogueSaveKey, dpCoopSaveKey].some(k => {   // en solitario o con amigos
+    try {
+      const game = JSON.parse(dpCopias.get(k) || "null")?.state?.dpGame;
+      return !!game && !game.rogueOver;
+    } catch (e) { return false; }
+  });
 }
 function dpRogueAutoSave() {
   if (!(estado && estado.dpGame && estado.dpGame.mode === "rogue")) return false;
@@ -27158,7 +27151,7 @@ function dpRogueSave() {
 function dpRogueLoad(texto) {
   let snapshot;
   try {
-    snapshot = JSON.parse((typeof texto === "string" && texto) || dpCopias.get(dpEsCoop(estado) ? dpCoopSaveKey : dpRogueSaveKey) || "null");
+    snapshot = JSON.parse((typeof texto === "string" && texto) || dpCopias.get(dpEsCoop(estado) ? dpCoopSaveKey : dpRogueSaveKey) || (!estado.dpGame && dpCopias.get(dpCoopSaveKey)) || "null");
   } catch (e) { snapshot = null; }
   if (!snapshot || !snapshot.state || !Array.isArray(snapshot.state.tokens) || !Array.isArray(snapshot.state.tableros) ||
       !snapshot.state.dpGame || snapshot.state.dpGame.mode !== "rogue")
