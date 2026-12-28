@@ -33083,21 +33083,59 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   dlg.className = "dp-dialog"; dlg.id = "gestorPartidas";
   document.body.appendChild(dlg);
   const css = document.createElement("style");
-  css.textContent = `#gestorPartidas{width:min(640px,94vw);padding:16px}#gestorPartidas .g{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#gestorPartidas article{border:1px solid #8885;border-radius:10px;padding:10px;margin-top:8px}#gestorPartidas article small{display:block;opacity:.75;margin:2px 0 8px}#gestorPartidas [aria-pressed=true]{background:var(--laton);color:#181b1f}#gestorPartidas input[type=text]{flex:1;min-width:150px}`;
+  css.textContent = `
+#gestorPartidas{--ac:#2fa36b;width:min(680px,95vw);max-height:90vh;padding:0;overflow:auto;border:2px solid var(--ac);border-radius:18px;background:#161a26;color:#eef0f7;box-shadow:0 24px 60px #000a}
+#gestorPartidas[data-modo=rogue]{--ac:#8b5cf6}
+#gestorPartidas::backdrop{background:#080a12cc}
+#gestorPartidas header{position:relative;padding:18px 20px 0;background:radial-gradient(circle at 85% 0,color-mix(in srgb,var(--ac) 55%,transparent),transparent 65%),#1d2233;border-bottom:3px solid var(--ac)}
+#gestorPartidas h2{margin:0;font-size:1.45rem}#gestorPartidas header p{margin:4px 0 14px;opacity:.75}
+#gestorPartidas .x{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%}
+#gestorPartidas nav{display:flex;gap:4px}
+#gestorPartidas nav button{border:0;border-radius:12px 12px 0 0;padding:10px 18px;background:#ffffff12;color:#eef0f7}
+#gestorPartidas nav [aria-pressed=true]{background:var(--ac);color:#fff;font-weight:700}
+#gestorPartidas main{padding:16px 20px 20px}
+#gestorPartidas button{min-height:40px;border-radius:10px;border:1px solid #ffffff24;background:#2a3147;color:#eef0f7;cursor:pointer}
+#gestorPartidas button:hover{border-color:var(--ac)}#gestorPartidas :focus-visible{outline:3px solid #f2c14e;outline-offset:2px}
+#gestorPartidas .principal{background:#f2c14e;border-color:#f2c14e;color:#201a08;font-weight:700}
+#gestorPartidas .g{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#gestorPartidas input[type=text]{flex:1;min-width:150px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid #ffffff24;background:#0f121c;color:#eef0f7}
+#gestorPartidas h3{margin:22px 0 8px;font-size:1.05rem}
+#gestorPartidas .seguir{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px;padding:14px;border-radius:14px;border:2px solid #f2c14e;background:linear-gradient(110deg,#3a2f52,#212739 70%)}
+#gestorPartidas article{display:flex;gap:12px;margin-top:8px;padding:12px;border-radius:14px;background:#212739;border-left:4px solid var(--ac)}
+#gestorPartidas .piso{flex:none;width:58px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--ac);color:#fff;border-radius:29px 29px 8px 8px;box-shadow:inset 0 -5px 0 #0004}
+#gestorPartidas .piso b{font-size:1.35rem;line-height:1}#gestorPartidas .piso small{font-size:.7rem;color:#fff}
+#gestorPartidas .datos{flex:1;min-width:0;overflow-wrap:anywhere}
+#gestorPartidas h2::before{content:none}
+#gestorPartidas .datos small{display:block;color:#c3cade;margin:2px 0 8px}
+#gestorPartidas .vacio{padding:18px;text-align:center;border:2px dashed #ffffff2b;border-radius:14px;opacity:.75}
+#gestorPartidas summary{cursor:pointer;margin-top:22px;font-weight:700}
+@media(max-width:520px){#gestorPartidas main{padding:14px 12px}#gestorPartidas .piso{width:46px;height:54px}}`;
   document.head.appendChild(css);
 
   async function pintar() {
     let ps;
     try { ps = await lista(modo); } catch (e) { dlg.innerHTML = `<p>Este navegador no permite guardar ranuras. Usa Exportar e Importar.</p><button data-a="cerrar">Cerrar</button>`; return; }
-    const boton = (a, t, id) => `<button type="button" data-a="${a}"${id ? ` data-id="${id}"` : ""}>${t}</button>`;
-    const tarjeta = p => `<article><b>${esc(p.nombre)}</b><small>${new Date(p.fecha).toLocaleString("es-ES")} · ${esc(p.info || "")}</small><div class="g">${boton("cargar", "▶ Cargar", p.id)}${p.auto ? boton("fijar", "📌 Conservar", p.id) : boton("pisar", "💾 Sobrescribir", p.id) + boton("nombre", "✏️ Renombrar", p.id)}${boton("bajar", "📤", p.id)}${boton("borrar", "🗑️", p.id)}</div></article>`;
+    const boton = (a, t, id, extra = "") => `<button type="button" data-a="${a}"${id ? ` data-id="${id}"` : ""} ${extra}>${t}</button>`;
+    const rogue = modo === "rogue";
+    const emblema = piso => `<div class="piso" aria-hidden="true">${rogue ? (piso ? `<small>Piso</small><b>${+piso}</b>` : "<b>🧭</b>") : "<b>🗺️</b>"}</div>`;
+    const tarjeta = p => `<article>${emblema(p.piso)}<div class="datos"><b>${esc(p.nombre)}</b><small>${new Date(p.fecha).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" })} · ${esc(p.info || "")}</small><div class="g">${boton("cargar", "▶ Cargar", p.id, 'class="principal"')}${p.auto ? boton("fijar", "📌 Conservar", p.id) : boton("pisar", "💾 Sobrescribir", p.id) + boton("nombre", "✏️ Renombrar", p.id)}${boton("bajar", "📤 Descargar", p.id)}${boton("borrar", "🗑️", p.id, `aria-label="Borrar" title="Borrar"`)}</div></div></article>`;
     const mias = ps.filter(p => !p.auto), copias = ps.filter(p => p.auto);
-    dlg.innerHTML = `<div class="g">${["normal", "rogue"].map(m => `<button type="button" data-a="modo" data-m="${m}" aria-pressed="${m === modo}">${m === "rogue" ? "Roguelike" : "Normal"}</button>`).join("")}<span style="flex:1"></span>${boton("cerrar", "✖")}</div>
-      <div class="g" style="margin-top:10px"><input type="text" placeholder="Nombre de la partida" maxlength="60">${boton("nueva", "➕ Guardar")}${boton("subir", "📥 Importar archivo")}</div>
-      ${modo === "rogue" ? `<div class="g" style="margin-top:8px">${boton("exportar", "📤 Guardar aventura en archivo")}${boton("abrirarchivo", "📂 Cargar aventura de un archivo")}</div>` : ""}
-      ${modo === "rogue" && estado.dpGame?.mode !== "rogue" && dpRogueSaveAvailable() ? `<div class="g" style="margin-top:8px">${boton("continuar", "▶ Continuar la última aventura")}</div>` : ""}
-      <h3>Mis partidas</h3>${mias.map(tarjeta).join("") || "<p>Todavía no hay ninguna.</p>"}
-      <h3>Copias automáticas (últimas ${MAX_COPIAS})</h3>${copias.map(tarjeta).join("") || "<p>Se crean solas mientras juegas.</p>"}`;
+    let seguir = "";
+    if (rogue && estado.dpGame?.mode !== "rogue" && dpRogueSaveAvailable()) {
+      let st = null;
+      for (const k of [dpRogueSaveKey, dpCoopSaveKey]) try { const x = JSON.parse(dpCopias.get(k) || "null")?.state; if (x?.dpGame && !x.dpGame.rogueOver) { st = x; break; } } catch (e) {}
+      if (st) seguir = `<div class="seguir">${emblema(st.dpGame.floor || 1)}<div class="datos"><b>Tu última aventura</b><small>${esc(st.tokens.filter(t => t.dpGameId === st.dpGame.id && !t.dpCpu).map(t => t.nombre).join(", "))}</small></div>${boton("continuar", "▶ Continuar la última aventura", "", 'class="principal"')}</div>`;
+    }
+    const abiertas = dlg.querySelector("details")?.open ?? !mias.length;
+    dlg.dataset.modo = modo;
+    dlg.setAttribute("aria-label", "Mis partidas");
+    dlg.innerHTML = `<header>${boton("cerrar", "✖", "", 'class="x" aria-label="Cerrar"')}<h2>${rogue ? "🧭 Cargar aventura" : "🗺️ Cargar partida"}</h2><p>${rogue ? "Retoma tu ascenso donde lo dejaste" : "Tus tableros guardados"}</p><nav>${["normal", "rogue"].map(m => `<button type="button" data-a="modo" data-m="${m}" aria-pressed="${m === modo}">${m === "rogue" ? "Roguelike" : "Normal"}</button>`).join("")}</nav></header>
+      <main>${seguir}
+      <div class="g">${rogue ? boton("abrirarchivo", "📂 Cargar aventura de un archivo") + boton("exportar", "📤 Guardar aventura en archivo") : ""}${boton("subir", "📥 Añadir archivo a la lista")}</div>
+      <h3>Mis partidas</h3>
+      <div class="g"><input type="text" placeholder="Nombre de la partida" aria-label="Nombre de la partida" maxlength="60">${boton("nueva", "➕ Guardar la actual")}</div>
+      ${mias.map(tarjeta).join("") || `<p class="vacio">Aún no tienes partidas guardadas. Escribe un nombre y pulsa «Guardar la actual» durante una ${rogue ? "aventura" : "partida"}.</p>`}
+      <details${abiertas ? " open" : ""}><summary>Copias automáticas (${copias.length} de ${MAX_COPIAS})</summary>${copias.map(tarjeta).join("") || `<p class="vacio">Se crean solas mientras juegas.</p>`}</details></main>`;
   }
 
   dlg.addEventListener("click", async e => {
