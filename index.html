@@ -270,7 +270,7 @@ body.sin-tooltips-reg .r .hora{display:none}
 /* #region PANEL LATERAL · pestañas, formularios y controles */
 #pestanas{display:flex;gap:4px;position:sticky;top:-14px;margin:-14px -14px 0;padding:10px 14px 8px;background:var(--tinta);z-index:5;border-bottom:1px solid var(--linea);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;flex:none}
 #pestanas button{flex:1 0 auto;padding:6px 10px;border-radius:6px 6px 0 0;font-size:12px}
-#filaSalir{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;flex:none;margin-top:-10px}#filaSalir:not(:has(>:not([hidden]))){display:none}#dpExit[hidden],#btnRogueSaveSettings[hidden],#btnRogueAbandonar[hidden],#dpAbandonar[hidden]{display:none!important}
+#filaSalir{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;flex:none;margin-top:-10px}#filaSalir:not(:has(>:not([hidden]))){display:none}#dpExit[hidden],#btnRogueSaveSettings[hidden],#btnRogueFile[hidden],#btnRogueAbandonar[hidden],#dpAbandonar[hidden]{display:none!important}
 .eq{display:grid;grid-template-columns:34px 1fr 28px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--linea)}
 .eq input[type=color]{width:34px;height:30px;padding:0}.eq select,.eq small{grid-column:1/4}.eq.sub{margin-left:18px;border-left:3px solid var(--linea);padding-left:8px}
 #pestanas button[aria-selected=true]{background:var(--laton);color:#181b1f;border-color:var(--laton);font-weight:600}
@@ -4175,7 +4175,7 @@ body.sin-anim #pestanas button{transition:none}
     <button role="tab" data-p="guardado" data-ic="💾">Guardado</button>
     <button role="tab" data-p="master" data-ic="🎲">Máster</button>
   </nav>
-  <div id="filaSalir"><button type="button" id="btnRogueSaveSettings" hidden>💾 Guardar partida</button><button type="button" id="btnRogueAbandonar" data-rg-abandonar hidden>🏳️ Abandonar run</button><button id="dpExit" type="button" hidden>Salir del combate</button></div>
+  <div id="filaSalir"><button type="button" id="btnRogueSaveSettings" hidden>💾 Guardar partida</button><button type="button" id="btnRogueFile" hidden>📤 Guardar en archivo</button><button type="button" id="btnRogueAbandonar" data-rg-abandonar hidden>🏳️ Abandonar run</button><button id="dpExit" type="button" hidden>Salir del combate</button></div>
   <div class="pestana" data-p="master" hidden><section id="masterRaiz"></section><div id="filaReglasExp" data-solo-anfitrion><h3 class="sub">Movimiento en exploración</h3>
     <div class="fila"><label for="rxPasos" style="flex:1">Casillas por ficha</label><input type="number" id="rxPasos" min="1" max="99" step="1" style="width:76px;flex:none"></div>
     <div class="fila"><label for="rxRecarga" style="flex:1">Tiempo de recarga (segundos)</label><input type="number" id="rxRecarga" min="0" max="600" step="0.5" style="width:76px;flex:none"></div>
@@ -21388,6 +21388,7 @@ function aplicarRolPestanas() {
   const rogueSettings = $("dpRogueSaveSettings");
   if (rogueSettings) rogueSettings.hidden = inv || !(estado && estado.dpGame && estado.dpGame.mode === "rogue");
   $("btnRogueSaveSettings").hidden = inv || !(estado && estado.dpGame && estado.dpGame.mode === "rogue");
+  $("btnRogueFile").hidden = $("btnRogueSaveSettings").hidden;
   dpRogueVerAbandonar();
   const rogueLoad = $("btnRogueLoadSettings");
   if (rogueLoad && typeof dpRogueSaveAvailable === "function") rogueLoad.disabled = !dpRogueSaveAvailable();
@@ -27134,10 +27135,11 @@ function dpRogueAutoSave() {
       return true;
     }
     dpCopias.set(dpRogueSaveKey, texto);
+    window.dpRogueFallo = false;
     const loadButton = $("btnRogueLoadSettings");
     if (loadButton) loadButton.disabled = !!estado.dpGame.rogueOver;
     return true;
-  } catch (e) { console.error("No se pudo guardar automáticamente la aventura roguelike.", e); return false; }
+  } catch (e) { console.error("No se pudo guardar automáticamente la aventura roguelike.", e); if (!window.dpRogueFallo) { window.dpRogueFallo = true; log("⚠️ No se pudo autoguardar la aventura. Usa «Guardar en archivo» para no perder el progreso.", true); } return false; }
 }
 function dpRogueSave() {
   if (!(estado && estado.dpGame && estado.dpGame.mode === "rogue")) return alert("No hay una aventura roguelike activa.");
@@ -33047,7 +33049,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   async function copia(m, motivo) {
     const a = actual(m); if (!a) return;
     const ultima = (await lista(m)).find(p => p.auto);
-    if (ultima?.datos !== a.datos) await meter(m, a, motivo, true);
+    const sinHora = t => t?.replace(/,"savedAt":\d+/, "");
+    if (sinHora(ultima?.datos) !== sinHora(a.datos)) await meter(m, a, motivo, true);
   }
 
   async function cargarRanura(p) {
@@ -33059,6 +33062,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     if (p.modo === "rogue") {
       try { dpCopias.set(dpEsCoop(JSON.parse(p.datos).state) ? dpCoopSaveKey : dpRogueSaveKey, p.datos); } catch (e) { return alert("No hay espacio para cargar la aventura."); }
       if ($("dpDialog").open) $("dpDialog").close();
+      dpRogueMetaImportar(JSON.parse(p.datos));
       return dpRogueLoad(p.datos);
     }
     if ($("dpDialog").open) $("dpDialog").close();
@@ -33084,6 +33088,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const mias = ps.filter(p => !p.auto), copias = ps.filter(p => p.auto);
     dlg.innerHTML = `<div class="g">${["normal", "rogue"].map(m => `<button type="button" data-a="modo" data-m="${m}" aria-pressed="${m === modo}">${m === "rogue" ? "Roguelike" : "Normal"}</button>`).join("")}<span style="flex:1"></span>${boton("cerrar", "✖")}</div>
       <div class="g" style="margin-top:10px"><input type="text" placeholder="Nombre de la partida" maxlength="60">${boton("nueva", "➕ Guardar")}${boton("subir", "📥 Importar archivo")}</div>
+      ${modo === "rogue" ? `<div class="g" style="margin-top:8px">${boton("exportar", "📤 Guardar aventura en archivo")}${boton("abrirarchivo", "📂 Cargar aventura de un archivo")}</div>` : ""}
       <h3>Mis partidas</h3>${mias.map(tarjeta).join("") || "<p>Todavía no hay ninguna.</p>"}
       <h3>Copias automáticas (últimas ${MAX_COPIAS})</h3>${copias.map(tarjeta).join("") || "<p>Se crean solas mientras juegas.</p>"}`;
   }
@@ -33095,6 +33100,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       if (a === "cerrar") return dlg.close();
       if (a === "modo") modo = b.dataset.m;
       if (a === "subir") return archivo.click();
+      if (a === "exportar") return descargarAventura();
+      if (a === "abrirarchivo") return entrada.click();
       const p = b.dataset.id && await bd("get", b.dataset.id), campo = dlg.querySelector("input"), texto = campo?.value.trim();
       if (a === "nueva" || a === "pisar") {
         const d = actual(modo);
@@ -33139,6 +33146,58 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }
 
   window.copiarAventuraActual = motivo => copia("rogue", motivo);
+
+  // Archivo propio de la aventura roguelike (independiente de partida.json)
+  function descargarAventura() {
+    if (invitado()) return alert("Solo el anfitrión puede guardar la aventura.");
+    const enRogue = estado.dpGame?.mode === "rogue";
+    if (enRogue) dpRogueAutoSave();
+    let s = null;
+    try {
+      // en marcha: se toma lo que hay en pantalla, aunque el almacenamiento del navegador esté lleno
+      s = enRogue ? { state: estado, dpBattle: dpBattle || null, dpPending: dpPending || null, tab: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p || "pokemon", savedAt: Date.now() }
+        : JSON.parse(dpCopias.get(dpRogueSaveKey) || dpCopias.get(dpCoopSaveKey) || "null");
+    } catch (e) {}
+    const g = s?.state?.dpGame;
+    if (!g || g.rogueOver) return alert("No hay ninguna aventura en marcha que guardar.");
+    const f = new Date(), dos = n => String(n).padStart(2, "0");
+    const nombre = `aventura-roguelike_piso-${g.floor || 1}_${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}_${dos(f.getHours())}${dos(f.getMinutes())}.json`;
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ formato: "aventura-roguelike", version: 1, ...s, rogueMeta: dpRogueMeta() })], { type: "application/json" })), a = document.createElement("a");
+    a.href = url; a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    log(`📤 Aventura guardada en el archivo ${esc(nombre)}.`, true);
+  }
+  const esAventura = d => d?.state?.dpGame?.mode === "rogue" && Array.isArray(d.state.tokens) && Array.isArray(d.state.tableros);
+  async function cargarAventura(f) {
+    if (invitado()) return alert("Solo el anfitrión puede cargar partidas.");
+    try {
+      const datos = await f.text(), d = JSON.parse(datos);
+      if (!esAventura(d)) throw new Error("no es un archivo de aventura roguelike");
+      if (d.state.dpGame.rogueOver) throw new Error("esa aventura ya había terminado");
+      if (!await uiConfirmar(`¿Cargar la aventura del piso ${d.state.dpGame.floor || 1}? Sustituirá a la aventura autoguardada (antes se hace una copia).`)) return;
+      if (estado.dpGame?.mode === "rogue") dpRogueAutoSave();
+      for (const k of [dpRogueSaveKey, dpCoopSaveKey]) {   // copia de los dos huecos: en solitario y con amigos
+        const t = dpCopias.get(k); if (!t) continue;
+        const g = JSON.parse(t).state?.dpGame;
+        if (g && !g.rogueOver) await meter("rogue", { datos: t, info: `Piso ${g.floor || 1}`, piso: g.floor }, "Antes de cargar archivo", true);
+      }
+      if (dlg.open) dlg.close();
+      if ($("dpDialog").open) $("dpDialog").close();
+      dpRogueMetaImportar(JSON.parse(datos));
+      try { dpCopias.set(dpEsCoop(d.state) ? dpCoopSaveKey : dpRogueSaveKey, datos); } catch (e) { console.warn(e); }
+      dpRogueLoad(datos);
+    } catch (e) { alert("No se pudo cargar: " + (e?.message || e?.name || "archivo no válido")); }
+  }
+  const entrada = document.createElement("input");
+  entrada.type = "file"; entrada.accept = ".json"; entrada.hidden = true; document.body.appendChild(entrada);
+  entrada.onchange = () => { const f = entrada.files[0]; entrada.value = ""; if (f) cargarAventura(f); };
+  $("btnRogueFile").onclick = descargarAventura;
+  const importarNormal = $("archivo").onchange;           // «Importar» también reconoce archivos de aventura
+  $("archivo").onchange = async e => {
+    const f = e.target.files[0];
+    let d = null; try { d = JSON.parse(await f.text()); } catch (_) {}
+    if (!esAventura(d)) return importarNormal(e);
+    e.target.value = ""; await cargarAventura(f);
+  };
 
   // Accesos: pestañas Guardado y Ajustes, «Cargar partida» del roguelike y Ctrl+S
   for (const p of ["guardado", "ajustes"]) {
