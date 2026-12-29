@@ -23749,7 +23749,7 @@ function dpRogueBallsIniciales(game) {
 function dpCapturaBloqueo() {                          // motivo por el que ahora no se puede capturar a nadie
   const g = estado.dpGame;
   if (!g || g.mode !== "rogue") return "Solo en el roguelike.";
-  if (g.capturado) return "Ya capturaste un Pokémon en esta partida.";
+  if (g.capturado) return "Ya capturaste un Pokémon en este nivel.";
   if (g.result || !enCombate()) return "Solo durante un combate.";
   if (red && red.rol === "invitado") return "En partida compartida solo captura el anfitrión.";
   return "";
@@ -27598,11 +27598,11 @@ function dpRogueMoveLevelMap(ci) {
 const DP_ROGUE_NIVELES = 2;                              // niveles que gana tu equipo tras cada victoria
 const DP_ROGUE_EV_NIVEL = 4;                             // EV que gana por nivel en PS y en su mejor ataque
 function dpRogueProgressLevel(floor = 1) {
-  return Math.min(100, 6 + Math.max(0, Math.floor(Number(floor) || 1) - 1) * DP_ROGUE_NIVELES);
+  return Math.min(100, 5 + Math.max(1, Math.floor(Number(floor) || 1)));
 }
 function dpRogueCombatLevel(floor = 1) {
-  const f = Math.max(1, Math.floor(Number(floor) || 1));       // rivales: +1,85 niveles por combate (tu equipo sube unos 2)
-  return Math.min(100, 5 + f + Math.floor((f - 1) * 0.85));
+  const f = Math.max(1, Math.floor(Number(floor) || 1));       // rivales y equipo: +1 nivel por combate
+  return Math.min(100, 5 + f);
 }
 // --- Curva de dificultad: todos los números que crecen con el nivel están aquí, para poder afinarlos juntos ---
 const dpRogueCurva = floor => {
@@ -28489,10 +28489,7 @@ function dpRogueNivelSiguiente(f) { return Math.min(100, Math.floor(Math.cbrt(dp
 function dpRogueDarXp(game) {                             // todo el equipo (también debilitados y reservas) gana la misma experiencia
   const equipo = dpRogueMembers(game), lineas = [];
   const nvMedio = Math.round(equipo.reduce((n, m) => n + (Number(m.f.nivel) || 5), 0) / (equipo.length || 1));
-  const xp = Math.round((game.rivales || []).reduce((n, r) => {
-    const base = CRIT[r.ci].s.reduce((a, b) => a + b, 0) * 0.4;                       // experiencia base aproximada
-    return n + base * r.level / 5 * ((2 * r.level + 10) / (r.level + nvMedio + 10)) ** 2.5 * 1.5;   // 1,5 = combate contra entrenador
-  }, 0) * (dpRogueTiene("huevo") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("xp")) * (1 + 0.05 * dpRoguePermGen("xp")));
+  const xp = Math.round(((nvMedio + 1) ** 3 - nvMedio ** 3) * (dpRogueTiene("huevo") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("xp")) * (1 + 0.05 * dpRoguePermGen("xp")));
   equipo.forEach(m => {
     const f = m.f, nv = Number(f.nivel) || 5;
     f.xp = Math.min(1e6, dpRogueXp(f) + xp);
@@ -29756,7 +29753,7 @@ function dpRogueSurtidoTienda(game) {                      // ofertas al azar; c
   const todas = [...sacar([...new Set([...DP_ROGUE_OBJETOS, ...DP_ROGUE_OBJETOS_RAROS, ...tipos])], 4).map(o => "obj:" + o), ...sacar(servicios, 2),
     ...sacar(Object.keys(DP_ROGUE_EXTRA).filter(k => dpRogueExtraVale(k, game, equipo)), 3).map(k => "x:" + k),
     ...sacar(["caramelos:0", "caja:0", ...(dpRogueModo("sinObjetos") ? [] : ["lote:0"])], 2), ...sacar(dpRogueReliquiasLibres(game), 1).map(k => "rel:" + k),
-    ...(dpRogueModo("sinObjetos") ? [] : sacar(["Superpoción", "Hiperpoción", "Poción máxima", "Leche mu-mu", "Cura total", "Antídoto", "Despertar", "X Ataque", "X Ataque esp.", "X Defensa", "X Velocidad", "Directo", "Protección especial", "Restaurar todo", ...(game.capturado ? [] : ["Poké Ball", "Super Ball", "Ultra Ball"])], 3).map(o => "uso:" + o)), ...sacar(largas, 2),
+    ...(dpRogueModo("sinObjetos") ? [] : sacar(["Superpoción", "Hiperpoción", "Poción máxima", "Leche mu-mu", "Cura total", "Antídoto", "Despertar", "X Ataque", "X Ataque esp.", "X Defensa", "X Velocidad", "Directo", "Protección especial", "Restaurar todo", "Poké Ball", "Super Ball", "Ultra Ball"], 3).map(o => "uso:" + o)), ...sacar(largas, 2),
     ...sacar(dpRogueOpcionesEvo(game).map(dpRogueIdEvo), 2), ...dpRogueObjetosForma(game).slice(0, 1).map(o => "obj:" + o)];
   const elegidas = new Set(sacar(todas, DP_ROGUE_TIENDA_HUECOS));   // entre todas las candidatas, solo unas pocas a la vez
   return todas.filter(o => elegidas.has(o));
@@ -29790,7 +29787,7 @@ function dpRogueTienda(game) {                             // escaparate de DP_R
   if (dpRogueTiene("llave")) s.rebaja2 ??= dpRogueElegir(s.ofertas.filter(o => o !== s.rebaja));
   const cat = s.ofertas.map(dpRogueOferta), precio = a => dpRoguePrecio({ precio: a.p * (a.id === s.rebaja || a.id === s.rebaja2 ? 0.7 : 1) }), oro = () => game.monedas || 0;
   const sirve = a => !s.vendidas.includes(a.id) && (a.extra ? dpRogueExtraVale(a.extra, game, equipo) : a.rel ? !(game.reliquias || []).includes(a.rel) : a.id.startsWith("evo:") ? !!a.evo : a.gen ? dpRogueGen(a.gen) < 5 : a.id === "revive" ? !!caido : a.id === "centro" ? equipo.some(m => m.hp < m.maxHp)
-    : a.uso && a.uso.endsWith(" Ball") ? !game.capturado
+    : a.uso && a.uso.endsWith(" Ball") ? true
     : a.id === "reliquia" ? (game.reliquias || []).length < Object.keys(DP_ROGUE_RELIQUIAS).length : true);
   const renovar = dpRoguePrecio({ precio: (40 + 30 * s.cambios) * (dpRogueTiene("vip") ? 0.5 : 1) });
   const sec = $("dpBody").firstElementChild;
@@ -31430,7 +31427,7 @@ function dpRogueStartWave(game) {
     game.rogueOver = true; game.awaitingReward = false; game.result = "No se pudieron colocar los rivales del siguiente nivel.";
     guardar(); return dpRogueShowEnd();
   }
-  game.floor = floor; game.result = ""; game.awaitingReward = false; game.selectingMoveReward = false; game.rewardChoices = [];
+  game.floor = floor; game.capturado = false; game.result = ""; game.awaitingReward = false; game.selectingMoveReward = false; game.rewardChoices = [];
   game.reserveCpu = enemies.slice(dpRogueN(game), solo || enemies.length);
   if (solo) enemies.length = Math.min(solo, enemies.length);
   game.rivales = enemies.map(m => ({ ci: m.ci, level: m.level }));
@@ -31711,7 +31708,7 @@ function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
     mochila[o] = (mochila[o] || 0) + 1;
     log(`${quien}🎒 Encuentras <b>${o}</b>.`, true);
   }
-  if (!game.capturado && !dpRogueModo("sinObjetos") && Math.random() < 0.35) {
+  if (!dpRogueModo("sinObjetos") && Math.random() < 0.35) {
     const bola = game.floor > 20 ? "Ultra Ball" : game.floor > 10 ? "Super Ball" : "Poké Ball";
     mochila[bola] = (mochila[bola] || 0) + 1;
     log(`${quien}🎒 Encuentras <b>${bola}</b>.`, true);
