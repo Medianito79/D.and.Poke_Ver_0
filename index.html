@@ -27934,8 +27934,10 @@ function dpGenerarMapaCPU(game) {
       !!estado.altitudes[`${x},${y}`] || ocupadaPorCriatura(x, y)
   });
   marcarZona(game.zona ? game.zona.tema : "pradera");
+  if (!jefe) Object.assign(mapa, { terrenos: {}, paredes: [], altitudes: {} });
   rgTrazado(game, mapa, vertical);
   if (jefe) dpRogueAbrirPaso(jefe, mapa, vertical);
+  else { dpRogueDisenar(game, mapa, vertical); dpRogueDesatascar(game, mapa, vertical); }
   Object.assign(T, mapa.terrenos);
   Object.assign(estado.altitudes, mapa.altitudes);
   estado.paredes.push(...mapa.paredes);
@@ -27950,6 +27952,124 @@ function dpRogueAbrirPaso(jefe, mapa, vertical) {
   const enCalle = k => { const [x, y] = k.split(",").map(Number), v = vertical ? x : y, v0 = vertical ? jefe.x : jefe.y; return v >= v0 && v < v0 + jefe.anc; };
   mapa.paredes = mapa.paredes.filter(k => !enCalle(k));
   Object.keys(mapa.terrenos).forEach(k => { if (mapa.terrenos[k] === "hueco" && enCalle(k)) delete mapa.terrenos[k]; });
+}
+// Firma de cada zona. d = distancia a la línea central, a = distancia al eje, e = lo mismo con signo, v = a lo ancho, h = borde.
+// Códigos: X muro, ^ meseta, = rampa, S santuario, M manantial, A D V runas, T trampolín, t trampa, E eléctrica, L lava, H hielo, N niebla, Z zarzas, B barro, P veneno, R arena, W agua, G hierba, O hueco, < > corrientes.
+const DP_FIRMAS = `
+luna|G:d<3&&a<3&&d+a>1;S:d<1&&a<1;N:a==h-1||d==3&&a%2
+fundicion|L:a==2&&d%4!=1;X:d==2&&a<1;D:d<1&&a<1;t:a==h&&d%3==0
+isla|W:a>=h-1;R:a==h-2||d<2&&a<1;G:d==3&&a<3;M:d<1&&a<1
+lago|H:d*d+a*a<12&&d+a>1;S:d<1&&a<1;W:a>=h&&d<4
+feria|T:d==2&&a%3==1;A:d<1&&a==2;X:d==4&&a%3==0;S:d<1&&a<1
+sabana|G:(d+v)%5<2&&a>1;R:a<2;X:d==3&&a==3;V:d<1&&a<1
+arrecife|X:(d*3+v*5)%11==0;W:(d+v)%3==0;>:d<1&&a>1&&e>0;<:d<1&&a>1&&e<0;M:d<1&&a<1
+tormenta|O:a>=h;E:(d+a)%4==2;^:d<2&&a<2;=:d==1&&a==0;A:d<1&&a<1
+jungla|Z:(d*2+v)%7==0&&a>1;G:(d+v)%3==0;W:d<1&&a>2;B:a<1&&d>1;M:d<1&&a<1
+laboratorio|X:d%3==2&&a>1&&a<h;E:d==2&&a<2;t:d==4&&a%2==0;A:d<1&&a==2;D:d<1&&a<1
+jardin|X:d==3&&a>0&&a%2==0;G:a==2||d==2;W:d<1&&a<2;S:d<2&&a==3
+granja|B:v%3==0&&d<4;G:v%3==1&&d<4;X:d==4&&v%3==2;M:d<1&&a<1
+pradera|G:(d%4<2&&a%4<2)&&a>0;S:d<1&&a<1;M:d<1&&a==h-1
+rio|W:d<1&&a%5!=2;>:d==1&&v%5==0;B:d==2&&a%3==0;V:d==3&&a==0
+cueva|X:a>=h||(d==2&&a>1)||(d==4&&a<2);O:d<1&&a==3;t:d==3&&a==1;D:d<1&&a<1
+volcan|^:d<3&&a<3;=:d==2&&a==0;L:d<1&&a<2;L:d==4&&a%3==0;A:d<2&&a==2
+nevado|H:a<3;X:d%3==1&&a==3;W:d<2&&a>=h-1;D:d<1&&a<1
+pantano|P:(d*2+v*3)%7<2;B:a<2;N:a>=h-1;M:d<1&&a<1
+desierto|R:(v+d/2|0)%4==0;W:d<1&&a<1;G:d<2&&a<2;t:d==3&&a%3==1
+ruinas|X:(d==3&&a!=1&&a<4)||(a==3&&d<3&&d!=1);S:d<1&&a<1;t:d==2&&a==0;A:d==1&&a==2
+bosque|X:(d*3+v*2)%9==0&&a>1;Z:(d*3+v*2)%9==4;G:a<2||d%3==0;M:d<1&&a<1
+playa|W:v<2;R:v<4;X:d==3&&v%4==1;S:d<1&&a<1;G:v>=A-2
+montana|^:d<4&&a<4-d;=:a==0&&d==3;=:d==1&&a==3;O:a>=h&&d<2;A:d<1&&a<1
+central|X:d==2&&v%4<2;E:d==2&&v%4==2;T:d==4&&a==2;t:d<1&&a==2;V:d<1&&a<1
+cementerio|X:d%2==1&&v%3==1;N:d%2==0&&a<4;B:d<1&&a>=4;t:d==2&&a==0
+dojo|R:d<4&&a<3;X:d==4&&a==3;A:d<1&&a==2;D:d==2&&a==0;V:d<1&&a<1
+templo|X:d*d+a*a>=9&&d*d+a*a<=12;S:d<1&&a<1;M:d<1&&a==2;T:d==4&&a==0;N:a==h
+ciudad|X:d%3==1&&v%4<2;P:d==3&&v%4==2;E:d==0&&v%4==3;V:d<1&&a<1
+mina|X:a==h||(d==3&&a%3!=0);B:a==2;O:d<1&&a>2&&a<h;t:d==2&&a==0;D:d<1&&a<1
+cielo|O:a>=h||(d<2&&a==2);T:d==2&&a==2;H:d<1&&a<1;N:d==3&&a%2
+ultraespacio|O:(d*5+v*3)%13==0;T:(d*5+v*3)%13==6;P:(d+v)%9==3;N:d<1&&a<2
+areacero|S:d<1&&a<1;^:d*d+a*a>=10&&d*d+a*a<=18;=:a==0||d==0;A:d<2&&a==2;G:d+a<3
+abismo|<:v==2;>:v==A-3;W:a<3;N:d<1;M:d==2&&a==0
+funesto|X:a==d+1&&d<4;t:a==d&&d>0;D:d<1&&a<1;N:a>=h-1
+museo|X:d%3==1&&a%3==1;R:d<3&&a<2;H:a>=h-1;t:d==3&&a==0;V:d<1&&a<1
+castillo|X:(d==3&&a>1)||(a==h-1&&d<3);^:d<2&&a<2;=:d==1&&a==0;A:d<1&&a<1;D:d==2&&a==3
+galeon|X:a==3&&d%4!=2;W:a>3;B:a<3&&(d+v)%4==0;>:d<1&&a<2;N:d==4
+observatorio|X:d+a==4&&a%2==0;E:d+a==3&&d>0;T:d==4&&a==3;S:d<1&&a<1
+ninja|Z:(d==2&&a>0)||a==h;N:(d+v)%3==0;X:d==4&&v%3==0;P:d==1&&a==3;V:d<1&&a<1
+pasteleria|B:d*d+a*a>=5&&d*d+a*a<=9;M:d<1&&a<1;S:d<1&&a==h-1;T:d==3&&a==3`;
+// Cada zona: obstáculo, terreno principal, terreno secundario y premio. Con ellos se rellenan los nueve planos.
+const DP_PALETAS = Object.fromEntries("luna:XNGS fundicion:XLRD isla:XWRM lago:XHWS feria:XtGA sabana:XRGV arrecife:XWRM tormenta:OENA jungla:XZGM laboratorio:XEtA jardin:XGWS granja:XBGM pradera:XGWS rio:XWBV cueva:XOND volcan:^LRA nevado:XHWD pantano:XPBM desierto:XRtS ruinas:XtZS bosque:XZGM playa:XWRS montana:^ORA central:XETV cementerio:XNBt dojo:XRGA templo:XNTS ciudad:XPGV mina:XOBD cielo:ONHT ultraespacio:OPNT areacero:^GRA abismo:XWNM funesto:XtND museo:XHRV castillo:XDGA galeon:XWBM observatorio:XETS ninja:XZNV pasteleria:XBGM".split(" ").map(x => x.split(":")));
+// Planos: 0 = obstáculo, 1 = principal, 2 = secundario, 3 = premio. d = distancia a la línea central, a = distancia al eje, h = borde.
+const DP_PLANOS = [
+  ["El paso", "3:d<1&&a<1;3:d<1&&a==h-1;2:d==2&&a%4<2;1:d<2&&a>1&&a<h-1;0:d==3&&a==2"],
+  ["El coliseo", "3:d<1&&a<1;0:Math.max(d,a)==3&&a>0&&d>0;1:Math.max(d,a)==2&&(d+a)%2==0;2:a>=h"],
+  ["Tres calles", "3:d<1&&a==h-1;0:a==2&&d%4!=2;1:a<2&&d<2&&d+a>0;2:a>3&&d%2==0;3:d==0&&a==0"],
+  ["Los dos fuertes", "0:d==4&&a<3;0:d==3&&a==2;3:d<1&&a<2;1:d==1&&a>1;2:a==h&&d<4"],
+  ["Archipiélago", "3:d<1&&a<1;1:d%4<2&&(a+1)%4<2;2:d%4==2&&a%4==3;0:d==3&&a==h-2"],
+  ["La diagonal", "3:d<1&&Math.abs(e)==h-1;0:d==e+1&&d%3!=2;1:d==e+2;2:d==e-2||d==e+h;3:d==1&&e==0"],
+  ["El laberinto", "3:d<1&&a<1;0:d==2&&v%6<4;0:d==4&&(v+3)%6<4;1:d==0&&a>2&&v%2==0;2:d==3&&a%3==0"],
+  ["La emboscada", "2:a>=h-1;3:a==h&&d<1;0:d%3==1&&a==1;1:d<2&&a==3;3:d==0&&a==0"],
+  ["El diamante", "3:d<1&&a<1;0:d+a==4&&d%2==0;1:d+a==4;1:d+a==2&&d>0;2:d+a>5&&(d+a)%3==0"]
+];
+const DP_CODIGOS = { S: "santuario", M: "manantial", A: "runaAtaque", D: "runaDefensa", V: "runaVelocidad", T: "trampolin", t: "trampaOculta", E: "electrica", L: "lava", H: "hielo", N: "niebla", Z: "zarzas", B: "barro", P: "veneno", R: "arena", W: "agua", G: "hierba", O: "hueco" };
+// Nueve mapas propios por zona (además de la firma). Las zonas que no estén aquí usan DP_PLANOS.
+const DP_MAPAS_ZONA = {"pradera":[["El santuario","S:d<1&&a<1;M:d<2&&a<2;G:d<4&&a<4;X:d==4&&a==4"],["Anillo de flores","M:d<1&&a<1;G:d*d+a*a>=8&&d*d+a*a<=18;S:d==3&&a==0"],["Senderos al claro","S:d<1&&a<1;R:a<1||d<1;G:(d+v)%2==0&&d<5;X:d==3&&a==3"],["Los cuatro setos","X:(d==3&&a>0&&a<4)||(a==3&&d>0&&d<3);M:d<1&&a<1;G:d<3&&a<3"],["Hierba alta","G:a>1&&(d*2+v)%5<3;M:d<1&&a<1;V:d==3&&a==0"],["Las colinas","^:d==3&&a>=2&&a<=4;=:d==2&&a==3;S:d<1&&a<1;G:d<3&&a>=2"],["Dos fuentes","M:d<1&&a==3;X:d==2&&a==3;G:a<3&&d%2==1;S:d<1&&a<1"],["El arroyo florido","W:d==3&&a%5>1;G:d==2||d==4;M:d<1&&a<1"],["Corro de piedras","X:(d==4&&a<2)||(d==2&&a==4);S:d<1&&a<2;G:d<4&&(d+a)%3==0"]],"rio":[["Los vados","W:d<2&&a%4!=1;>:d<1&&a%4==1;B:d==2&&a%4==1;V:d==3&&a==0"],["Rápidos",">:d<1&&e>0;<:d<1&&e<0;X:d==2&&a%4==2;W:d==1&&a%3==0"],["El puente","W:d<2&&a>1;X:d==2&&a==2;D:d==3&&a==0"],["Meandro","W:d==((v/3)|0)%3;B:d==3&&v%3==0;G:d==4&&a%3==1"],["Islotes","G:d<1&&a%5<2;W:d<3&&(d+v)%2==0;B:d==3&&a%4==0"],["La presa","X:d==1&&a%5>1;W:d<1;M:d==3&&a==0;B:d==2&&a<2"],["Brazos gemelos",">:d==2&&v%2==0;W:d==2;G:d<1&&a%3==0;V:d==4&&a==0"],["Remolino","T:d==1&&a==3;>:d<1&&e>1;<:d<1&&e<-1;W:d<2&&a<2"],["Orillas fangosas","W:d<1;B:d==1||d==2&&a%2==0;G:d==3;X:d==4&&a%3==0"]],"cueva":[["Galería de columnas","X:d%3==2&&a%3==0;D:d<1&&a<1;N:a==h"],["El túnel","X:a==3&&d<5&&d!=2;X:a>=h;t:d==2&&a==0;D:d<1&&a<1"],["Sima central","O:d<1&&a<3&&a>0;X:d==3&&a%4==2;A:d==2&&a==0"],["Derrumbe","X:(d*5+v*3)%11==0;t:(d*5+v*3)%11==5;D:d<1&&a<1"],["Cámara de cristales","X:d+a==5&&a%2==1;A:d<1&&a==2;D:d<1&&a<1;N:d+a>6&&a%3==0"],["Lago subterráneo","W:d*d+a*a<8;X:a>=h;M:d==3&&a==0"],["Las dos bocas","X:a<2&&d==3;X:d<2&&a==4;t:d==2&&a==3;D:d<1&&a<1"],["Grietas","O:d==2&&v%5<2;O:d==4&&v%5>2;N:d<1&&a>2"],["Nido oscuro","N:d<3&&a<3;X:d==3&&a==3;t:d==1&&a==1;D:d<1&&a<1"]],"volcan":[["El cráter","L:d*d+a*a<6&&d+a>0;^:d*d+a*a>=10&&d*d+a*a<=17;=:a==0&&d==4;A:d<1&&a<1"],["Coladas","L:a%4==2&&d<5&&d!=2;X:d==5&&a%4==0;A:d<1&&a<1"],["Puentes de roca","L:d<2&&a%4>1;R:d<2&&a%4<2;A:d==3&&a==0"],["Caldera","L:a>=h-1;^:d<2&&a<2;=:d==1&&a==0;A:d<1&&a<1"],["Fumarolas","T:d==3&&a==3;L:(d*3+v*5)%9==0&&a>0;R:d<2"],["La escalada","^:d<3&&a<4-d;=:d==2&&a<1;L:d==3&&a>2&&a%2==1;A:d<1&&a<1"],["Río de magma","L:d<1&&a%5!=3;X:d==2&&a%5==1;D:d==3&&a==0"],["Campo de ceniza","R:(d+v)%3!=0&&d<4;L:d==4&&a%3==0;X:d==2&&a==4"],["Grietas en estrella","L:d==a&&d>1;L:a==0&&d>3;A:d<1&&a<1;R:d<2&&a<2"]],"nevado":[["Lago helado","H:d*d+a*a<=16;X:d==3&&a==4;D:d<1&&a<1"],["Grietas de hielo","W:d==2&&a%4==1;H:d<3;X:d==4&&a%3==0"],["Ventisqueros","N:d%3==0&&a%4<2;H:d%3==1&&a%4>1;D:d==3&&a==0"],["El iglú","X:d*d+a*a>=8&&d*d+a*a<=10;M:d<1&&a<1;H:d<5&&a>3"],["Pista de patinaje","H:d<3&&a<h-1;X:a>=h-1&&d%2==0;V:d<1&&a<1"],["Paso nevado","X:a==4&&d!=1;X:d==3&&a<2;H:a<4&&d<2;N:a>4"],["Témpanos","H:(d%3<2)&&(v%4<2)&&d<5;W:d<4;D:d==5&&a==0"],["Glaciar","^:d<3&&a>2&&a<6;=:d==2&&a==4;H:d<3&&a<=2;A:d<1&&a<1"],["Río congelado","H:d<1;W:d==1&&v%4==0;X:d==3&&v%5==2;D:d==2&&a==0"]],"pantano":[["Ciénaga","P:(d+v*2)%5==0&&d<4;B:(d+v)%2==0&&d<5;M:d<1&&a<1"],["Pasarelas","R:a%4==0&&d<5;P:d<2;B:d<5&&a%4==2"],["La charca venenosa","P:d*d+a*a<10&&d+a>0;B:d*d+a*a<=18;M:d<1&&a<1"],["Manglar","X:d%2==0&&v%4==1&&d<5;W:d<2;Z:d==3&&a%3==0"],["Niebla espesa","N:(d+v)%3!=0&&d<3;P:d==3&&a%4==1;M:d==4&&a==0"],["Las tres pozas","P:d<2&&a%5<1;W:d<2&&a%5>3;B:d<3;M:d==3&&a==0"],["Juncal","Z:v%3==0&&d>0&&d<4;B:d<1;P:d==4&&a%3==1"],["Tierras hundidas","W:a>=h-2;P:d<1&&a>1;^:d==2&&a<2;=:d==2&&a==0"],["Árbol muerto","X:(d<1&&a<1)||(d==2&&a==2);P:d+a==3;B:d+a<7&&d%2==1"]],"desierto":[["El oasis","W:d<1&&a<2;G:d<3&&a<3;M:d==2&&a==0;R:d<5"],["Dunas","^:(d+((v/2)|0))%5==2;=:(d+((v/2)|0))%5==1&&v%3==0;R:d<5"],["Caravana","X:d==3&&a%3==1;R:a<2||d<1;D:d<1&&a<1"],["Arenas movedizas","B:d*d+a*a<12&&(d+v)%2==0;t:d==2&&a==3;R:d<5"],["Pirámide","^:d+a<4;=:a==0&&d==3;A:d<1&&a<1;t:d+a==5"],["Cañón","X:a==4&&d<5&&d!=1;R:a<4;X:a>=h&&d%2==0;V:d<1&&a<1"],["Columnas enterradas","X:d%3==2&&v%4==1;R:d<5;S:d<1&&a<1"],["Trampas del escorpión","t:(d*3+v*5)%13==0;P:d==1&&a==4;R:d<5;M:d<1&&a<1"],["Refugios de roca","X:(d==3&&a<2)||(d==1&&a==4);R:d<5;D:d==2&&a==0"]],"ruinas":[["Cripta de sellos","X:d==3&&a%2==1;S:d<1&&a<1;D:d==2&&a==0"],["El atrio","X:d%3==2&&a%3==2;N:a>=h-1;S:d<1&&a<2"],["Muros caídos","X:(d*7+v*3)%10==0;Z:(d*7+v*3)%10==5;A:d<1&&a<1"],["Sala del trono","^:d<2&&a<3;=:d==1&&a==0;A:d<1&&a<1;X:d==3&&a==3"],["Pasillos gemelos","X:a==2&&d<5&&d!=2;t:d==2&&a<1;S:d<1&&a==4"],["Altar maldito","N:d<3&&a<3;t:d+a==3&&d>0&&a>0;S:d<1&&a<1;X:d==4&&a==4"],["Biblioteca hundida","X:v%3==0&&d>1&&d<5;W:d<1&&a>2;D:d==1&&a==0"],["Claustro","X:Math.max(d,a)==4&&d%2==0;G:d<3&&a<3&&d+a>1;M:d<1&&a<1"],["Jardín tragado","Z:(d+v)%4==0&&d<4;G:(d+v)%4==2&&d<4;X:d==4&&a%4==1;S:d<1&&a<1"]],"jungla":[["Espesura lateral","Z:a>=h-1;G:a>=h-3;W:d<1&&a<2;M:d==3&&a==0"],["La trocha","R:a<1;Z:a==2&&d%3!=1;G:a>2&&(d+v)%2==0;M:d<1&&a<1"],["Árboles gigantes","X:d%3==2&&a%4==2;G:d%3==2&&a%4!=2;Z:d==0&&a>4"],["El cenote","W:d*d+a*a<9;Z:d*d+a*a>=16&&d*d+a*a<=20;M:d<1&&a<1"],["Raíces","X:(d*5+v*2)%13==0;B:(d*5+v*2)%13<3;Z:a>=h"],["Templo cubierto","X:Math.max(d,a)==3&&d!=a&&a>0&&d>0;G:d<3&&a<3;A:d<1&&a<1"],["Río selvático","W:d==((v/2)|0)%2;B:d==2&&a%3==0;Z:d==4&&a>2"],["Lianas cruzadas","Z:(d==a||d==a-3)&&d>0;G:d<3;M:d<1&&a<1"],["Claro escondido","M:d<1&&a<1;Z:d+a==4;G:d+a>4&&d<5"]],"laboratorio":[["Cápsulas","X:d==3&&a%3==0;E:d==3&&a%3==1;D:d<1&&a<1"],["Sala de contención","X:Math.max(d,a)==3&&a%3!=0;t:d==1&&a==1;A:d<1&&a<1"],["Tuberías","P:a==3&&d<5;X:a==5&&d%2==0;E:d==1&&a<2"],["Generador central","X:d<1&&a<1;E:d+a==2;T:d==3&&a==4"],["Pasillos estancos","X:a%3==2&&d<4&&d!=1;t:a<1&&d==2;A:d==1&&a==3"],["Suelo electrificado","E:(d+v)%4==0&&d<4;D:d<1&&a==3"],["Vertido tóxico","P:d*d+a*a<8;X:d==3&&a==3;N:d==1&&a>3"],["Archivo","X:d%2==1&&v%5<2&&d<5;V:d<1&&a<1"],["Teletransportadores","T:d==2&&a%4==2;X:d==3&&a<2;t:d<1&&a==4"]],"jardin":[["Macizos en diagonal","G:(d+v)%4<2&&d<5;S:d<1&&a<1"],["Laberinto de setos","X:(d==2&&v%5<3)||(d==4&&v%5>1);G:d==3;M:d<1&&a<1"],["La fuente","M:d<1&&a<1;W:d*d+a*a>=4&&d*d+a*a<=8;G:d*d+a*a>=16&&d*d+a*a<=24"],["Rosaleda","Z:d==3&&a%2==1;G:d==2||d==4;S:d<1&&a<2"],["Estanques","W:(d-2)*(d-2)+(a-4)*(a-4)<3;G:a<2;M:d<1&&a==4"],["El cenador","X:d==2&&a==2;S:d<2&&a<2;G:d+a>4&&(d+a)%2==0"],["Parterres en cruz","G:(d<2||a<2)&&d+a<7&&d+a>0;S:d<1&&a<1;X:d==4&&a==4"],["Arcos floridos","X:d%3==1&&a%4==3;G:d%3==1&&a%4<2;M:d==3&&a==0"],["Paseo de pétalos","R:a<1;G:a>0&&a==d%5;M:d<1&&a==3"]],"granja":[["Surcos","B:v%2==0&&d<5&&a>1;G:v%2==1&&d<5&&a>1;M:d<1&&a<1"],["El huerto","M:d<1&&a<1;G:d<3&&a<3;X:Math.max(d,a)==3&&a>1&&d>1"],["Corrales","X:(d==3&&a>1&&a<6)||(a==4&&d<3&&d!=1);B:d<3&&a>4"],["La acequia","W:a==3&&d<5;B:a==4&&d<5;G:a<3&&d%2==0"],["Graneros","X:d==2&&a>=3&&a<=4;G:d<1&&a>2;M:d<2&&a<1"],["Pacas de heno","X:d%3==2&&v%4==1;R:d%3==2&&v%4==2;M:d<1&&a<1"],["Barrizal","B:(d*3+v*2)%5<2&&d<5;S:d<1&&a<1"],["El molino","X:d<1&&a<1;G:d==a&&d<4;B:(d==0||a==0)&&d+a<5;M:d==3&&a==0"],["Bancales","^:d>=2&&d<=3&&a>2;=:d==1&&a==4;G:d<2;M:d<1&&a<1"]],"feria":[["El tiovivo","T:d+a==3;X:d<1&&a<1;V:d==4&&a==0"],["Casetas","X:d==3&&v%4<2;t:d==1&&v%4==3;A:d<1&&a<1"],["Autos de choque","H:d<3&&a<5;X:(d==3&&a<5)&&a%2==0;T:d==1&&a==2"],["Casa de los espejos","X:(d*5+v*3)%7==0&&d>0&&d<5;N:d<1&&a<3"],["La noria","T:d*d+a*a>=10&&d*d+a*a<=13;S:d<1&&a<1"],["Montaña rusa","^:d==((v/2)|0)%4+1;=:d==0&&a%4==2;V:d<1&&a<1"],["Camas elásticas","T:d%3==1&&a%3==1&&d<5;M:d<1&&a<1"],["Tiro al blanco","A:d<1&&a<1;R:d+a==2;t:d+a==4&&a%2==0;X:d+a==6&&a%2==1"],["Túnel del terror","X:a==2&&d<5&&d!=2;N:a<2&&d<4;t:d==3&&a==0"]],"sabana":[["La gran senda","R:d<2;G:d>2&&(d+v)%2==0;X:d==2&&a%5==3"],["La charca","W:d<2&&a<2;B:d<3&&a<3;G:d>=3&&a%3!=0&&d<6;M:d<1&&a<1"],["Acacias","X:(d==3&&a%5==1);G:d==4||d==3&&a%5<3;V:d<1&&a<1"],["Termiteros","X:d%3==2&&v%5==2;R:d<2;t:d==3&&a==0"],["Pastizal","G:(d*2+v*3)%5<3&&d>0;S:d<1&&a<1"],["El kopje","^:d<2&&a<2;=:d==1&&a==0;X:d==3&&a==3;A:d<1&&a<1"],["Cauce seco","R:d<1||d==1&&v%3==0;X:d==2&&v%4==0;D:d==3&&a==0"],["Refugios","X:d==1&&a%4==2;G:d==2&&a%4==2;R:d<1"],["Incendio","L:d==3&&a%3==0;R:d>1&&d<5;W:d<1&&a==4"]],"arrecife":[["Barrera de coral","X:d==2&&a%3!=0;W:d<2;M:d<1&&a<1"],["Pozas de marea","W:d%3<2&&v%4<2&&d<5;R:d<5;M:d<1&&a<1"],["El atolón","W:d*d+a*a<6;R:d*d+a*a<=14;W:d<6;S:d<1&&a<1"],["Canales",">:a==2&&d<4;<:a==5&&d<4;W:d<2"],["Anémonas","P:(d*3+v*4)%11==0;W:(d+v)%2==0&&d<4;M:d<1&&a<1"],["Bancos de arena","R:(d+((v/3)|0))%3==0;W:d<5"],["Gruta submarina","X:a>=h-1&&d%3!=1;X:d==3&&a<2;W:d<3;D:d<1&&a<1"],["Jardín de coral","X:(d*7+v*5)%12==0;G:(d*7+v*5)%12==6;W:d<2"],["La fosa","O:d<1&&a>1&&a<4;W:d<3&&a<5;V:d<1&&a<1"]],"tormenta":[["Pararrayos gemelos","X:d<1&&a==3;E:d<2&&a>1&&a<5;A:d<1&&a<1"],["El filo","O:a>=h-2;^:a<2&&d<3;=:a==0&&d==3"],["Ojo de la tormenta","E:d*d+a*a>=9&&d*d+a*a<=13;S:d<1&&a<1;N:d*d+a*a>24"],["Pináculos","^:d%3==1&&a%3==2;=:d==0&&a%3==2;E:d==3&&a==0"],["Grietas del cielo","O:d==2&&v%4<2;E:d==3&&v%4==3;A:d<1&&a<1"],["Campo cargado","E:(d*2+v)%6==0&&d<5;X:d==4&&a%3==0"],["Niebla eléctrica","N:(d+v)%2==0&&d<4;E:d==2&&a%4==0;V:d==1&&a==0"],["Las repisas","^:d==3&&a<5;=:d==2&&a==2;O:d<1&&a>2;E:d==1&&a==4"],["Puente colgante","O:d<3&&a>2;T:d==3&&a==4;E:d==1&&a==0"]],"luna":[["Luna llena","S:d*d+a*a<5;N:d*d+a*a>=14&&d*d+a*a<=20"],["Media luna","N:d*d+a*a<=20&&(d-2)*(d-2)+a*a>8;S:d<1&&a<1"],["Eclipse","N:d*d+a*a>=5&&d*d+a*a<=12;X:d==4&&a==4;M:d<1&&a<1"],["Constelación","S:(d*5+v*3)%17==0;N:(d*5+v*3)%17==8;G:d<2&&a<2"],["Menhires lunares","X:d+a==5&&d%2==1;G:d+a<4;S:d<1&&a<1"],["Reflejo nocturno","W:d==3&&a%4!=0;G:d<3&&a<3;S:d<1&&a<1"],["Jardín de luz","G:(d+v)%2==0&&d<4&&a<4;N:a>=h-1;M:d==4&&a==0"],["Las fases","S:d==0&&a%3==0;N:d==2&&a%3==1;G:d==1;X:d==4&&a%3==2"],["Claro entre brumas","N:a>=3||d>=4;G:d+a>1;S:d<1&&a<1"]],"fundicion":[["Canales de colada","L:a%3==2&&d<4&&d!=1;D:d<1&&a<1"],["Los yunques","X:d==2&&a%3==0;A:d==3&&a%3==0;R:d<2"],["El gran horno","L:d<1&&a<2;X:d==2&&a<3&&a>0;A:d==1&&a==3"],["Cintas",">:d==1&&e>0;<:d==1&&e<0;X:d==3&&a%4==1;D:d==0&&a==0"],["Crisoles","L:(d-2)*(d-2)+(a-3)*(a-3)<2;R:d<5;A:d<1&&a<1"],["Almacén de lingotes","X:d%3==2&&v%5<2;t:d==3&&a==0;D:d<1&&a<1"],["Escoria","R:(d+v)%2==0&&d<5;L:(d*3+v*5)%13==0"],["Pasarelas de hierro","L:d<2&&a%5>2;^:d==3&&a<2;=:d==2&&a==0"],["Prensas","X:a==3&&d%2==1&&d<6;t:a==1&&d%2==0;D:d<1&&a<1"]],"isla":[["Cuatro esquinas","W:d<2&&a<2;R:d<4&&a<4;G:d>3&&a>3"],["La laguna","W:d*d+a*a<8;R:d*d+a*a<=15;G:d*d+a*a>20"],["Palmeral","X:d%3==2&&a%3==2;G:d%3==2;R:d<5"],["La cala","W:a>=h-1;R:a>=h-3;X:d==3&&a==2;M:d<1&&a<1"],["Cascada","W:a<1&&d>0;^:a>0&&a<3&&d>2&&d<5;=:a==1&&d==2"],["Istmo","W:a>3;R:a==3;G:d==2&&a<2;M:d<1&&a<1"],["Arenal con rocas","X:(d*5+v*2)%11==0;R:(d+v)%3!=0&&d<5"],["Manglar costero","W:(d+v*2)%4==0;G:d<2;M:d==3&&a==0"],["El volcán dormido","^:d+a<4;=:d==3&&a==0;M:d<1&&a<1;R:d+a<7"]],"lago":[["El espejo","W:d*d+a*a>=8&&d*d+a*a<=20;S:d<1&&a<1"],["Los muelles","W:d<3&&a%3!=0;M:d<1&&a<1"],["Isla central","S:d<2&&a<2;W:d<4&&a<4;D:d==4&&a==0"],["Orillas heladas","W:d<2;H:d==2||d==3&&a%2==0"],["Nenúfares","G:(d+v)%3==0&&d<4;W:d<4;S:d==4&&a==0"],["Cuatro estanques","W:(d-2)*(d-2)+(a-3)*(a-3)<3;S:d<1&&a<1"],["Columnas del agua","X:d%3==2&&a%4==2;W:d<2&&a>1;M:d<1&&a<1"],["Riberas","W:a>=h-2;H:d<1&&a>1;M:d==3&&a==0"],["Hielo fino","H:(d+v)%2==0&&d<4;W:(d+v)%2==1&&d<2&&a>2;S:d<1&&a<1"]],"bosque":[["El corro de setas","X:d*d+a*a>=10&&d*d+a*a<=13&&a%2==1;G:d*d+a*a<9;M:d<1&&a<1"],["Troncos caídos","X:(d==2&&v%6<3)||(d==4&&v%6>2);Z:d==3&&a%3==0"],["Senda torcida","R:a==d%3;Z:a==d%3+2;G:d<5"],["Espinar","Z:(d+v*2)%5==0&&d>0;G:d<2;M:d<1&&a<1"],["El roble viejo","X:d<1&&a<1;G:d<3&&a<3;Z:Math.max(d,a)==4&&d!=a;M:d==2&&a==0"],["Charcos","B:(d*3+v*5)%7<2&&d<5;G:d<3"],["Espesura","X:(d*7+v*3)%9==0;G:(d+v)%2==0&&d<5"],["El claro del leñador","X:Math.max(d,a)==4&&d>0&&a%3!=0;R:d<2&&a<2;A:d==3&&a==0"],["Arroyo del bosque","W:d==(a%4<2?0:1);G:d<4&&a%2==0"]],"playa":[["Pleamar","W:a>=h-2||d<1;R:d<5"],["Castillos de arena","^:d==2&&a%4==1;=:d==3&&a%4==1;R:d<5"],["Las rocas","X:(d*5+v*3)%13==0;W:a>=h-1;R:d<4"],["El espigón","X:d==3&&a<3;W:d<3&&a>4;R:d<5"],["Pozas","W:(d%4==1)&&(a%4==2);R:d<5;M:d<1&&a<1"],["Sombrillas","X:d==2&&a%4==2;S:d==3&&a%4==0;R:d<5"],["Las dos orillas","W:v<2||v>A-3;R:v<4||v>A-5;M:d<1&&a<1"],["Resaca cruzada",">:d==1&&e>0;<:d==1&&e<0;W:d<1;R:d<5"],["Naufragio","X:(d==2&&a<3&&a!=1)||(d==1&&a==3);B:d<2;A:d<1&&a<1"]],"montana":[["La cresta","^:d<2&&a<5;=:d==1&&a%3==0;A:d<1&&a<1"],["Terrazas","^:d==1||d==3&&a>2;=:d==2&&a==4;R:d<5"],["El desfiladero","X:a>=4&&d<4;R:a<4;D:d<1&&a<1"],["Picos gemelos","^:d<3&&a>2&&a<6;=:d==2&&a==4;O:d<1&&a<2"],["Precipicios","O:a>=h-1||(d<1&&a>2&&a<5);R:d<4"],["Zigzag","X:(d==2&&e<2)||(d==4&&e>-2);R:d<5"],["Mirador","^:d*d+a*a<9;=:d==2&&a==2;A:d<1&&a<1"],["Pedregal","X:(d*3+v*7)%11==0;R:(d+v)%3==0"],["El puente de piedra","O:d<2&&a>2;V:d<1&&a<1;R:d<4"]],"central":[["Anillo de tensión","E:Math.max(d,a)==2;V:d<1&&a<1"],["Turbinas","X:d==3&&a%4==0;E:d*d+(a-3)*(a-3)==1;V:d<1&&a<1"],["Cableado","E:(a==2&&d<5)||(d==3&&a>2);t:d==1&&a==0"],["Condensadores","X:d%3==2&&v%4==1;E:d%3==2&&v%4==3;V:d<1&&a<1"],["La bobina","X:d<1&&a<1;E:d+a==2||d+a==5;T:d==3&&a==0"],["Subestación","X:Math.max(d,a)==4&&a%2==0;E:d==2&&a<3;V:d<1&&a<1"],["Cortocircuito","E:(d*5+v*3)%9==0;P:(d*5+v*3)%9==4&&d<3"],["Plataformas de salto","T:d==2&&a%4==1;E:d==1;V:d==3&&a==0"],["Sala de control","X:d==3&&a>0&&a<4;E:d<3&&a==5;V:d<1&&a<1"]]};
+function dpRogueDisenar(game, mapa, vertical) {
+  const tema = game.zona ? game.zona.tema : "pradera", linea = DP_FIRMAS.split("\n").find(l => l.startsWith(tema + "|"));
+  if (!linea) return;
+  // Diez diseños por zona (la firma y nueve planos): no se repite ninguno hasta haber salido todos.
+  const bolsas = game.bolsas ||= {};
+  if (!bolsas[tema]?.length) bolsas[tema] = Array.from({ length: 10 }, (_, i) => i).sort(() => Math.random() - .5);
+  const n = bolsas[tema].pop(), pal = DP_PALETAS[tema], propio = n ? DP_MAPAS_ZONA[tema]?.[n - 1] : null, plano = propio || (n ? DP_PLANOS[n - 1] : null);
+  const texto = propio ? propio[1] : plano ? plano[1].split(";").map(r => pal[+r[0]] + r.slice(1)).join(";") : linea.slice(tema.length + 1);
+  log(`🗺️ Diseño del mapa: <b>${plano ? plano[0] : "Corazón de la zona"}</b>.`, true);
+  const reglas = texto.split(";").map(r => [r[0], new Function("d", "a", "e", "v", "h", "A", "return " + r.slice(2))]);
+  const L = vertical ? FILAS : COLUMNAS, A = vertical ? COLUMNAS : FILAS, h = Math.floor((A - 1) / 2), suave = game.floor <= 3;
+  const giro = Math.random() < .5 ? 1 : -1;   // a veces sale reflejado a lo ancho
+  const paredes = new Set(mapa.paredes), T = mapa.terrenos;
+  const focos = new Set(rgCeldas(RG_MEC[tema][2], vertical));   // muros y huecos no tapan la mecánica
+  for (let u = dpFondoSalida(L); u < L / 2; u++) for (let v0 = 0; v0 < A; v0++) {
+    const v = giro > 0 ? v0 : A - 1 - v0, e = Math.round(v - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u);
+    const r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A));
+    if (!r) continue;
+    [[u, v0, 0], [L - 1 - u, A - 1 - v0, 1]].forEach(([p, q, otro]) => {
+      const x = vertical ? q : p, y = vertical ? p : q, c = `${x},${y}`;
+      let k = r[0];
+      if (ocupadaPorCriatura(x, y) || T[c] || paredes.has(c) || (estado.terrenos || {})[c] || estado.paredes.includes(c) || estado.altitudes[c]) return;
+      if (suave && "LEtPO".includes(k)) k = "R";   // primeros niveles sin casillas dañinas
+      if (propio && (k === "X" || k === "O") && focos.has(c)) return;
+      if (k === "X") paredes.add(c);
+      else if (k === "^" || k === "=") { mapa.altitudes[c] = 1; if (k === "=" || (u + v0) % 3 === 0) T[c] = "rampa"; }
+      else if (k === "<" || k === ">") {
+        const adelante = (k === ">") === ((giro > 0) !== !!otro);
+        T[c] = "corriente" + (vertical ? (adelante ? "E" : "O") : (adelante ? "S" : "N"));
+      } else T[c] = DP_CODIGOS[k];
+    });
+  }
+  conectarMapa({ terrenos: T, paredes, altitudes: mapa.altitudes }, ocupadaPorCriatura);
+  mapa.paredes = [...paredes];
+}
+// Si una criatura grande no puede llegar al otro lado, se le abre una calle de su ancho.
+function dpRogueDesatascar(game, mapa, vertical) {
+  estado.tokens.filter(t => t.dpGameId === game.id && t.vida > 0 && t.anc > 1).forEach(t => {
+    const muros = new Set([...mapa.paredes, ...estado.paredes]), a = t.anc;
+    const cabe = (x, y) => { const alt = new Set();
+      for (let i = 0; i < a; i++) for (let j = 0; j < a; j++) { const c = `${x + i},${y + j}`;
+        if (muros.has(c) || (mapa.terrenos[c] || estado.terrenos[c]) === "hueco") return false;
+        alt.add(mapa.altitudes[c] || estado.altitudes[c] || 0); }
+      return alt.size === 1; };
+    const L = vertical ? FILAS : COLUMNAS, u0 = vertical ? t.y : t.x, meta = u0 < L / 2 ? u => u >= L - a - 2 : u => u <= 2;
+    const cola = [[t.x, t.y]], vistas = new Set([`${t.x},${t.y}`]);
+    for (let i = 0; i < cola.length; i++) {
+      const [x, y] = cola[i];
+      if (meta(vertical ? y : x)) return;
+      [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].forEach(([p, q]) => {
+        if (p < 0 || q < 0 || p > COLUMNAS - a || q > FILAS - a || vistas.has(`${p},${q}`) || !cabe(p, q)) return;
+        vistas.add(`${p},${q}`); cola.push([p, q]);
+      });
+    }
+    dpRogueAbrirPaso(t, mapa, vertical);
+    Object.keys(mapa.altitudes).forEach(c => { const [x, y] = c.split(",").map(Number), v = vertical ? x : y, v0 = vertical ? t.x : t.y; if (v >= v0 && v < v0 + a) delete mapa.altitudes[c]; });
+  });
 }
 const DP_LEGENDARIOS = new Set([144,145,146,150,151,243,244,245,249,250,251,377,378,379,380,381,382,383,384,385,386,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,
     638,639,640,641,642,643,644,645,646,647,648,649,716,717,718,719,720,721,772,773,785,786,787,788,789,790,791,792,793,794,795,796,797,798,799,800,801,802,803,804,805,806,807,808,809,
