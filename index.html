@@ -28356,10 +28356,17 @@ function dpRogueRewards(game) {
   const choices = [], mt = Math.random() < 0.55 ? dpRogueMT(game, members) : null;
   const cartas = 5 + (dpRogueTiene("trebol") ? 1 : 0), vistas = new Set(game.cartasVistas || []), peso = r => DP_ROGUE_RAREZA[r.rareza].peso * (vistas.has(r.title) ? 0.3 : 1);   // lo recién visto sale menos
   if (mt) choices.push(mt);
+  const tera = pool.find(r => r.type === "tera");            // Teralito: una de cada dos veces
+  if (tera && Math.random() < 0.5) choices.push(tera);
+  const sinBalls = !Object.entries(game.mochila || {}).some(([n, c]) => n.endsWith(" Ball") && c > 0);
+  if (!dpRogueModo("sinObjetos", game) && (sinBalls || Math.random() < 0.5)) {   // Balls: seguro si no quedan
+    const bola = dpRogueBola(game);
+    choices.push({ type: "lote", bolas: true, items: [bola, bola, bola], rareza: "comun", title: `3 ${bola}`, detail: "Para capturar Pokémon. Van a la mochila." });
+  }
   const urgente = pool.find(r => r.urgente);
   if (urgente) choices.push(urgente);
   while (choices.length < cartas) {                           // el resto, al azar según la rareza y sin repetir clase
-    const libres = pool.filter(r => !choices.some(x => x.type === r.type && !!x.mega === !!r.mega));
+    const libres = pool.filter(r => !choices.some(x => x.type === r.type && !!x.mega === !!r.mega && !x.bolas));
     if (!libres.length) break;
     let azar = Math.random() * libres.reduce((n, r) => n + peso(r), 0);
     choices.push(libres.find(r => (azar -= peso(r)) <= 0) || libres[0]);
@@ -29762,6 +29769,7 @@ function dpRogueAplicarMejoras(game) {                    // mejoras de la avent
 const DP_ROGUE_DURA = 3;                                   // ya no hay desgaste: solo se conserva el contador de las partidas guardadas
 const dpRogueDur = (f, h) => f.rgDur && f.rgDur[h] && f.rgDur[h].o === f[h] ? f.rgDur[h].n : DP_ROGUE_DURA;
 const DP_ROGUE_TIENDA_HUECOS = 8;                           // ofertas que se ven a la vez en la tienda
+const dpRogueBola = game => game.floor > 20 ? "Ultra Ball" : game.floor > 10 ? "Super Ball" : "Poké Ball";
 function dpRogueSurtidoTienda(game) {                      // ofertas al azar; cada una se puede comprar una sola vez
   const equipo = dpRogueMembers(game), sacar = (lista, n) => { const l = lista.slice(), r = []; while (l.length && r.length < n) r.push(l.splice(dpRand(l.length), 1)[0]); return r; };
   const servicios = ["centro", "revive", "caramelo", "menta"].filter(id => id === "revive" ? equipo.some(m => m.hp <= 0) : id === "centro" ? equipo.some(m => m.hp < m.maxHp) : true);
@@ -29771,15 +29779,17 @@ function dpRogueSurtidoTienda(game) {                      // ofertas al azar; c
   const todas = [...sacar([...new Set([...DP_ROGUE_OBJETOS, ...DP_ROGUE_OBJETOS_RAROS, ...tipos])], 4).map(o => "obj:" + o), ...sacar(servicios, 2),
     ...sacar(Object.keys(DP_ROGUE_EXTRA).filter(k => dpRogueExtraVale(k, game, equipo)), 3).map(k => "x:" + k),
     ...sacar(["caramelos:0", "caja:0", ...(dpRogueModo("sinObjetos") ? [] : ["lote:0"])], 2), ...sacar(dpRogueReliquiasLibres(game), 1).map(k => "rel:" + k),
-    ...(dpRogueModo("sinObjetos") ? [] : sacar(["Superpoción", "Hiperpoción", "Poción máxima", "Leche mu-mu", "Cura total", "Antídoto", "Despertar", "X Ataque", "X Ataque esp.", "X Defensa", "X Velocidad", "Directo", "Protección especial", "Restaurar todo", "Poké Ball", "Super Ball", "Ultra Ball"], 3).map(o => "uso:" + o)), ...sacar(largas, 2),
+    ...(dpRogueModo("sinObjetos") ? [] : sacar(["Superpoción", "Hiperpoción", "Poción máxima", "Leche mu-mu", "Cura total", "Antídoto", "Despertar", "X Ataque", "X Ataque esp.", "X Defensa", "X Velocidad", "Directo", "Protección especial", "Restaurar todo"], 3).map(o => "uso:" + o)), ...sacar(largas, 2),
     ...sacar(dpRogueOpcionesEvo(game).map(dpRogueIdEvo), 2), ...dpRogueObjetosForma(game).slice(0, 1).map(o => "obj:" + o)];
-  const elegidas = new Set(sacar(todas, DP_ROGUE_TIENDA_HUECOS));   // entre todas las candidatas, solo unas pocas a la vez
-  return todas.filter(o => elegidas.has(o));
+  const fijas = ["teralito:" + dpRogueElegir(DP_TERA_TYPES), ...(dpRogueModo("sinObjetos") ? [] : ["uso:" + dpRogueBola(game)])];   // siempre en el escaparate
+  const elegidas = new Set(sacar(todas, DP_ROGUE_TIENDA_HUECOS - fijas.length));   // entre todas las candidatas, solo unas pocas a la vez
+  return [...todas.filter(o => elegidas.has(o)), ...fijas];
 }
 function dpRogueOferta(id) {                               // datos de la carta de cada oferta
   const [tipo, val] = id.split(":");
   if (tipo === "rel") { const r = DP_ROGUE_RELIQUIAS[val], [ic, ...n] = r.n.split(" "); return { id, rel: val, p: 280, ic, n: n.join(" "), d: r.d, chip: "Reliquia", clase: "epico" }; }
   if (tipo === "x") { const e = DP_ROGUE_EXTRA[val]; return { id, extra: val, p: e.p, ic: e.ic, n: e.n, d: e.d, chip: e.ps ? "Con riesgo" : "Equipo", clase: e.rareza }; }
+  if (tipo === "teralito") return { id, tera: val, quien: true, p: 90, ic: "💠", n: `Teralito ${val}`, d: `Cambia el teratipo de un Pokémon a ${val}.`, chip: "Permanente", clase: "comun" };
   if (tipo === "lote") return { id, lote: true, p: 110, ic: "🧰", n: "Lote de consumibles", d: "Tres consumibles al azar para la mochila.", chip: "3 usos", clase: "comun" };
   if (tipo === "caramelos") return { id, p: 240, ic: "🍭", n: "Bolsa de caramelos", d: "Todo el equipo sube 1 nivel.", chip: "Servicio", clase: "epico" };
   if (tipo === "caja") return { id, caja: true, p: 120, ic: "🎁", n: "Caja misteriosa", d: "Un objeto, un puñado de monedas o, con suerte, una reliquia.", chip: "Sorpresa", clase: "raro" };
@@ -29828,14 +29838,14 @@ function dpRogueTienda(game) {                             // escaparate de DP_R
       const zona = tienda.querySelector("[data-quien]");
       zona.innerHTML = `<p>¿Quién recibe ${esc(a.n)}?</p>`;
       equipo.forEach(m => {
-        const rw = dpRogueRewardFor(a.item ? { type: "object", item: a.item } : { type: "menta" }, m);
+        const rw = dpRogueRewardFor(a.item ? { type: "object", item: a.item } : a.tera ? { type: "tera", tera: a.tera } : { type: "menta" }, m);
         if (!rw) return;
         const lleno = a.item && OBJ_HUECOS.every(h => m.f[h] && m.f[h] !== "Nada");
         const x = document.createElement("button"); x.type = "button";
-        x.textContent = m.name + (a.item ? (lleno ? ` (sustituye ${m.f[dpRogueHuecoObj(m.f)]})` : "") : ` (${[m.f.nat, m.f.nat2].filter(Boolean).join(" + ")})`);
+        x.textContent = m.name + (a.tera ? ` (Tera ${m.f.tera || "—"})` : a.item ? (lleno ? ` (sustituye ${m.f[dpRogueHuecoObj(m.f)]})` : "") : ` (${[m.f.nat, m.f.nat2].filter(Boolean).join(" + ")})`);
         const comprar = extra => { pagar(a); log(`🛒 ${esc(dpRogueApplyReward(game, { ...rw, ...extra, target: { kind: m.kind, id: m.id } }))}`, true); fin(); };
         x.onclick = () => {
-          if (a.item) return comprar();
+          if (a.item || a.tera) return comprar();
           zona.innerHTML = `<p>Elige la naturaleza de ${esc(m.name)}${m.f.nat2 ? ` (sustituye a ${esc(m.f.nat)})` : " (será su 2ª naturaleza)"}</p>
             <div class="rg-opciones rg-nats">${NAT_AZAR.filter(n => n !== m.f.nat).map(n => `<button type="button" class="rg-op" data-nat-tienda="${esc(n)}" style="--c:#6fd68a"><b>${esc(n)}</b><small>${dpRogueNatTexto(n)}</small></button>`).join("")}</div>`;
           zona.querySelectorAll("[data-nat-tienda]").forEach(n => n.onclick = () => comprar({ nat: n.dataset.natTienda }));
