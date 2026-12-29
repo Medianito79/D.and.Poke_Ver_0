@@ -28500,7 +28500,7 @@ function dpGenerarMapaCPU(game) {
   if (jefe) dpRogueAbrirPaso(jefe, mapa, vertical);
   else { if (!arena) dpRogueDisenar(game, mapa, vertical); dpRogueDesatascar(game, mapa, vertical); }
   if (!jefe && !arena) rgEspecial(game, mapa, vertical); else game.rieles = game.portales = null;
-  rgCoherencia(game, mapa);
+  if (typeof rgCoherencia === "function") rgCoherencia(game, mapa);
   Object.assign(T, mapa.terrenos);
   Object.assign(estado.altitudes, mapa.altitudes);
   estado.paredes.push(...mapa.paredes);
@@ -40269,6 +40269,192 @@ if (window.BroadcastChannel) (() => {
   const texto = () => { const v = q("socTexto").value.trim(); if (v) { sugerir("txt", { texto: v }); q("socTexto").value = ""; } };
   q("socEnviar").onclick = texto;
   q("socTexto").onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") texto(); };
+})();
+</script>
+<!-- #endregion -->
+<!-- #region Modo debug del roguelike: probar mapas, jefes y mini-jefes sin tocar partidas, récord, logros ni puntos -->
+<style>
+#rgDbg{width:min(460px,94vw);padding:16px;border:1px solid #5b6478;border-radius:12px;background:#1d2128;color:#eef0f4}
+#rgDbg::backdrop{background:#0009}
+#rgDbg h3{margin:0 0 4px}#rgDbg p{margin:0 0 10px;opacity:.75;font-size:13px}
+#rgDbg label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:7px 0}
+#rgDbg select,#rgDbg input{width:62%;padding:5px}
+#rgDbg [hidden]{display:none}
+#rgDbg .acc,#rgDbgBar div{display:flex;flex-wrap:wrap;gap:6px}
+#rgDbg .acc{justify-content:flex-end;margin-top:12px}
+#rgDbgBar{position:fixed;left:8px;bottom:8px;z-index:9000;max-width:min(430px,94vw);padding:8px;border:2px dashed #f2b13a;border-radius:10px;background:#1d2128f2;color:#eef0f4;font-size:13px}
+#rgDbgBar summary{cursor:pointer;font-weight:700}#rgDbgBar p{margin:6px 0}
+body.rg-debug #btnRogueSaveSettings,body.rg-debug #btnRogueFile{display:none!important}
+</style>
+<script>
+(() => {
+  let montando = false;   // mientras se crea la prueba, antes de que la aventura lleve la marca
+  const activo = () => montando || !!(estado && estado.dpGame && estado.dpGame.debug);
+  // Mientras se depura no se escribe nada permanente
+  const autoGuardar = dpRogueAutoSave, record = dpRogueRecord, meta = dpRogueGuardarMeta, guia = dpRogueGuiaGuardar,
+    victoria = dpRogueLogroVictoria, logros = dpRogueLogrosRevisar, pagar = dpRoguePagarPuntos, salir = dpConfirmarSalida;
+  dpRogueAutoSave = function () { return activo() ? true : autoGuardar.apply(this, arguments); };
+  dpRogueRecord = piso => record(activo() ? 0 : piso);
+  dpRogueGuardarMeta = m => activo() ? true : meta(m);
+  dpRogueGuiaGuardar = d => activo() ? false : guia(d);
+  dpRogueLogroVictoria = (g, b) => { if (!activo()) victoria(g, b); };
+  dpRogueLogrosRevisar = () => { if (!activo()) logros(); };
+  dpRoguePagarPuntos = g => g && g.debug ? dpRoguePuntosDe(g) : pagar(g);
+  dpConfirmarSalida = () => activo() || salir();
+
+  DP_ROGUE_MUTADORES.ninguno = { n: "Sin condición", d: "modo debug", min: 999 };
+  const el = (html, id, tag) => { const n = document.createElement(tag); n.id = id; n.innerHTML = html; document.body.appendChild(n); return n; };
+  const opciones = pares => pares.map(([v, t]) => `<option value="${v}">${esc(String(t))}</option>`).join("");
+  const dlg = el(`<h3>🛠️ Modo debug</h3><p>No toca tus partidas guardadas, récord, logros ni puntos.</p>
+    <label>Probar <select name="tipo"><option value="jefe">👑 Jefe</option><option value="mini">⚔️ Mini-jefe</option><option value="normal">🗺️ Mapa normal</option></select></label>
+    <label data-de="jefe">Jefe <select name="jefe">${opciones(Object.entries(DP_JEFES_UNICOS).map(([k, j]) => [k, `${j.ic} ${j.n}`]))}</select></label>
+    <label data-de="jefe">Arena <select name="arena">${opciones([["0", "Arena 1"], ["1", "Arena 2"]])}</select></label>
+    <label data-de="mini">Mini-jefe <select name="mini">${opciones(Object.entries(DP_MINIJEFES).map(([k, m]) => [k, `${m.ic} ${m.n}`]))}</select></label>
+    <label data-de="normal">Combate <select name="especial">${opciones([["", "Normal"], ...Object.entries(DP_BATALLAS).map(([k, b]) => [k, b.n])])}</select></label>
+    <label data-de="normal mini">Condición <select name="mutador">${opciones([["ninguno", "Ninguna"], ...Object.entries(DP_ROGUE_MUTADORES).filter(([k]) => k !== "ninguno").map(([k, m]) => [k, m.n])])}</select></label>
+    <label>Zona <select name="zona">${opciones([["", "La del jefe / al azar"], ...Object.keys(DP_ROGUE_ZONAS).map(k => [k, MAPA_TEMAS[k].nombre])])}</select></label>
+    <label>Nivel de la aventura <input name="piso" type="number" min="2" max="100" value="10"></label>
+    <label>Pokémon por bando <select name="formato">${opciones([[1, 1], [2, 2], [3, 3]])}</select></label>
+    ${[1, 2, 3].map(i => `<label data-pk="${i}">Tu Pokémon ${i} <input name="pk${i}" list="rgDbgLista" placeholder="Al azar"></label>`).join("")}
+    <datalist id="rgDbgLista">${dpSpecies.map(x => `<option value="${esc(CRIT[x.i].n)}">`).join("")}</datalist>
+    <div class="acc"><button type="button" data-x>Cerrar</button><button type="button" data-ok>Empezar prueba</button></div>`, "rgDbg", "dialog");
+  const campo = n => dlg.querySelector(`[name="${n}"]`);
+  campo("formato").value = 2;
+
+  // Jefes en los múltiplos de 10; mini-jefes en los de 5 que no lo son; el resto, combates normales
+  const ajustarPiso = (tipo, p) => {
+    p = Math.max(2, Math.min(100, Math.round(p) || 10));
+    if (tipo === "jefe") return Math.max(10, Math.round(p / 10) * 10);
+    if (tipo === "mini") return Math.min(95, Math.floor(p / 10) * 10 + 5);
+    return p % 5 ? p : p - 1;
+  };
+  const refrescar = () => {
+    const tipo = campo("tipo").value;
+    dlg.querySelectorAll("[data-de]").forEach(n => n.hidden = !n.dataset.de.includes(tipo));
+    dlg.querySelectorAll("[data-pk]").forEach(n => n.hidden = +n.dataset.pk > +campo("formato").value);
+    campo("piso").value = ajustarPiso(tipo, +campo("piso").value);
+  };
+  dlg.addEventListener("change", refrescar);
+
+  let cfg = null;
+  const leer = () => ({ tipo: campo("tipo").value, jefe: campo("jefe").value, arena: +campo("arena").value, mini: campo("mini").value,
+    especial: campo("especial").value, mutador: campo("mutador").value, zona: campo("zona").value,
+    piso: ajustarPiso(campo("tipo").value, +campo("piso").value), formato: +campo("formato").value,
+    pk: [1, 2, 3].map(i => campo("pk" + i).value.trim()) });
+
+  function equipo(c, nivel) {
+    const fuertes = dpSpecies.filter(x => { const t = x.c.s.reduce((a, b) => a + b, 0); return t >= 480 && t <= 580 && !DP_ROGUE_LEGENDARIOS.has(x.c.dex); });
+    return Array.from({ length: c.formato }, (_, i) => {
+      const nombre = sinTilde(c.pk[i] || "").toLowerCase();
+      if (nombre) {
+        const x = dpSpecies.find(x => sinTilde(CRIT[x.i].n).toLowerCase() === nombre);
+        const mon = x && dpRogueMon(x.i, nivel, true, 6, c.piso, false, true);
+        if (!mon) alert(`No se puede usar «${c.pk[i]}».`);
+        return mon;
+      }
+      for (let n = 0; n < 40; n++) { const mon = dpRogueMon(fuertes[dpRand(fuertes.length)].i, nivel, true, 6, c.piso, false, true); if (mon) return mon; }
+    });
+  }
+
+  function empezar(c) {
+    if (red && red.rol) return alert("El modo debug solo funciona sin partida multijugador.");
+    const modosPrevios = dpRogueModos;
+    dpRogueModos = { formato: c.formato, dificultad: modosPrevios.dificultad || dpDifficulty, nuzlocke: false, mono: "", azar: false, sinObjetos: false, sinTienda: true, sinCura: false, reforzados: false, puro: true };
+    try {
+      const nivel = Math.min(100, dpRogueCombatLevel(c.piso) + 3), mios = equipo(c, nivel);
+      if (mios.some(m => !m)) return;
+      if (estado.dpGame) {
+        if (estado.dpGame.mode === "rogue" && !activo()) autoGuardar();   // la aventura real queda guardada en su sitio
+        dpSalir();
+        if (estado.dpGame) return;
+      }
+      montando = true;
+      const lider = c.tipo === "jefe" ? "j" : "m", clave = c.tipo === "jefe" ? c.jefe : c.mini;
+      const temas = Object.keys(DP_ROGUE_ZONAS);
+      const tema = c.zona || (c.tipo !== "normal" && temas.find(t => DP_ZONA_LIDERES[t]?.[lider]?.includes(clave))) || temas[dpRand(temas.length)];
+      const zona = { tema, peligro: 1, nivel: 0, tipos: DP_ROGUE_ZONAS[tema], piso: c.piso };
+      const cpu = dpRogueWaveTeam(1, [], { ...zona, formato: c.formato });
+      if (cpu.length < c.formato) return alert("No se pudo generar el equipo rival de arranque.");
+      dpLaunchBattle(mios, cpu, { modos: { ...dpRogueModos }, mode: "rogue", floor: 1, rogueSpecies: mios.map(m => CRIT[m.ci].dex), zona });
+      const g = estado.dpGame;
+      if (!g || g.mode !== "rogue") return;
+      Object.assign(g, { debug: true, floor: c.piso - 1, zona, tiendaPiso: c.piso, eventoPiso: c.piso, evoElegidas: {}, movElegidos: {}, premioExtra: false });
+      if (c.tipo === "normal" || c.tipo === "mini") g.mod = { mutador: c.mutador };
+      if (c.tipo === "jefe") g.arenasJefe = { [c.jefe]: (c.arena + 1) % 2 };
+      dpRogueMembers(g).forEach(m => {
+        const t = dpRogueFindMember(g, { kind: m.kind, id: m.id });
+        g.evoElegidas[`${m.kind}:${m.id}`] = 0;
+        t.f.nivel = t.f.rogueLv = nivel; t.f.xp = nivel ** 3;
+        dpRogueEntrenar(t, nivel - 5);
+      });
+      const originales = [dpRogueElegirJefe, dpRogueElegirMini, dpRogueElegirBatalla];
+      dpRogueElegirJefe = () => c.jefe;
+      dpRogueElegirMini = () => c.mini;
+      dpRogueElegirBatalla = () => c.tipo === "normal" && c.especial || null;
+      try { dpRogueStartWave(g); }
+      finally { [dpRogueElegirJefe, dpRogueElegirMini, dpRogueElegirBatalla] = originales; }
+      cfg = c;
+    } finally { montando = false; dpRogueModos = modosPrevios; }
+  }
+
+  function abrir() { refrescar(); if (!dlg.open) dlg.showModal(); }
+  dlg.querySelector("[data-x]").onclick = () => dlg.close();
+  dlg.querySelector("[data-ok]").onclick = () => { const c = leer(); dlg.close(); empezar(c); };
+
+  // Barra flotante durante la prueba
+  const bar = el(`<details open><summary>🛠️ Debug</summary><p data-info></p><div>
+    <button type="button" data-a="repetir">🔁 Repetir</button><button type="button" data-a="arena">🏟️ Otra arena</button>
+    <button type="button" data-a="sig">⏭️ Siguiente jefe</button><button type="button" data-a="uno">🎯 Rivales a 1 PS</button>
+    <button type="button" data-a="curar">❤️ Curar equipo</button><button type="button" data-a="cfg">⚙️ Cambiar</button>
+    <button type="button" data-a="salir">✖ Salir</button></div></details>`, "rgDbgBar", "div");
+  bar.hidden = true;
+  const siguiente = (lista, k) => { const l = Object.keys(lista); return l[(l.indexOf(k) + 1) % l.length]; };
+  bar.addEventListener("click", e => {
+    const a = e.target.closest("[data-a]")?.dataset.a, g = estado.dpGame;
+    if (!a || !g) return;
+    if (a === "cfg") return abrir();
+    if (a === "salir") { if ($("dpDialog").open) $("dpDialog").close(); return dpSalir(); }
+    if (a === "uno" || a === "curar") {
+      estado.tokens.filter(t => t.dpGameId === g.id && !!t.dpCpu === (a === "uno") && t.vida > 0).forEach(t => t.vida = a === "uno" ? 1 : t.vidaMax);
+      guardar(); return dibujar();
+    }
+    if (!cfg) return alert("Vuelve a elegir la prueba con «Cambiar».");
+    const c = { ...cfg };
+    if (a === "arena") c.arena = 1 - c.arena;
+    if (a === "sig") c.tipo === "jefe" ? c.jefe = siguiente(DP_JEFES_UNICOS, c.jefe) : c.mini = siguiente(DP_MINIJEFES, c.mini);
+    empezar(c);
+  });
+  let texto = "";
+  setInterval(() => {
+    const on = activo();
+    bar.hidden = !on; document.body.classList.toggle("rg-debug", on);
+    if (!on) return;
+    const g = estado.dpGame, b = g.batalla || {}, lider = b.jefe ? DP_JEFES_UNICOS[b.jefe] : b.mini ? DP_MINIJEFES[b.mini] : null;
+    const jefe = estado.tokens.find(t => t.dpGameId === g.id && t.dpCpu && t.jefe);
+    const nuevo = `Nivel ${g.floor}${lider ? ` · ${lider.ic} ${lider.n}` : ""} · mapa ${COLUMNAS}×${FILAS}${jefe ? ` · jefe ${jefe.anc}×${jefe.anc}` : ""}`;
+    if (nuevo !== texto) bar.querySelector("[data-info]").textContent = texto = nuevo;
+    bar.querySelector('[data-a="arena"]').hidden = !b.jefe;
+    bar.querySelector('[data-a="sig"]').hidden = !lider;
+  }, 500);
+
+  // Accesos: tarjeta en el menú, tarjeta de inicio y Ctrl+Mayús+D
+  const carta = $("btnGuiaRogue").cloneNode(true);
+  carta.id = "btnModoRogueDebug";
+  carta.querySelector(".dp-mode-icon").textContent = "🛠️";
+  carta.querySelector("strong").textContent = "Modo debug del roguelike";
+  $("btnGuiaRogue").after(carta);
+  carta.addEventListener("click", abrir);
+  const inicio = document.querySelector('button[data-modo="btnGuiaRogue"]');
+  if (inicio) {
+    const b = inicio.cloneNode(true);
+    b.dataset.modo = "btnModoRogueDebug";
+    b.querySelector("i").textContent = "🛠️";
+    b.querySelector("b").textContent = "Modo debug";
+    b.querySelector("small").textContent = "Prueba mapas, jefes y mini-jefes";
+    inicio.after(b);
+  }
+  document.addEventListener("keydown", e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); abrir(); } });
+  window.rgDebug = { abrir, empezar };
 })();
 </script>
 <!-- #endregion -->
