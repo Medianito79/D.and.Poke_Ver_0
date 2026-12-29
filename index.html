@@ -12857,55 +12857,67 @@ function rgEspecial(game, mapa, vertical) {
   }
   mapa.paredes = [...paredes];
 }
-// Aspecto de cada casilla especial: [tipo, texto, cada cuántas rondas, resto]. tipo: bueno, malo o mixto.
-const RG_INFO = { pradera:["b","+8% PS"], rio:["m","Arrastra"], cueva:["x","−12% PS",3,0], volcan:["x","−10% PS",2,0], pantano:["x","Veneno"],
-  ruinas:["b","+Def"], jungla:["x","−Vel"], laboratorio:["m","±Suero"], jardin:["x","Sueño"], granja:["b","+20% PS",4,0], feria:["m","Salto"],
-  sabana:["x","−14% PS",3,0], arrecife:["m","Marea",2,0], tormenta:["x","Rayo",2,0], luna:["b","Luna"], fundicion:["m","+Atq 🔥"], isla:["b","+6% PS"],
-  lago:["b","Limpia"], bosque:["x","Esporas"], playa:["b","+5% PS"], montana:["m","+Atq"], central:["m","+Vel"], cementerio:["x","−8% PS"],
-  dojo:["b","+Atq"], templo:["b","+DfE"], ciudad:["x","−10% PS",2,0], areacero:["b","+AtE"], abismo:["x","Atrae",2,0], funesto:["b","Refugio"],
-  museo:["x","Miedo"], castillo:["b","+Def"], galeon:["m","Desliza",2,1], observatorio:["b","Refugio",5,0], ninja:["b","+Vel"], pasteleria:["m","+15% PS"] };
-const RG_TONOS = { b: "#22c55e", x: "#ef4444", m: "#f59e0b" };
-const rgTexto = (x, y, txt, tam, extra = "") => `<text x="${x}" y="${y}" font-size="${tam}" font-weight="700" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke" ${extra} style="text-anchor:middle;dominant-baseline:central">${txt}</text>`;
+// Baldosas de cada mecánica: [fondo, trazo, dibujo en una casilla de 40 × 40].
+const RG_BALDOSAS = {
+  pradera:["#4f8f3a","#ffe36e","M12 12h.1M28 16h.1M18 29h.1M31 31h.1M8 26h.1"],
+  rio:["#1f6fb2","#bfe6ff","M6 8l14 7 14-7M6 22l14 7 14-7"],
+  cueva:["#5d5048","#1f1a17","M6 10l10 6-4 9 11 4M24 5l-3 10 12 6-5 13"],
+  volcan:["#b3260c","#ffc247","M3 13q8-9 16 0t18 0M3 29q8-9 16 0t18 0"],
+  nevado:["#dcefff","#5b9fd0","M20 6v28M8 13l24 14M32 13L8 27"],
+  pantano:["#4b5a24","#b6d94c","M13 15a5 5 0 1 0 .1 0M28 25a7 7 0 1 0 .1 0"],
+  desierto:["#c99a4a","#7a5320","M20 20q5-4 6 2t-8 7q-10-2-7-12t15-9q12 4 8 18"],
+  jungla:["#1f5c2a","#9be15d","M12 0q10 10 0 20t0 20M28 0q-10 10 0 20t0 20"],
+  laboratorio:["#3d444d","#69f0ae","M0 7h40M0 33h40M9 12l9 8-9 8M22 12l9 8-9 8"],
+  jardin:["#2f6b2a","#ff6fa5","M6 8l7 12-7 12M34 8l-7 12 7 12M13 20h14"],
+  granja:["#7a4f2b","#8fd14f","M10 33V18l-5-6M10 20l5-6M30 33V18l-5-6M30 20l5-6"],
+  feria:["#7b3fa0","#ffd34d","M20 6a14 14 0 1 1-13 9M7 6v9h9"],
+  sabana:["#b08a2e","#4a3410","M8 14q6-9 8 0q2-9 8 0M16 30q6-9 8 0q2-9 8 0"],
+  arrecife:["#147d8a","#ffb3a7","M20 36V16l-9-9M20 24l10-10M20 30l-11-9"],
+  tormenta:["#3b3f57","#ffee58","M24 3L11 23h9l-4 14 14-21h-9z"],
+  luna:["#6b6784","#cfc8ee","M14 14a9 7 0 1 0 .1 0M28 27a6 5 0 1 0 .1 0"],
+  fundicion:["#4a4f57","#ff8a3d","M4 4h32v32H4zM10 10h20v20H10zM4 4l6 6M36 4l-6 6M4 36l6-6M36 36l-6-6"],
+  isla:["#d8b36a","#5a3317","M14 16a8 8 0 1 0 .1 0M27 24a7 7 0 1 0 .1 0"],
+  lago:["#5cb8e0","#ffffff","M8 30L30 8M16 34l18-18M7 17l8-8"],
+  bosque:["#355e2b","#e2574c","M7 20q13-22 26 0zM16 20v13h8V20"],
+  playa:["#2e8fc0","#ffffff","M4 14q8-9 16 0t18 0M4 28q8-9 16 0t18 0"],
+  montana:["#7a6f63","#d8d0c4","M20 5l12 8 2 14-13 9-14-9 2-15z"],
+  central:["#2c3036","#ffd600","M4 10h12v20h20"],
+  cementerio:["#454052","#cfc3ee","M10 35V16a10 10 0 0 1 20 0v19M16 18h8M20 14v10"],
+  dojo:["#c2a35b","#7c2d1a","M3 3h34v34H3zM3 20h34M20 3v34"],
+  ciudad:["#3a3a3e","#cfd8dc","M0 12h40M0 28h40M7 6v28M20 6v28M33 6v28"],
+  ultraespacio:["#2b1750","#ea80fc","M20 6a14 14 0 1 0 .1 0M20 13a7 7 0 1 0 .1 0"],
+  abismo:["#0b0d1c","#7986cb","M20 4q16 2 14 18t-18 12q-10-6-5-16t15-5q6 6 1 11t-9 0"],
+  museo:["#2a1d20","#ff3b3b","M0 20h40M0 12v16M40 12v16"],
+  castillo:["#77705f","#3c2a18","M8 32h24M14 32l6-12 14-12M31 5a5 5 0 1 0 .1 0"],
+  observatorio:["#1d2147","#fff59d","M6 6l18 18M16 4l10 16M4 16l16 10M28 23l3 6 6 1-5 4"],
+  ninja:["#20242b","#8b97a8","M9 31q-6-10 5-12q2-12 13-7q13 1 7 12q4 10-9 9q-9 7-16-2z"],
+  pasteleria:["#e58fb4","#fff5f9","M6 32q0-26 14-26t14 26zM13 16q4-5 9-4"],
+  mina:["#5b3a1e","#d7dde5","M4 0v40M12 0v40M28 0v40M36 0v40M0 8h40M0 20h40M0 32h40"]
+};
+const rgTexto = (x, y, txt, tam) => `<text x="${x}" y="${y}" font-size="${tam}" font-weight="700" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke" style="text-anchor:middle;dominant-baseline:central">${txt}</text>`;
+function rgBaldosa(z, x, y, activa = true) {
+  const [fondo, trazo, d] = RG_BALDOSAS[z], C = CASILLA;
+  return `<g transform="translate(${x * C} ${y * C}) scale(${C / 40})" opacity="${activa ? 1 : .4}"><rect x="1" y="1" width="38" height="38" rx="3" fill="${fondo}" stroke="${trazo}" stroke-width="2"${activa ? "" : ` stroke-dasharray="5 4"`}/><path d="${d}" fill="none" stroke="${trazo}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+}
 function rgFocosSvg() {
-  const tema = rgTema(), m = RG_MEC[tema]; if (!m) return "";
-  const C = CASILLA, r = estado.ronda || 1, g = estado.dpGame;
-  let h = "";
-  if (RG_VIENTOS[tema]) {                                           // flechas en todo el tablero
-    const d = rgViento(r), sig = rgViento(r + 1);
-    for (let x = 1; x < COLUMNAS; x += 3) for (let y = 1; y < FILAS; y += 3)
-      h += rgTexto((x + .5) * C, (y + .5) * C, d[3], C * .8, `opacity=".45"`);
-    return h + rgTexto(COLUMNAS * C / 2, C * .5, `💨 Viento al ${d[2]} · empuja ${RG_VIENTOS[tema]}` + (sig !== d ? ` · luego al ${sig[2]}` : ""), C * .38);
+  const z = rgTema(), m = RG_MEC[z]; if (!m) return "";
+  const C = CASILLA, r = estado.ronda || 1, u = RG_UNICAS[z];
+  let h = "", aviso = `${m[3]} ${m[5]}: ${m[6]}`;
+  if (u && u.c) for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) {
+    const ya = rgEn(u, x, y, r);
+    if ((ya || rgEn(u, x, y, r + 1)) && !(estado.paredes || []).includes(`${x},${y}`)) h += rgBaldosa(z, x, y, ya);
   }
-  if (tema === "mina") {
-    (g.rieles || []).forEach(riel => {
-      const p = riel.map(([x, y]) => [(x + .5) * C, (y + .5) * C]), a = p[0], b = p[p.length - 1], linea = `M${a}L${b}`;
-      h += `<path d="${linea}" fill="none" stroke="#5b3a1e" stroke-width="${C * .55}" stroke-dasharray="${C * .15} ${C * .2}"/>`;
-      h += `<path d="${linea}" fill="none" stroke="#cbd5e1" stroke-width="${C * .32}"/><path d="${linea}" fill="none" stroke="#3f3a36" stroke-width="${C * .2}"/>`;
-      [a, b].forEach(([x, y]) => h += `<circle cx="${x}" cy="${y}" r="${C * .46}" fill="#f59e0b" stroke="#fff" stroke-width="2"/>` + rgTexto(x, y, "🛒", C * .5));
-    });
-    return h;
-  }
-  if (RG_PORTALES.includes(tema) && g.portales) {
-    const T = estado.terrenos || {};
-    Object.keys(T).filter(c => esTele(T[c])).forEach(c => { const [x, y] = c.split(",").map(Number);
-      h += `<circle cx="${(x + .5) * C}" cy="${(y + .5) * C}" r="${C * .42}" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>` + rgTexto((x + .5) * C, (y + .5) * C, "ABCD"[T[c].slice(4) - 1], C * .5); });
-    return h;
-  }
-  const [tipo, txt, cada, resto] = RG_INFO[tema] || ["m", m[5]];
-  const falta = cada ? (resto - r % cada + cada) % cada : 0, color = RG_TONOS[tipo], celdas = new Set(rgFocos());
-  celdas.forEach(k => {
-    const [x, y] = k.split(",").map(Number), px = x * C, py = y * C;
-    h += `<rect x="${px}" y="${py}" width="${C}" height="${C}" fill="${color}" fill-opacity="${falta ? .1 : .3}"/>`;
-    const borde = [[0,-1,`M${px},${py}h${C}`],[0,1,`M${px},${py + C}h${C}`],[-1,0,`M${px},${py}v${C}`],[1,0,`M${px + C},${py}v${C}`]]
-      .filter(([dx, dy]) => !celdas.has(`${x + dx},${y + dy}`)).map(b => b[2]).join("");
-    if (borde) h += `<path d="${borde}" fill="none" stroke="${color}" stroke-width="3"${falta ? ` stroke-dasharray="4 4"` : ""}/>`;
-    h += rgTexto(px + C / 2, py + C * .38, m[3], C * .36, falta ? `opacity=".6"` : "") + rgTexto(px + C / 2, py + C * .76, falta ? `en ${falta}` : txt, C * .22);
-  });
-  return h;
+  if (z === "mina") (estado.dpGame.rieles || []).forEach(riel => riel.forEach(([x, y], i) => {
+    h += rgBaldosa("mina", x, y);
+    if (i === 0 || i === riel.length - 1) h += `<g transform="translate(${x * C} ${y * C}) scale(${C / 40})"><path d="M4 10h32l-5 18H9z" fill="#f59e0b" stroke="#3b2205" stroke-width="2"/><circle cx="12" cy="32" r="5" fill="#222"/><circle cx="28" cy="32" r="5" fill="#222"/></g>`;
+  }));
+  if (RG_VIENTOS[z]) aviso = `💨 Viento al ${rgViento(r)[2]} ${rgViento(r)[3]} · luego al ${rgViento(r + 1)[2]}`;
+  if (z === "funesto") estado.tokens.filter(t => t.id === estado.dpGame.rgMaldito && t.vida > 0).forEach(t => h += `<rect x="${t.x * C}" y="${t.y * C}" width="${t.anc * C}" height="${t.anc * C}" fill="none" stroke="#e53935" stroke-width="4" stroke-dasharray="7 4"/>`);
+  return h + rgTexto(COLUMNAS * C / 2, C * .4, aviso, C * .3);
 }
 Object.entries(RG_VIENTOS).forEach(([z, n]) => Object.assign(RG_MEC[z], { 3: "💨", 5: "Vendaval", 6: `El viento empuja ${n} casilla(s) a todos, estén donde estén, y gira cada 2 rondas. Una roca detrás te resguarda; Acero y Roca resisten; chocar daña.`, 7: (t, f, r) => rgSoplar(t, r) }));
-Object.assign(RG_MEC.mina, { 3: "🛒", 5: "Vagonetas", 6: "Empieza tu turno en una estación 🛒 y viajarás al otro extremo, atropellando (15% PS) a quien esté en la vía.", 7: t => rgVagoneta(t) });
-RG_PORTALES.forEach(z => Object.assign(RG_MEC[z], { 3: "🌀", 5: "Sectores sellados", 6: "Grietas dividen el mapa en tres sectores. Cada letra (A, B, C, D) lleva a su pareja al otro lado.", 7: t => rgCruzarIA(t) }));
+Object.assign(RG_MEC.mina, { 3: "🛒", 5: "Vagonetas", 6: "Empieza tu turno en una vagoneta y viajarás al otro extremo, atropellando (15% PS) a quien esté en la vía.", 7: t => rgVagoneta(t) });
+RG_PORTALES.forEach(z => Object.assign(RG_MEC[z], { 3: "🌀", 5: "Sectores sellados", 6: "Grietas dividen el mapa en tres sectores. Los portales del mismo color están conectados.", 7: t => rgCruzarIA(t) }));
 // Una mecánica propia por zona: (u, v) = posición a lo largo y a lo ancho; r = ronda.
 const rgV = () => dpLadoVertical(estado.dpGame);
 const rgDim = () => rgV() ? [FILAS, COLUMNAS] : [COLUMNAS, FILAS];
@@ -12949,9 +12961,9 @@ Z("fundicion","🔨","Prensas","Las prensas golpean columnas alternas: ¡sal ant
 Z("isla","🥥","Cocos","Caen cocos: aturden, pero uno de cada cuatro cura.",(u,v,r,L)=>rgAzar(u*7+v*19+r*37,17)===0,t=>d100()<=25?rgCura(t,15,"Agua de coco"):rgEstado(t,"amedrentado",50));
 Z("lago","💠","Espejo de agua","El reflejo central te lleva al punto simétrico del mapa.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),t=>rgEspejo(t,"Reflejo"));
 Z("bosque","🍄","Setas saltarinas","Rebotas 4 casillas en una dirección al azar.",(u,v,r,L)=>rgMid(u,L,4)&&(u*7+v*5)%11===0,t=>{const[a,b]=RG_DIRS[d100()%4];rgEmpuja(t,a,b,4,"Rebote")});
-Z("playa","🐚","Oleaje","Cada 2 rondas una ola barre media playa y la arrastra.",(u,v,r,L,A)=>r%2===0&&(r%4?v<A/2:v>=A/2),(t,r)=>rgEs(t,"agua")||rgEmpuja(t,0,r%4?1:-1,3,"Ola"));
+Z("playa","🐚","Oleaje","Cada 2 rondas una ola barre toda la playa. Agua resiste.",null,(t,r)=>r%2===0&&!rgEs(t,"agua")&&rgEmpuja(t,0,r%4?1:-1,3,"Ola"));
 Z("montana","⛰️","Roca rodante","Una roca baja rodando por una columna.",(u,v,r,L)=>u===3+rgAzar(r*3,L-6),t=>{rgDano(t,18,"Roca");rgEmpuja(t,1,0,2,"Roca",6)});
-Z("central","🔋","Apagones","La corriente alterna de mitad cada ronda; los Eléctricos se cargan.",(u,v,r,L,A)=>(r%2?v<A/2:v>=A/2)&&(u+v)%3===0,t=>rgEs(t,"electrico")?rgStat(t,3,1):rgDano(t,9,"Descarga"));
+Z("central","🔋","Sobretensión","Cada 3 rondas salta toda la central; los Eléctricos se cargan.",null,(t,r)=>r%3===0&&(rgEs(t,"electrico")?rgStat(t,3,1):rgDano(t,9,"Descarga")));
 Z("cementerio","🪦","Manos de ultratumba","Las tumbas te agarran y te paralizan.",(u,v,r,L)=>rgMid(u,L,3)&&(u*3+v*7+r)%13===0,t=>rgEs(t,"fantasma")?rgCura(t,10,"Almas"):rgEstado(t,"paralizado",45));
 Z("dojo","🥋","Onda de choque","En el centro, empujas 3 casillas a los rivales cercanos.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),t=>estado.tokens.filter(o=>o.vida>0&&!mismoBando(o,t)&&distPies(t,o)<=20).forEach(o=>rgEmpuja(o,Math.sign(rgUV(o.x,o.y)[0]-rgUV(t.x,t.y)[0])||1,0,3,"Onda",8)));
 Z("templo","🔔","Campana","Cada 4 rondas suena: limpia estados, pero puede dormir.",null,(t,r)=>{if(r%4===0){curarEstados(t,"todos");rgEstado(t,"dormido",15)}});
@@ -12983,18 +12995,16 @@ Object.entries(RG_UNICAS).forEach(([z, m]) => Object.assign(RG_MEC[z], { 2: "nad
   if (!m.c || celdasToken(t).some(c => rgEn(m, c.x, c.y, r))) m.f(t, r);
   else if (z === "pantano") t.rgHundido = 0;
 } }));
-const rgSvgBase = rgFocosSvg;
-rgFocosSvg = function () {
-  const z = rgTema(), m = RG_UNICAS[z]; if (!m) return rgSvgBase();
-  const C = CASILLA, r = estado.ronda || 1;
-  let h = "";
-  if (m.c) for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) {
-    const ya = rgEn(m, x, y, r), luego = !ya && rgEn(m, x, y, r + 1);
-    if ((!ya && !luego) || (estado.paredes || []).includes(`${x},${y}`)) continue;
-    h += `<rect x="${x * C + 2}" y="${y * C + 2}" width="${C - 4}" height="${C - 4}" rx="4" fill="${RG_MEC[z][4]}" fill-opacity="${ya ? .4 : .08}" stroke="${RG_MEC[z][4]}" stroke-width="2"${ya ? "" : ` stroke-dasharray="3 4"`}/>` + rgTexto((x + .5) * C, (y + .5) * C, m.i, C * (ya ? .5 : .32), ya ? "" : `opacity=".55"`);
-  }
-  if (z === "funesto") estado.tokens.filter(t => t.id === estado.dpGame.rgMaldito && t.vida > 0).forEach(t => h += rgTexto((t.x + t.anc / 2) * C, t.y * C, "💀", C * .5));
-  return h + rgTexto(COLUMNAS * C / 2, C * .4, `${m.i} ${m.n}: ${m.d}`, C * .3);
+// Los mapas se construyen alrededor de las baldosas: donde hay mecánica no queda muro, terreno ni desnivel.
+const rgEspecialBase = rgEspecial;
+rgEspecial = function (game, mapa, vertical) {
+  rgEspecialBase(game, mapa, vertical);
+  const m = RG_UNICAS[game.zona?.tema || "pradera"]; if (!m?.c) return;
+  const celdas = new Set();
+  for (let r = 1; r <= 4; r++) for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) if (rgEn(m, x, y, r)) celdas.add(`${x},${y}`);
+  if (celdas.size > COLUMNAS * FILAS * .35) return;                // si barre medio mapa, el diseño se conserva
+  celdas.forEach(c => { delete mapa.terrenos[c]; delete mapa.altitudes[c]; });
+  mapa.paredes = mapa.paredes.filter(c => !celdas.has(c));
 };
 // #endregion
 function danoZonas(t) {
