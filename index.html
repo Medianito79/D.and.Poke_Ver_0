@@ -11857,6 +11857,7 @@ function curarVida(t, n, motivo) {
     log(`🚫 ${esc(t.nombre)} no puede recuperar vida por ${bloqueadaGlobal ? "Anticura" : "Psicorruido"}.`, true);
     return 0;
   }
+  if (t.rgLider && estado.dpGame?.batalla?.jefe && motivo !== "Distorsión temporal") n = Math.ceil(n * 0.6);   // con tanta vida, se cura menos en proporción
   if (objTiene(t, "raiz grande") && /da[ñn]o/i.test(motivo || "")) n *= 2 ** objCuenta(t, "raiz grande");         // Raíz grande: el doble con los ataques de drenado
   const c = Math.min(n, t.vidaMax - t.vida);
   if (c <= 0) { log(`${esc(t.nombre)} ya tiene la vida al máximo${motivo ? " (" + esc(motivo) + ")" : ""}.`, true); return 0; }
@@ -27635,7 +27636,7 @@ const dpRogueCurva = floor => {
   return {
     masRivales: Math.floor((f - 1) / 5),                   // un rival más cada 5 niveles (máx. 6 en total)
     refuerzo: 1 + tramo(12, 0.012, 0.3) + tramo(45, 0.008, 0.7),  // estadísticas extra; tras el nivel 45 la aventura sigue apretando
-    jefeVida: 2.5 + tramo(10, 0.04, 4.5),                  // ×2,5 en el nivel 10, ×3,3 en el 30, ×4,1 en el 50 (tope ×7)
+    jefeVida: 4.5 + tramo(10, 0.07, 7.5),                  // ×4,5 en el nivel 10, ×5,9 en el 30, ×7,3 en el 50 (tope ×12)
     jefeTope: Math.min(720, 490 + f * 4),                  // estadísticas base del jefe: 530, 570, 610, 650...
     segundoEstado: tramo(25, 0.01, 0.5)                    // probabilidad de un segundo estado especial
   };
@@ -30147,7 +30148,7 @@ const DP_JEFES_UNICOS = {
   reina: { n: "Vespiquen", dex: 416, ic: "🥚", color: "#9ccc3c", sp: ["inmune"],
     d: "Pone huevos cada 3 rondas. Si no los destruís en 2 rondas, eclosionan en nuevas crías." },
   prisma: { n: "Diancie", dex: 719, ic: "🔮", color: "#63d8ff", sp: ["inamovible"],
-    d: "Es invulnerable mientras quede algún cristal en pie. Al bajar de media vida, vuelve a levantarlos." },
+    d: "Es invulnerable mientras quede algún cristal en pie. Al bajar de media vida, vuelve a levantarlos. Su Tormenta de Diamantes daña a todo tu equipo." },
   fenix: { n: "Ho-oh", dex: 250, ic: "🔥", color: "#ff5a2a", sp: [],
     d: "Ceniza Sagrada: tiene dos vidas. Al caer renace de sus cenizas, más agresivo." },
   verdugo: { n: "Darkrai", dex: 491, ic: "☠️", color: "#9b4dff", sp: ["inamovible"],
@@ -30157,7 +30158,7 @@ const DP_JEFES_UNICOS = {
   avatar: { n: "Arceus", dex: 493, ic: "🌀", color: "#4dffb0", sp: ["inmune"],
     d: "Cambia de tipo cada 2 rondas y lanza su Juicio: columnas de luz marcan el suelo y caen a la ronda siguiente." },
   mewtwo: { n: "Mewtwo", dex: 150, ic: "🧠", color: "#d46bff", sp: ["inmune"],
-    d: "Su barrera psíquica bloquea el 75% del daño físico o especial, y cambia cada 2 rondas. Empieza bloqueando el físico." },
+    d: "Su barrera psíquica bloquea el 75% del daño físico o especial, y cambia cada 2 rondas. Empieza bloqueando el físico. En rondas pares, Onda Mental contra tu Pokémon más sano." },
   rayquaza: { n: "Rayquaza", dex: 384, ic: "🐉", color: "#2fd36b", sp: ["inamovible"],
     d: "Cada 3 rondas asciende (invulnerable) y marca una cruz en el mapa. A la ronda siguiente cae y quita un 40% de PS a quien siga en ella." },
   kyogre: { n: "Kyogre", dex: 382, ic: "🌊", color: "#2f7bff", sp: ["inamovible"],
@@ -30169,7 +30170,7 @@ const DP_JEFES_UNICOS = {
   palkia: { n: "Palkia", dex: 484, ic: "🫧", color: "#ff8ad8", sp: ["inamovible"],
     d: "Cada 2 rondas intercambia su sitio con tu Pokémon más lejano y deja una grieta donde lo suelta: salid antes de que estalle." },
   jirachi: { n: "Jirachi", dex: 385, ic: "🌠", color: "#ffe14d", sp: ["inmune"],
-    d: "Cada 3 rondas pide un deseo. Quitadle el 15% de sus PS antes de la ronda siguiente o todos los rivales se curarán." },
+    d: "Cada 3 rondas pide un deseo. Quitadle el 9% de sus PS antes de la ronda siguiente o todos los rivales se curarán." },
   deoxys: { n: "Deoxys", dex: 386, ic: "🧬", color: "#ff6a3d", sp: ["inmune"],
     d: "Cambia de forma cada 2 rondas: Ataque (pega más), Defensa (recibe la mitad) y Velocidad (salta junto a tu Pokémon más débil)." },
   zygarde: { n: "Zygarde", dex: 718, ic: "🟢", color: "#7ddc3a", sp: ["inamovible"],
@@ -30177,13 +30178,13 @@ const DP_JEFES_UNICOS = {
   yveltal: { n: "Yveltal", dex: 717, ic: "🩸", color: "#e0304a", sp: ["inmune"],
     d: "Ala Mortífera: cada ronda roba PS a todo tu equipo y se cura. No alarguéis el combate." },
   regigigas: { n: "Regigigas", dex: 486, ic: "⛰️", color: "#f2d9a0", sp: ["inamovible"],
-    d: "Inicio Lento: hace la mitad de daño hasta la ronda 4. Después despierta, potenciado y furioso." },
+    d: "Inicio Lento: hace la mitad de daño hasta la ronda 4. Después despierta, potenciado y furioso, y pisotea a quien esté cerca." },
   lugia: { n: "Lugia", dex: 249, ic: "🌪️", color: "#c9d6ff", sp: ["inamovible"],
-    d: "Remolino: cada 2 rondas un vendaval empuja a tu equipo 3 casillas lejos de él." },
+    d: "Remolino: cada 2 rondas un vendaval daña y empuja a tu equipo 3 casillas lejos de él." },
   snorlax: { n: "Snorlax", dex: 143, ic: "💤", color: "#5b8fa8", sp: ["inamovible"],
     d: "Cada 3 rondas usa Descanso: recupera un 15% de PS, pero esa ronda recibe un 50% más de daño. ¡Aprovechadlo!" },
   necrozma: { n: "Necrozma", dex: 800, ic: "💠", color: "#ffe66d", sp: ["inmune"],
-    d: "Ladrón de luz. Con media vida usa la Ultraexplosión: pasa a Psíquico/Dragón, potenciado, y daña a todo tu equipo." },
+    d: "Ladrón de luz. Cada 3 rondas borra tus subidas y golpea al más sano. Con media vida usa la Ultraexplosión: pasa a Psíquico/Dragón, potenciado, y daña a todo tu equipo." },
   eternatus: { n: "Eternatus", dex: 890, ic: "☄️", color: "#d0306f", sp: ["inmune"],
     d: "Cada 3 rondas apunta su Cañón Dinamax a una franja. Con media vida se vuelve Infinito y levanta un gran escudo." },
   kyurem: { n: "Kyurem", dex: 646, ic: "❄️", color: "#9fe8ff", sp: ["inamovible"],
@@ -30191,7 +30192,7 @@ const DP_JEFES_UNICOS = {
   zekrom: { n: "Zekrom", dex: 644, ic: "⚡", color: "#4aa3ff", sp: ["inamovible"],
     d: "Cada 3 rondas desata una tormenta. Solo estaréis a salvo pegados a él, a 2 casillas o menos." },
   xerneas: { n: "Xerneas", dex: 716, ic: "🦌", color: "#7fe0c8", sp: ["inmune"],
-    d: "Geocontrol: cada 3 rondas se concentra. Quitadle el 12% de sus PS antes de la ronda siguiente o quedará potenciado y blindado." },
+    d: "Geocontrol: cada 3 rondas se concentra. Quitadle el 7% de sus PS antes de la ronda siguiente o quedará potenciado y blindado." },
   lunala: { n: "Lunala", dex: 792, ic: "🌙", color: "#8c6bff", sp: ["inmune"],
     d: "Cada 2 rondas su Rayo Umbrío quita un 25% de PS a tu Pokémon más sano y se cura." },
   celebi: { n: "Celebi", dex: 251, ic: "🍃", color: "#8fd65a", sp: ["inmune"],
@@ -30213,7 +30214,7 @@ const DP_JEFES_UNICOS = {
   hatterene: { n: "Hatterene", dex: 858, ic: "♟️", color: "#ff9ed2", sp: ["inmune"],
     d: "No soporta el ruido ni las emociones: cada ronda daña a quien esté a 3 casillas o menos." },
   wailord: { n: "Wailord", dex: 321, ic: "🐳", color: "#3b6ea8", sp: ["inamovible"],
-    d: "Tragón: atrapa a uno de los tuyos y lo digiere. Quitadle el 15% de sus PS en una ronda para que lo escupa." },
+    d: "Tragón: atrapa a uno de los tuyos y lo digiere. Quitadle el 9% de sus PS en una ronda para que lo escupa." },
   nihilego: { n: "Nihilego", dex: 793, ic: "🪼", color: "#b7e3ff", sp: ["inmune"],
     d: "Parásito: se engancha a uno de los tuyos, que daña a los aliados pegados mientras Nihilego se cura." },
   guzzlord: { n: "Guzzlord", dex: 799, ic: "🕳️", color: "#6b2d5c", sp: ["inamovible"],
@@ -30249,7 +30250,7 @@ const DP_JEFES_UNICOS = {
   greninja: { n: "Greninja", dex: 658, ic: "🥷", color: "#2f6fd0", sp: ["inmune"],
     d: "Clones de agua: cada 3 rondas crea dobles. Destruidlos antes de 2 rondas o estallarán contra tu equipo." },
   urshifu: { n: "Urshifu", dex: 892, ic: "🥊", color: "#8a8f99", sp: ["inamovible"],
-    d: "Puño Certero: cada 3 rondas se concentra. Quitadle el 12% de sus PS antes de la ronda siguiente para interrumpirlo." },
+    d: "Puño Certero: cada 3 rondas se concentra. Quitadle el 7% de sus PS antes de la ronda siguiente para interrumpirlo." },
   hydrapple: { n: "Hydrapple", dex: 1019, ic: "🍏", color: "#8fc93a", sp: ["regenera"],
     d: "Siete cabezas: cada ronda muerde a dos de tus Pokémon. Con media vida muerde a todo el equipo." },
   alcremie: { n: "Alcremie", dex: 869, ic: "🍰", color: "#ff9ec4", sp: ["inmune"],
@@ -30401,7 +30402,7 @@ const dpRoguePisa = (t, z) => t.x < z.x + z.w && t.x + t.anc > z.x && t.y < z.y 
 // Mecánicas de los líderes de Selva, Laboratorio, Jardín y Granja.
 function dpRogueRondaNuevos(game, b, lider, k) {
   const r = estado.ronda, mios = dpRogueVivos(game, false), rivales = dpRogueVivos(game, true).filter(t => !t.rgObjeto);
-  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(parte)), motivo));
   const curar = (t, pct, motivo) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
   const herido = lista => lista.slice().sort((a, c) => a.vida / a.vidaMax - c.vida / c.vidaMax)[0];
   const escudo = parte => { const max = Math.ceil(lider.vidaMax * parte); lider.capas = (lider.capas || []).filter(c => c.id !== "rogue"); lider.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); };
@@ -30569,7 +30570,7 @@ function dpRogueRondaNuevos(game, b, lider, k) {
 function dpRogueRondaExpansion(game, b, lider, k) {
   const r = estado.ronda, mios = dpRogueVivos(game, false);
   if (!mios.length) return;
-  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(parte)), motivo));
   const curar = (pct, motivo, t = lider) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
   const cerca = () => mios.slice().sort((a, c) => dpRogueDist(lider, a) - dpRogueDist(lider, c))[0];
   const lejos = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
@@ -30638,10 +30639,10 @@ function dpRogueRondaExpansion(game, b, lider, k) {
   }
   if (k === "urshifu") {
     if (b.concentra) {
-      if (b.concentra - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.12) { const t = cerca(); junto(t); herir([t], 0.45, "Puño Certero"); }
+      if (b.concentra - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.07) { const t = cerca(); junto(t); herir([t], 0.45, "Puño Certero"); }
       else log("💫 ¡Habéis roto la concentración de Urshifu!", true);
       delete b.concentra;
-    } else if (r % 3 === 2) { b.concentra = dpRogueAguanteTotal(lider); log("🥊 Urshifu se concentra: ¡quitadle el 12% de sus PS antes de la próxima ronda!", true); }
+    } else if (r % 3 === 2) { b.concentra = dpRogueAguanteTotal(lider); log("🥊 Urshifu se concentra: ¡quitadle el 7% de sus PS antes de la próxima ronda!", true); }
   }
   if (k === "hydrapple") {
     const presas = mios.slice();
@@ -30689,7 +30690,7 @@ function dpRogueRondaExpansion(game, b, lider, k) {
 function dpRogueRondaLeyendas(game, b, lider, k) {
   const r = estado.ronda, mios = dpRogueVivos(game, false);
   if (!mios.length) return;
-  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(parte)), motivo));
   const curar = (pct, motivo, t = lider) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
   const cerca = () => mios.slice().sort((a, c) => dpRogueDist(lider, a) - dpRogueDist(lider, c))[0];
   const lejos = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
@@ -30821,7 +30822,7 @@ function dpRogueRondaLegendario(game, b, lider) {       // mecánicas por ronda 
   dpRogueRondaNuevos(game, b, lider, k);
   dpRogueRondaExpansion(game, b, lider, k);
   dpRogueRondaLeyendas(game, b, lider, k);
-  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(parte)), motivo));
   const lejano = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
   const golpeZonas = (parte, motivo) => { herir(mios.filter(t => b.zonas.some(z => dpRoguePisa(t, z))), parte, motivo); delete b.zonas; };
   if (k === "mewtwo" && r % 2 === 1) {
@@ -30850,7 +30851,7 @@ function dpRogueRondaLegendario(game, b, lider) {       // mecánicas por ronda 
       log("🕳️ El Mundo Distorsión os dispersa y Giratina desaparece.", true);
     } else if (lider.rgInmune) {
       delete lider.rgInmune; const t = mios.slice().sort((a, c) => a.vida / a.vidaMax - c.vida / c.vidaMax)[0];
-      dpRogueMover(lider, t.x + t.anc, t.y); perderVida(t, Math.ceil(t.vidaMax * 0.2), "Golpe Umbrío");
+      dpRogueMover(lider, t.x + t.anc, t.y); perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(0.25)), "Golpe Umbrío");
     }
   }
   if (k === "dialga") {
@@ -30868,10 +30869,10 @@ function dpRogueRondaLegendario(game, b, lider) {       // mecánicas por ronda 
   }
   if (k === "jirachi") {
     if (b.deseo) {
-      if (b.deseo - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.15) dpRogueVivos(game, true).forEach(t => curarVida(t, pctPS(t, 30), "el deseo"));
+      if (b.deseo - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.09) dpRogueVivos(game, true).forEach(t => curarVida(t, pctPS(t, 30), "el deseo"));
       else log("💫 ¡Habéis interrumpido el deseo!", true);
       delete b.deseo;
-    } else if (r % 3 === 2) { b.deseo = dpRogueAguanteTotal(lider); log("🌠 Jirachi pide un deseo: ¡quitadle el 15% de sus PS antes de la próxima ronda!", true); }
+    } else if (r % 3 === 2) { b.deseo = dpRogueAguanteTotal(lider); log("🌠 Jirachi pide un deseo: ¡quitadle el 9% de sus PS antes de la próxima ronda!", true); }
   }
   if (k === "deoxys" && r % 2 === 1) {
     b.forma = ((b.forma || 0) + 1) % 3;
@@ -30968,14 +30969,14 @@ function dpRogueRondaLegendario(game, b, lider) {       // mecánicas por ronda 
   }
   if (k === "xerneas") {
     if (b.geo) {
-      if (b.geo - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.12) { dpRogueDarEstados(lider, ["potenciado", "armadura"]); log("🦌 ¡Geocontrol completado!", true); }
+      if (b.geo - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.07) { dpRogueDarEstados(lider, ["potenciado", "armadura"]); log("🦌 ¡Geocontrol completado!", true); }
       else log("💫 ¡Habéis interrumpido el Geocontrol!", true);
       delete b.geo;
     } else if (r % 3 === 2 && !lider.f.sp?.armadura) { b.geo = dpRogueAguanteTotal(lider); log("🦌 Xerneas se concentra: ¡golpeadlo!", true); }
   }
   if (k === "lunala" && r % 2 === 1 && mios.length) {
     const t = mios.slice().sort((a, c) => c.vida - a.vida)[0];
-    perderVida(t, Math.ceil(t.vidaMax * 0.25), "Rayo Umbrío"); curarVida(lider, pctPS(lider, 8), "Rayo Umbrío");
+    perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(0.25)), "Rayo Umbrío"); curarVida(lider, pctPS(lider, 8), "Rayo Umbrío");
   }
   if (k === "celebi" && r % 3 === 2) {
     dpRogueVivos(game, true).forEach(t => curarVida(t, pctPS(t, 10), "Viaje en el tiempo"));
@@ -31080,7 +31081,7 @@ function dpRogueRondaLegendario(game, b, lider) {       // mecánicas por ronda 
   if (k === "hatterene") herir(mios.filter(t => dpRogueDist(lider, t) <= 3), 0.1, "su aversión al ruido");
   if (k === "wailord" && mios.length) {
     const p = b.tragado && mios.find(t => t.id === b.tragado.id);
-    if (p && b.tragado.pv - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.15) {
+    if (p && b.tragado.pv - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.09) {
       dpRogueMover(p, lider.x - p.anc, lider.y); perderVida(p, Math.ceil(p.vidaMax * 0.15), "la digestión"); curarVida(lider, pctPS(lider, 5), "la digestión");
       b.tragado.pv = dpRogueAguanteTotal(lider);
     } else if (p) { log(`🐳 Wailord escupe a ${esc(p.nombre)}.`, true); delete b.tragado; delete b.marca; }
@@ -31347,6 +31348,11 @@ function dpRogueBatallaMontar(game, cpu) {
   } else if (b.mini) {
     const m = DP_MINIJEFES[b.mini];
     dpRogueLiderar(lider, m);
+    (m.par && cpu[1] ? [cpu[0], cpu[1]] : [lider]).forEach(t => {   // más PS para que dé tiempo a ver sus mecánicas
+      const parte = t.vida / t.vidaMax;
+      t.f.rgMul = (t.f.rgMul || Array(6).fill(1)).slice(); t.f.rgMul[0] *= m.par ? 1.5 : 1.9;
+      recalcular(t); t.vida = Math.ceil(t.vidaMax * parte);
+    });
     const v = Math.ceil(lider.vidaMax * 0.3); (lider.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v });
     dpRogueDarEstados(lider, ["aguante"]);
     if (m.par && cpu[1]) { dpRogueLiderar(cpu[1], m); lider.rgGemelo = cpu[1].rgGemelo = true; }
@@ -31358,7 +31364,7 @@ function dpRogueBatallaMontar(game, cpu) {
     if (b.tipo === "cabecilla") {
       dpRogueLiderar(lider, { color: "#ff4444" }, `🎯 ${lider.nombre}`);
       dpRogueDarEstados(lider, ["inamovible", "potenciado"]);
-      lider.f.jefeVida = 1.8; alternarJefe(lider, true); lider.vida = lider.vidaMax;
+      lider.f.jefeVida = 3; alternarJefe(lider, true); lider.vida = lider.vidaMax;
     }
     if (b.tipo === "oleadas") { b.oleadas = 2; game.reserveCpu = []; }
     if (b.tipo === "colina") b.zona = { x: Math.floor(COLUMNAS / 2) - 1, y: Math.floor(FILAS / 2) - 1, w: 3, puntos: 0 };
@@ -31404,15 +31410,42 @@ function dpRogueSentencia(game, b, lider, parte) {
   b.marca = presa ? { id: presa.id, nombre: presa.nombre } : null;
   if (presa) log(`☠️ <b>${esc(presa.nombre)}</b> está marcado: alejadlo a más de 5 casillas o cambiadlo.`, true);
 }
+function dpDanoJefe(parte) {                             // los jefes pegan más con sus mecánicas, y aún más en la 2.ª fase
+  const b = estado.dpGame?.batalla;
+  if (!b?.jefe) return parte;
+  return Math.min(0.6, parte * (parte < 0.2 ? 1.5 : 1.15) * (b.fase2 ? 1.2 : 1));
+}
+function dpRogueJefeExtra(game, b, lider) {
+  const r = estado.ronda, mios = dpRogueVivos(game, false).filter(t => !noAlcanza(t));
+  if (!b.fase2 && lider.vida <= lider.vidaMax / 2) {
+    b.fase2 = true; lider.est = {};
+    const max = Math.ceil(lider.vidaMax * 0.15);
+    (lider.capas ||= []).push({ id: "fase2", k: "escudo", n: 1, max, val: max });
+    log(`💢 <b>${esc(lider.nombre)} entra en su segunda fase</b>: limpia sus estados, levanta un escudo y sus mecánicas pegan más.`, true);
+  }
+  if (!mios.length) return;
+  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(parte)), motivo));
+  const sano = () => mios.slice().sort((a, c) => c.vida / c.vidaMax - a.vida / a.vidaMax)[0];
+  if (b.jefe === "lugia" && r % 2 === 1) herir(mios, 0.1, "el Aerochorro");
+  if (b.jefe === "mewtwo" && r % 2 === 0) herir([sano()], 0.22, "la Onda Mental");
+  if (b.jefe === "necrozma" && r % 3 === 0) {
+    mios.forEach(t => { if (t.f.mej) { t.f.mej = t.f.mej.map(v => v > 0 ? 0 : v); recalcular(t); } });
+    log("💠 Necrozma roba la luz: perdéis las subidas de estadísticas.", true);
+    herir([sano()], 0.25, "el Géiser Fotónico");
+  }
+  if (b.jefe === "regigigas" && !lider.rgLento && r % 2 === 1) herir(mios.filter(t => dpRogueDist(lider, t) <= 3), 0.22, "el Pisotón colosal");
+  if (b.jefe === "prisma" && r % 2 === 1) herir(mios, 0.08, "la Tormenta de Diamantes");
+}
 function dpRogueRondaBatalla(game, b) {                  // r = ronda que empieza
   const r = estado.ronda, lider = dpRogueVivos(game, true).find(t => t.rgLider), objetos = dpRogueVivos(game, true).filter(t => t.rgObjeto),
     normales = () => dpRogueVivos(game, true).filter(t => !t.rgObjeto), tope = dpRogueN(game) + 2;
   if (lider) dpRogueRondaLegendario(game, b, lider);
+  if (b.jefe && lider && lider.vida > 0) dpRogueJefeExtra(game, b, lider);
   if (b.jefe === "coloso" && lider) {
     const radio = lider.vida <= lider.vidaMax / 2 ? 4 : 3;
     if (b.carga) {
       log("💥 <b>¡Seísmo!</b>", true);
-      dpRogueVivos(game, false).filter(t => dpRogueDist(lider, t) <= b.carga).forEach(t => perderVida(t, Math.ceil(t.vidaMax * 0.4), "el seísmo"));
+      dpRogueVivos(game, false).filter(t => dpRogueDist(lider, t) <= b.carga).forEach(t => perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(0.45)), "el seísmo"));
       delete b.carga;
     } else if (r % 3 === 2) { b.carga = radio; log(`⚠️ <b>${esc(lider.nombre)}</b> acumula energía: salid del círculo rojo (${radio} casillas) antes de la próxima ronda.`, true); }
   }
@@ -31432,7 +31465,7 @@ function dpRogueRondaBatalla(game, b) {                  // r = ronda que empiez
     for (let i = cerca.length - 1; i > 0; i--) { const j = dpRand(i + 1); [cerca[i], cerca[j]] = [cerca[j], cerca[i]]; }
     if (dpRogueLava(game, cerca.slice(0, 2 + dpRogueN(game)))) log("🌋 El suelo se abre en lava junto a tu equipo.", true);
   }
-  if (b.jefe === "avatar" && lider && b.zonas) { log("⚖️ <b>¡Juicio!</b>", true); dpRogueVivos(game, false).filter(t => b.zonas.some(z => dpRoguePisa(t, z))).forEach(t => perderVida(t, Math.ceil(t.vidaMax * 0.25), "el Juicio")); delete b.zonas; }
+  if (b.jefe === "avatar" && lider && b.zonas) { log("⚖️ <b>¡Juicio!</b>", true); dpRogueVivos(game, false).filter(t => b.zonas.some(z => dpRoguePisa(t, z))).forEach(t => perderVida(t, Math.ceil(t.vidaMax * dpDanoJefe(0.3)), "el Juicio")); delete b.zonas; }
   else if (b.jefe === "avatar" && lider && r % 2 === 1) {
     b.elemento = ((b.elemento || 0) + 1) % DP_AVATAR_TIPOS.length;
     lider.tipos = [DP_AVATAR_TIPOS[b.elemento]];
@@ -31622,7 +31655,7 @@ function dpRogueStartWave(game) {
   [...estado.tokens, ...estado.caja].filter(x => x.dpGameId === game.id && x.f).forEach(x => { x.f.teraOn = false; delete x.f.teraPorFase; });
   dpRogueSortearLado(game);
   // Vida extra del que entra como Jefe (0 = este nivel no tiene ninguno).
-  const vidaJefe = mut.titan ? 2 : floor % 10 === 0 ? dpRogueCurva(floor).jefeVida : especial === "cabecilla" ? 1.8 : 0;
+  const vidaJefe = mut.titan ? 2 : floor % 10 === 0 ? dpRogueCurva(floor).jefeVida : especial === "cabecilla" ? 3 : 0;
   dpRogueApplyMapSize(floor, vidaJefe ? dpRogueAncJefe(enemies[0]) : 0, dpLadoVertical(game));
   const cpu = enemies.slice(0, Math.min(solo || dpRogueN(game), dpRogueN(game))).map((mon, i) => {
     const t = crearToken(mon.ci, game.rival, dpBoardPlan(mon));
