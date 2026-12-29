@@ -27704,6 +27704,11 @@ try {
 } catch (e) { /* sin almacenamiento: valores de fábrica */ }
 const dpRogueGuardarModos = () => { try { localStorage.setItem(DP_ROGUE_MODOS_KEY, JSON.stringify(dpRogueModos)); } catch (e) { /* no pasa nada */ } };
 const dpRogueModo = (k, game = estado.dpGame) => !!(game && game.mode === "rogue" && game.modos && game.modos[k]);
+// Puntos de mejoras permanentes: la IA multiplica y cada reto suma. Para afinarlos, solo hay que tocar estas dos tablas.
+const DP_ROGUE_PUNTOS_IA = { easy: 0.75, normal: 1, hard: 1.4, expert: 1.8 };
+const DP_ROGUE_PUNTOS_RETO = { nuzlocke: 0.6, sinCura: 0.5, reforzados: 0.5, puro: 0.4, sinTienda: 0.35, sinObjetos: 0.35, mono: 0.25, azar: 0.2 };
+const dpRogueMultPuntos = m => (DP_ROGUE_PUNTOS_IA[m.dificultad] || 1) * (1 + Object.keys(DP_ROGUE_PUNTOS_RETO).reduce((n, k) => n + (m[k] ? DP_ROGUE_PUNTOS_RETO[k] : 0), 0));
+const dpRogueTextoMult = x => "×" + x.toFixed(2).replace(".", ",");
 const dpRogueN = (game = estado.dpGame) => game && game.mode === "rogue" && game.modos && game.modos.formato || 2;
 // Primeros niveles de la aventura: la CPU juega más torpe y más despacio.
 const dpRogueTramo = () => { const g = estado.dpGame; if (!g || g.mode !== "rogue") return 0; const p = g.floor || 1; return p <= 3 ? 1 : p <= 6 ? 2 : 0; };
@@ -27764,8 +27769,8 @@ function dpRoguePickStarter() {
     <button type="button" data-rg-guia>📖 Guía y logros</button>
     <details class="rg-modos"${dpRogueModosAbierto ? " open" : ""}><summary><b>⚙️ Modalidades</b><span>${esc(dpRogueResumenModos(m))}</span></summary>
       <div class="rg-modos-fila"><h5>Combate</h5><div>${DP_ROGUE_FORMATOS.map(n => ficha(`data-m-formato="${n}"`, n === N, `${n} vs ${n}`)).join("")}</div></div>
-      <div class="rg-modos-fila"><h5>IA rival</h5><div>${DP_ROGUE_IAS.map(([k, n, d]) => ficha(`data-m-ia="${k}"`, k === m.dificultad, n, d)).join("")}</div><small>${DP_ROGUE_IAS.find(x => x[0] === m.dificultad)[2]} En los niveles 1–6 la CPU juega más suave.</small></div>
-      <div class="rg-modos-fila"><h5>Retos (puedes marcar varios)</h5><div>${DP_ROGUE_RETOS.map(([k, n, d]) => ficha(`data-m-reto="${k}"`, !!m[k], n, d)).join("")}</div>
+      <div class="rg-modos-fila"><h5>IA rival</h5><div>${DP_ROGUE_IAS.map(([k, n, d]) => ficha(`data-m-ia="${k}"`, k === m.dificultad, `${n} <small>${dpRogueTextoMult(DP_ROGUE_PUNTOS_IA[k])}</small>`, d)).join("")}</div><small>${DP_ROGUE_IAS.find(x => x[0] === m.dificultad)[2]} En los niveles 1–6 la CPU juega más suave.</small></div>
+      <div class="rg-modos-fila"><h5>Retos (puedes marcar varios) · 🌟 Puntos permanentes ${dpRogueTextoMult(dpRogueMultPuntos(m))}</h5><div>${DP_ROGUE_RETOS.map(([k, n, d]) => ficha(`data-m-reto="${k}"`, !!m[k], `${n} <small>+${Math.round(DP_ROGUE_PUNTOS_RETO[k] * 100)}%</small>`, d)).join("")}</div>
         <small>${DP_ROGUE_RETOS.filter(([k]) => m[k]).map(([k, n, d]) => `<b>${n}:</b> ${d}`).join("<br>") || "Ningún reto marcado."}</small></div>
       ${m.mono ? `<div class="rg-modos-fila"><h5>Tipo del monotipo</h5><div class="rg-ini-tipos">${tipos.map(t =>
         `<button type="button" data-m-tipo="${esc(t)}" style="${estiloTipos([t])}" aria-pressed="${t === m.mono}"${cuantos(t) < N ? " disabled" : ""}>${esc(t)}</button>`).join("")}</div></div>` : ""}
@@ -29413,9 +29418,7 @@ function dpRogueMetaInicio(game) {                         // se copian al empez
 function dpRoguePuntosDe(game) {                           // puntos que deja una aventura
   const superado = /superado|^No se pud|^No quedan|^Tu equipo/.test(game.result || "") || game.awaitingReward;
   const niveles = Math.max(0, (game.floor || 1) - (superado ? 0 : 1)), m = game.modos || {};
-  const extra = { nuzlocke: 0.3, sinCura: 0.25, reforzados: 0.25, puro: 0.2, sinTienda: 0.2, sinObjetos: 0.15, mono: 0.15, azar: 0.1 };
-  const ia = { easy: 0.75, hard: 1.4 }[m.dificultad] || 1;
-  const mult = ia * (1 + Object.keys(extra).reduce((n, k) => n + (m[k] ? extra[k] : 0), 0)) * (1 + 0.1 * dpRoguePermGen("puntos", game));
+  const mult = dpRogueMultPuntos(m) * (1 + 0.1 * dpRoguePermGen("puntos", game));
   return { niveles, mult, puntos: Math.round((niveles * 10 + Math.floor(niveles / 10) * 50) * mult) };
 }
 function dpRoguePagarPuntos(game) {                        // cada aventura se cobra una sola vez
