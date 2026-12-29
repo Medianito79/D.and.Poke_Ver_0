@@ -22660,7 +22660,24 @@ const indiceMov = (t, n, origen) => {
   if (org) return (org === "yokai" ? MOV_Y_IDX : org === "aliado" ? MOV_A_IDX : MOV_IDX).get(k);
   return esGenerico(t) ? (MOV_IDX.get(k) ?? MOV_Y_IDX.get(k) ?? MOV_A_IDX.get(k)) : (esYokai(t) ? MOV_Y_IDX : esAliado(t) ? MOV_A_IDX : MOV_IDX).get(k);
 };
-const indicesMovDe = t => esGenerico(t) || t?.f?.pf ? [...MOV_IDX.values(), ...MOV_Y_IDX.values(), ...MOV_A_IDX.values(), ...[...MOV_C_IDX.values()].filter(i => !MOV[i].borrado)] : esYokai(t) ? MOV_Y_IDX.values() : esAliado(t) ? MOV_A_IDX.values() : MOV_IDX.values();
+// Cada aliado solo aprende sus propios ataques (las formas comparten los de la forma base).
+const ATAQUES_ALIADO = {
+  "Reimu": ["Drop kick", "Upercat", "Sellos", "Yin Yan", "Spell card", "Palo"],
+  "Sanae": ["Fortalezer", "Burbuja", "Terremoto", "Tornado", "Tsunami", "Depresion"],
+  "B.ex": ["Garras", "Agarre", "Francotirador", "Garra nociva", "Realidad alterada"],
+  "Giobato": ["Lobato puch", "Compramos tu coche.es", "las mejores ofertas", "Driving in my car"],
+  "Bandic": ["Picos de oscuridad", "Absorcion", "Trampa sombira", "Atracción", "Concentracion", "Tumba de oscuridad"],
+  "DDD": ["Martillo", "Gordo", "Up B", "Absorver", "Misiles", "Smash final DDD"],
+  "Bandana dee": ["Helicopter", "Paraguas", "Bola temporal", "Gemas manzana"],
+  "The fool": ["Zawardo", "Ora ora", "Cegar", "Star finger"],
+  "Vix F": ["Espada sagrada", "Magia sagrada", "Purificacion", "Cristales Sagrados", "Juicio", "Infierno sagrado"],
+  "Noir": ["Mattsutaken", "Ligth step", "Sneak atack", "Cambiar tipo", "Pony mode"],
+  "Wiz": ["Maldicion"],
+};
+Object.entries({"Reimu es": "Reimu", "Bandic.Lux": "Bandic", "DDD mask": "DDD", "The foll.R": "The fool", "Vix A": "Vix F", "Noir pony": "Noir"}).forEach(([forma, base]) => { ATAQUES_ALIADO[forma] = ATAQUES_ALIADO[base]; });
+CRIT.forEach(c => { if (c.g === "Aliado" && ATAQUES_ALIADO[c.n]) c.mvIni = ATAQUES_ALIADO[c.n].slice(); });   // entran con ellos equipados
+const indicesAliado = t => { const kit = ATAQUES_ALIADO[(CRIT[t.ci] || {}).n]; return kit ? kit.map(n => MOV_A_IDX.get(n.toLowerCase())).filter(i => i != null) : MOV_A_IDX.values(); };
+const indicesMovDe = t => esGenerico(t) || t?.f?.pf ? [...MOV_IDX.values(), ...MOV_Y_IDX.values(), ...MOV_A_IDX.values(), ...[...MOV_C_IDX.values()].filter(i => !MOV[i].borrado)] : esYokai(t) ? MOV_Y_IDX.values() : esAliado(t) ? indicesAliado(t) : MOV_IDX.values();
 D.crit.forEach((c, i) => { const r = EX.cri[i] || []; c.h = [r[0], r[1], r[2]].map(j => j >= 0 ? EX.ab[j][0] : ""); c.tm = r[3]; c.pe = r[4]; });
 const oricorioElectrico = CRIT.find(c => c.n === "Oricorio");
 if (oricorioElectrico) {
