@@ -1038,6 +1038,7 @@ button.rc-add:hover{background:linear-gradient(#f0cc62,#d1a63c);border-color:#f0
 .rg-viva-golpe{animation:rgGolpe 1.4s ease-in infinite}@keyframes rgGolpe{0%,100%{transform:translateY(-6px)}55%{transform:translateY(3px) scale(1.2,.8)}70%{transform:translateY(-2px)}}
 .rg-viva-destello{animation:rgDestello 1.9s steps(1) infinite}@keyframes rgDestello{0%{opacity:1}10%{opacity:.15}20%{opacity:1}30%,100%{opacity:.25}}
 .rg-viva-aviso{animation:rgAviso 1.1s ease-in-out infinite}@keyframes rgAviso{0%,100%{opacity:.5}50%{opacity:1.6}}
+.rg-viva-diana{animation:rgDiana 1.1s ease-in-out infinite}@keyframes rgDiana{0%,100%{opacity:.55}50%{opacity:1}}
 .sin-anim .rg-viva{animation:none}
 @media (prefers-reduced-motion:reduce){.rg-viva{animation:none}}
 #efectosMapa{position:absolute;pointer-events:none;overflow:hidden}
@@ -13196,6 +13197,26 @@ function rgAnimar(f, retraso = 0) {
   marcaAnim(total - 500 / V);                  // la CPU espera a que se vea
   setTimeout(() => capa.remove(), total);
 }
+// Meteoritos: diana roja de 3 × 3 entera (aunque haya muros debajo), con aviso la ronda anterior al impacto.
+function rgMeteoro() {
+  const r = estado.ronda || 1, impacto = r % 2 === 0, celdas = [];
+  for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) if (rgEn(RG_UNICAS.observatorio, x, y, impacto ? r : r + 1)) celdas.push([x, y]);
+  if (!celdas.length) return "";
+  const C = CASILLA, xs = celdas.map(c => c[0]), ys = celdas.map(c => c[1]), x = Math.min(...xs) * C, y = Math.min(...ys) * C;
+  const w = (Math.max(...xs) + 1) * C - x, h = (Math.max(...ys) + 1) * C - y, cx = x + w / 2, cy = y + h / 2;
+  const fase = `animation-delay:-${Math.round(performance.now() % 1100)}ms`;
+  return `<rect class="rg-viva rg-viva-diana" style="${fase}" x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h - 4}" rx="6" fill="#ff2d2d" fill-opacity="${impacto ? .4 : .18}" stroke="#ff2d2d" stroke-width="4"${impacto ? "" : ' stroke-dasharray="10 6"'}/>` +
+    `<g fill="none" stroke="#fff" stroke-width="2"><circle cx="${cx}" cy="${cy}" r="${C * .75}"/><path d="M${cx - C} ${cy}h${C * .6}M${cx + C * .4} ${cy}h${C * .6}M${cx} ${cy - C}v${C * .6}M${cx} ${cy + C * .4}v${C * .6}"/></g>` +
+    rgTexto(cx, cy, "☄️", C * .8) + rgTexto(cx, y + h - C * .3, impacto ? "¡IMPACTO!" : "PRÓXIMA RONDA", C * .28);
+}
+const rgFocosConBaldosas = rgFocosSvg;
+rgFocosSvg = () => rgTema() === "observatorio" ? "" : rgFocosConBaldosas();
+const rgAvisoGeneral = rgAvisoSvg;
+rgAvisoSvg = function () {
+  if (rgTema() !== "observatorio") return rgAvisoGeneral();
+  const C = CASILLA, texto = (estado.ronda || 1) % 2 === 0 ? "☄️ ¡Impacto esta ronda! Sal de la zona roja." : "☄️ Meteorito la próxima ronda en la zona marcada.";
+  return rgMeteoro() + rgTexto(COLUMNAS * C / 2, C * .4, texto, C * .3);
+};
 // #endregion
 function danoZonas(t) {
   estado.zonas = (estado.zonas || []).filter(z => (estado.ronda || 1) <= z.hasta);
