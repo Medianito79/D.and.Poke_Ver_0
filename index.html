@@ -1330,6 +1330,7 @@ body.sin-anim .token.mega,body.sin-anim .token.mega::after,body.sin-anim .token.
 .dp-dialog .rg-objs button[aria-pressed=true]{outline:2px solid #ffd76a;background:#5a4a1d;color:#fff}
 .rg-cartas{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .dp-dialog .rg-carta{--borde:#8c96a8;--tipo:var(--borde);position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:250px;padding:30px 14px 14px;border:2px solid var(--borde);border-radius:16px;text-align:center;white-space:normal;background:radial-gradient(circle at 50% 0,color-mix(in srgb,var(--tipo) 38%,transparent),transparent 62%),linear-gradient(170deg,#2b313d,#1c2028);transition:transform .16s ease,box-shadow .16s ease;animation:rg-entra .35s ease both;animation-delay:calc(var(--i) * 70ms)}
+.rg-carta .rg-tipos-zona{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}.rg-carta .rg-mec{display:flex;flex-direction:column;gap:3px;width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid var(--mec);background:#0006;font-size:12px;line-height:1.4;color:#e8e9ec}.rg-carta .rg-mec strong{font-size:13px}
 .dp-dialog .rg-carta.raro{--borde:#4aa8ff;box-shadow:0 0 14px #4aa8ff33}
 .dp-dialog .rg-carta.epico{--borde:#c77dff;box-shadow:0 0 18px #c77dff55}
 .dp-dialog .rg-carta:hover{transform:translateY(-5px);box-shadow:0 10px 26px color-mix(in srgb,var(--borde) 55%,transparent)}
@@ -12778,26 +12779,223 @@ function rgCeldas(forma, vertical) {
   return r;
 }
 const rgFocos = () => { const m = RG_MEC[rgTema()]; return m ? rgCeldas(m[2], dpLadoVertical(estado.dpGame)).filter(k => !(estado.paredes || []).includes(k) && (estado.terrenos || {})[k] !== "hueco") : []; };
-function rgTrazado(game, mapa, vertical) {
+function rgTrazado(game) {                                   // anuncia la mecánica de la zona
   const m = RG_MEC[game.zona?.tema || "pradera"]; if (!m) return;
-  const paredes = new Set(mapa.paredes), medio = Math.floor((vertical ? COLUMNAS : FILAS)/2);
-  const ocupada = (x,y) => ocupadaPorCriatura(x,y) || !!(estado.terrenos || {})[`${x},${y}`] || (estado.paredes || []).includes(`${x},${y}`);
-  rgCeldas(m[0], vertical).forEach(k => {
-    const [x,y] = k.split(",").map(Number), t = vertical ? x : y;
-    if (ocupada(x,y) || mapa.altitudes[k] || t === medio || t === medio-1) return; // paso franco para criaturas grandes
-    if (m[1] === "muro") { delete mapa.terrenos[k]; paredes.add(k); } else { paredes.delete(k); mapa.terrenos[k] = m[1]; }
-  });
-  conectarMapa({ terrenos: mapa.terrenos, paredes, altitudes: mapa.altitudes }, ocupada);
-  mapa.paredes = [...paredes];
   log(`${m[3]} <b>${m[5]}</b>: ${m[6]}`, true); avisoLocal(`${m[3]} ${m[5]}: ${m[6]}`);
 }
 function rgMecanica(t) { const m = RG_MEC[rgTema()]; if (!m) return; const f = new Set(rgFocos()); m[7](t, celdasToken(t).some(c => f.has(c.x+","+c.y)), estado.ronda || 1); }
-function rgFocosSvg() {
-  const m = RG_MEC[rgTema()]; if (!m) return "";
-  const c = rgFocos();
-  return c.map(k => { const [x, y] = k.split(",").map(Number), px = x * CASILLA, py = y * CASILLA;
-    return `<rect x="${px + 3}" y="${py + 3}" width="${CASILLA - 6}" height="${CASILLA - 6}" rx="9" fill="${m[4]}" fill-opacity=".28" stroke="${m[4]}" stroke-width="2"></rect><text x="${px + CASILLA / 2}" y="${py + CASILLA / 2}" font-size="${CASILLA * .45}" opacity=".75" style="text-anchor:middle;dominant-baseline:central">${m[3]}</text>`; }).join("");
+// Mecánicas especiales: viento global, vagonetas y sectores unidos por portales.
+const RG_VIENTOS = { cielo: 2, desierto: 1, nevado: 1 };          // casillas que empuja cada turno
+const RG_DIRS = [[1,0,"este","➜"],[0,1,"sur","⬇"],[-1,0,"oeste","⬅"],[0,-1,"norte","⬆"]];
+const rgViento = r => RG_DIRS[Math.floor((r - 1) / 2) % 4];       // gira cada 2 rondas
+const RG_PORTALES = ["ultraespacio", "ruinas"];
+function rgSoplar(t, r) {
+  const tema = rgTema(), [dx, dy, nombre] = rgViento(r);
+  if (rgEs(t, "acero", "roca")) return;                            // pesan demasiado
+  if ((estado.paredes || []).includes(`${t.x - dx},${t.y - dy}`)) { log(`🪨 ${esc(t.nombre)} se resguarda del viento.`, true); return; }
+  for (let n = 0; n < RG_VIENTOS[tema]; n++) {
+    if (rgLibre(t, t.x + dx, t.y + dy)) rgMover(t, dx, dy, `💨 Viento del ${nombre}`);
+    else { if (!rgEs(t, "volador")) rgDano(t, 6, "Golpe por el viento"); break; }
+  }
+  if (tema === "cielo" && rgEs(t, "volador")) rgStat(t, 5, 1);
+  if (tema === "nevado") rgEstado(t, "congelado", 8);
 }
+function rgVagoneta(t) {
+  const celdas = celdasToken(t).map(c => c.x + "," + c.y);
+  for (const riel of estado.dpGame.rieles || []) {
+    const i = [0, riel.length - 1].find(k => celdas.includes(riel[k].join(",")));
+    if (i == null) continue;
+    const fin = riel[riel.length - 1 - i];
+    const x = Math.min(fin[0], COLUMNAS - t.anc), y = Math.min(fin[1], FILAS - t.anc);
+    if (!rgLibre(t, x, y)) return log(`🛒 La otra estación está ocupada: la vagoneta no sale.`, true);
+    const via = new Set(riel.map(c => c.join(",")));
+    estado.tokens.filter(o => o !== t && o.vida > 0 && celdasToken(o).some(c => via.has(c.x + "," + c.y))).forEach(o => {
+      rgDano(o, 15, "Atropello de la vagoneta");
+      const [ax, ay] = dpLadoVertical(estado.dpGame) ? [1, 0] : [0, 1];
+      rgLibre(o, o.x + ax, o.y + ay) ? rgMover(o, ax, ay, "Apartado") : rgMover(o, -ax, -ay, "Apartado");
+    });
+    rgMover(t, x - t.x, y - t.y, "🛒 Vagoneta");
+    if (!t.dpCpu) { estado.dpGame.monedas = (estado.dpGame.monedas || 0) + 3; log("💰 +3 monedas recogidas por el camino.", true); }
+    return;
+  }
+}
+// La IA no sabe rodear un muro: si no le quedan rivales en su sector, cruza el portal hacia ellos.
+function rgCruzarIA(t) {
+  const p = estado.dpGame.portales; if (!p || !t.dpCpu) return;
+  const u = o => p.vertical ? o.y : o.x, sector = o => p.cortes.filter(c => u(o) > c).length;
+  const rivales = estado.tokens.filter(o => o.vida > 0 && !mismoBando(o, t));
+  if (!rivales.length || rivales.some(o => sector(o) === sector(t))) return;
+  const s = sector(t) + Math.sign(sector(rivales[0]) - sector(t));
+  const libres = [];
+  for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++)
+    if (sector({ x, y }) === s && !p.cortes.includes(u({ x, y })) && rgLibre(t, x, y) && !esTele((estado.terrenos || {})[`${x},${y}`])) libres.push({ x, y });
+  const d = c => Math.abs(u(c) - p.cortes[Math.min(s, sector(t))]) * 2 + Math.abs(c.x - t.x) + Math.abs(c.y - t.y);
+  libres.sort((a, b) => d(a) - d(b));
+  if (libres[0]) rgMover(t, libres[0].x - t.x, libres[0].y - t.y, "🌀 Cruza el portal");
+}
+// Remodela el mapa de las zonas especiales (no en los combates de jefe).
+function rgEspecial(game, mapa, vertical) {
+  const tema = game.zona?.tema || "pradera"; game.rieles = null; game.portales = null;
+  const L = vertical ? FILAS : COLUMNAS, A = vertical ? COLUMNAS : FILAS;
+  const k = (u, v) => vertical ? `${v},${u}` : `${u},${v}`, paredes = new Set(mapa.paredes);
+  const limpiar = c => { paredes.delete(c); delete mapa.terrenos[c]; delete mapa.altitudes[c]; };
+  const libre = c => !ocupadaPorCriatura(...c.split(",").map(Number)) && !(estado.terrenos || {})[c] && !(estado.paredes || []).includes(c);
+  const m = Math.max(3, dpFondoSalida(L));
+  if (RG_VIENTOS[tema]) {                                           // parapetos de roca simétricos
+    for (let u = m + 1; u < L / 2 - 1; u += 3) for (let v = 1 + (u % 2) * 2; v < A - 1; v += 4)
+      [k(u, v), k(L - 1 - u, A - 1 - v)].forEach(c => { if (libre(c)) { limpiar(c); paredes.add(c); } });
+  } else if (tema === "mina") {
+    game.rieles = [Math.round(A * .2), A - 1 - Math.round(A * .2)].map(v =>
+      Array.from({ length: L - 2 * m }, (_, i) => { const c = k(m + i, v); limpiar(c); return c.split(",").map(Number); }));
+  } else if (RG_PORTALES.includes(tema) && !estado.tokens.some(t => t.vida > 0 && t.anc > 1)) {
+    const c1 = Math.floor(L / 3), c2 = L - 1 - c1;
+    [c1, c2].forEach(u => { for (let v = 0; v < A; v++) { const c = k(u, v); limpiar(c); mapa.terrenos[c] = "hueco"; } });
+    const arriba = 1, abajo = A - 2;
+    [["tele1", c1, arriba], ["tele2", c2, arriba], ["tele3", c1, abajo], ["tele4", c2, abajo]].forEach(([tp, u, v]) =>
+      [u - 1, u + 1].forEach(p => { const c = k(p, v); limpiar(c); mapa.terrenos[c] = tp; }));
+    game.portales = { cortes: [c1, c2], vertical };
+  }
+  mapa.paredes = [...paredes];
+}
+// Aspecto de cada casilla especial: [tipo, texto, cada cuántas rondas, resto]. tipo: bueno, malo o mixto.
+const RG_INFO = { pradera:["b","+8% PS"], rio:["m","Arrastra"], cueva:["x","−12% PS",3,0], volcan:["x","−10% PS",2,0], pantano:["x","Veneno"],
+  ruinas:["b","+Def"], jungla:["x","−Vel"], laboratorio:["m","±Suero"], jardin:["x","Sueño"], granja:["b","+20% PS",4,0], feria:["m","Salto"],
+  sabana:["x","−14% PS",3,0], arrecife:["m","Marea",2,0], tormenta:["x","Rayo",2,0], luna:["b","Luna"], fundicion:["m","+Atq 🔥"], isla:["b","+6% PS"],
+  lago:["b","Limpia"], bosque:["x","Esporas"], playa:["b","+5% PS"], montana:["m","+Atq"], central:["m","+Vel"], cementerio:["x","−8% PS"],
+  dojo:["b","+Atq"], templo:["b","+DfE"], ciudad:["x","−10% PS",2,0], areacero:["b","+AtE"], abismo:["x","Atrae",2,0], funesto:["b","Refugio"],
+  museo:["x","Miedo"], castillo:["b","+Def"], galeon:["m","Desliza",2,1], observatorio:["b","Refugio",5,0], ninja:["b","+Vel"], pasteleria:["m","+15% PS"] };
+const RG_TONOS = { b: "#22c55e", x: "#ef4444", m: "#f59e0b" };
+const rgTexto = (x, y, txt, tam, extra = "") => `<text x="${x}" y="${y}" font-size="${tam}" font-weight="700" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke" ${extra} style="text-anchor:middle;dominant-baseline:central">${txt}</text>`;
+function rgFocosSvg() {
+  const tema = rgTema(), m = RG_MEC[tema]; if (!m) return "";
+  const C = CASILLA, r = estado.ronda || 1, g = estado.dpGame;
+  let h = "";
+  if (RG_VIENTOS[tema]) {                                           // flechas en todo el tablero
+    const d = rgViento(r), sig = rgViento(r + 1);
+    for (let x = 1; x < COLUMNAS; x += 3) for (let y = 1; y < FILAS; y += 3)
+      h += rgTexto((x + .5) * C, (y + .5) * C, d[3], C * .8, `opacity=".45"`);
+    return h + rgTexto(COLUMNAS * C / 2, C * .5, `💨 Viento al ${d[2]} · empuja ${RG_VIENTOS[tema]}` + (sig !== d ? ` · luego al ${sig[2]}` : ""), C * .38);
+  }
+  if (tema === "mina") {
+    (g.rieles || []).forEach(riel => {
+      const p = riel.map(([x, y]) => [(x + .5) * C, (y + .5) * C]), a = p[0], b = p[p.length - 1], linea = `M${a}L${b}`;
+      h += `<path d="${linea}" fill="none" stroke="#5b3a1e" stroke-width="${C * .55}" stroke-dasharray="${C * .15} ${C * .2}"/>`;
+      h += `<path d="${linea}" fill="none" stroke="#cbd5e1" stroke-width="${C * .32}"/><path d="${linea}" fill="none" stroke="#3f3a36" stroke-width="${C * .2}"/>`;
+      [a, b].forEach(([x, y]) => h += `<circle cx="${x}" cy="${y}" r="${C * .46}" fill="#f59e0b" stroke="#fff" stroke-width="2"/>` + rgTexto(x, y, "🛒", C * .5));
+    });
+    return h;
+  }
+  if (RG_PORTALES.includes(tema) && g.portales) {
+    const T = estado.terrenos || {};
+    Object.keys(T).filter(c => esTele(T[c])).forEach(c => { const [x, y] = c.split(",").map(Number);
+      h += `<circle cx="${(x + .5) * C}" cy="${(y + .5) * C}" r="${C * .42}" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>` + rgTexto((x + .5) * C, (y + .5) * C, "ABCD"[T[c].slice(4) - 1], C * .5); });
+    return h;
+  }
+  const [tipo, txt, cada, resto] = RG_INFO[tema] || ["m", m[5]];
+  const falta = cada ? (resto - r % cada + cada) % cada : 0, color = RG_TONOS[tipo], celdas = new Set(rgFocos());
+  celdas.forEach(k => {
+    const [x, y] = k.split(",").map(Number), px = x * C, py = y * C;
+    h += `<rect x="${px}" y="${py}" width="${C}" height="${C}" fill="${color}" fill-opacity="${falta ? .1 : .3}"/>`;
+    const borde = [[0,-1,`M${px},${py}h${C}`],[0,1,`M${px},${py + C}h${C}`],[-1,0,`M${px},${py}v${C}`],[1,0,`M${px + C},${py}v${C}`]]
+      .filter(([dx, dy]) => !celdas.has(`${x + dx},${y + dy}`)).map(b => b[2]).join("");
+    if (borde) h += `<path d="${borde}" fill="none" stroke="${color}" stroke-width="3"${falta ? ` stroke-dasharray="4 4"` : ""}/>`;
+    h += rgTexto(px + C / 2, py + C * .38, m[3], C * .36, falta ? `opacity=".6"` : "") + rgTexto(px + C / 2, py + C * .76, falta ? `en ${falta}` : txt, C * .22);
+  });
+  return h;
+}
+Object.entries(RG_VIENTOS).forEach(([z, n]) => Object.assign(RG_MEC[z], { 3: "💨", 5: "Vendaval", 6: `El viento empuja ${n} casilla(s) a todos, estén donde estén, y gira cada 2 rondas. Una roca detrás te resguarda; Acero y Roca resisten; chocar daña.`, 7: (t, f, r) => rgSoplar(t, r) }));
+Object.assign(RG_MEC.mina, { 3: "🛒", 5: "Vagonetas", 6: "Empieza tu turno en una estación 🛒 y viajarás al otro extremo, atropellando (15% PS) a quien esté en la vía.", 7: t => rgVagoneta(t) });
+RG_PORTALES.forEach(z => Object.assign(RG_MEC[z], { 3: "🌀", 5: "Sectores sellados", 6: "Grietas dividen el mapa en tres sectores. Cada letra (A, B, C, D) lleva a su pareja al otro lado.", 7: t => rgCruzarIA(t) }));
+// Una mecánica propia por zona: (u, v) = posición a lo largo y a lo ancho; r = ronda.
+const rgV = () => dpLadoVertical(estado.dpGame);
+const rgDim = () => rgV() ? [FILAS, COLUMNAS] : [COLUMNAS, FILAS];
+const rgUV = (x, y) => rgV() ? [y, x] : [x, y];
+const rgAzar = (n, m) => (((n * 7919 + (estado.dpGame.floor || 1) * 131) % m) + m) % m;
+function rgEmpuja(t, du, dv, n, m, golpe = 0) {
+  const [dx, dy] = rgV() ? [dv, du] : [du, dv];
+  for (let i = 0; i < n; i++) {
+    if (!rgLibre(t, t.x + dx, t.y + dy)) { if (golpe) rgDano(t, golpe, "Choque"); return; }
+    rgMover(t, dx, dy, m);
+  }
+}
+function rgIr(t, x, y, m) {                      // a la casilla libre más cercana a (x, y)
+  for (let d = 0; d < 6; d++) for (let i = -d; i <= d; i++) for (let j = -d; j <= d; j++)
+    if (rgLibre(t, x + i, y + j)) return rgMover(t, x + i - t.x, y + j - t.y, m);
+}
+const rgRival = t => estado.tokens.filter(o => o.vida > 0 && !mismoBando(o, t)).sort((a, b) => distPies(t, a) - distPies(t, b))[0];
+const rgHaciaU = t => { const o = rgRival(t); return o ? Math.sign(rgUV(o.x, o.y)[0] - rgUV(t.x, t.y)[0]) || 1 : 1; };
+const rgEspejo = (t, m) => rgIr(t, COLUMNAS - t.anc - t.x, FILAS - t.anc - t.y, m);
+const rgMid = (u, L, n = 1) => Math.abs(u - (L - 1) / 2) <= n;
+const RG_UNICAS = {};
+// zona, icono, nombre, regla, casillas (null = afecta a todos), efecto
+const Z = (z, i, n, d, c, f) => RG_UNICAS[z] = { i, n, d, c, f };
+Z("pradera","🌼","Flores errantes","Curan 12% y cambian de sitio cada ronda.",(u,v,r,L,A)=>rgMid(u,L,3)&&rgAzar(u*13+v*7+r*31,11)===0,t=>rgCura(t,12,"Flor"));
+Z("rio","🌊","Rápidos","El río central te arrastra 3 casillas. Agua lo remonta.",(u,v,r,L)=>rgMid(u,L),(t,r)=>rgEs(t,"agua")?rgStat(t,5,1):rgEmpuja(t,0,1,3,"Rápidos",6));
+Z("cueva","🪨","Derrumbes","Las rocas caen, hieren y se quedan como muros.",(u,v,r,L,A)=>rgMid(u,L,3)&&rgAzar(u*17+v*5+r*41,23)===0,t=>rgDano(t,15,"Derrumbe"));
+Z("volcan","🌋","Lava creciente","La lava avanza desde los lados cada 3 rondas.",(u,v,r,L,A)=>Math.min(v,A-1-v)<Math.min(4,Math.floor(r/3)),t=>rgEs(t,"fuego")||rgDano(t,12,"Lava"));
+Z("nevado","❄️","Alud","Un alud baja por un carril y te arrastra hasta el fondo.",(u,v,r,L)=>Math.abs(u-3-rgAzar(r,L-6))<=1,t=>{rgDano(t,8,"Alud");rgEmpuja(t,0,1,6,"Alud",6)});
+Z("pantano","🫧","Arenas movedizas","Te hundes: pierdes Velocidad y cada turno atrapado duele más.",(u,v,r,L)=>rgMid(u,L,2)&&(u+v*2)%5===0,t=>{t.rgHundido=(t.rgHundido||0)+1;rgStat(t,5,-1);rgDano(t,4*t.rgHundido,"Fango")});
+Z("desierto","🌪️","Remolino","Un remolino cruza el desierto y lanza lejos a quien atrapa.",(u,v,r,L,A)=>Math.abs(u-3-(r*3)%(L-6))<=1&&Math.abs(v-(r*2)%A)<=1,t=>{rgDano(t,6,"Remolino");rgSalto(t,"🌪️ Remolino")});
+Z("jungla","🌿","Lianas","Las lianas te columpian 4 casillas hacia el rival.",(u,v,r,L)=>rgMid(u,L,4)&&(u*3+v)%9===0,t=>{const[u]=rgUV(t.x,t.y),d=rgHaciaU(t)*4;rgIr(t,t.x+(rgV()?0:d),t.y+(rgV()?d:0),"Liana")});
+Z("laboratorio","⚙️","Cintas","Dos cintas mueven 3 casillas e invierten el sentido cada ronda.",(u,v,r,L,A)=>v===2||v===A-3,(t,r)=>rgEmpuja(t,r%2?1:-1,0,3,"Cinta"));
+Z("jardin","🌺","Planta carnívora","Las plantas atrapan y arrastran hacia el centro del jardín.",(u,v,r,L,A)=>rgMid(u,L,3)&&rgMid(v,A,3)&&(u+v)%3===0,t=>{rgDano(t,7,"Mordisco");rgHaciaCentro(t,1,"Zarcillos")});
+Z("granja","🌱","Huerto","La cosecha crece: cura más cuanto más madura (ciclo de 4 rondas).",(u,v,r,L)=>rgMid(u,L)&&v%3!==0,(t,r)=>rgCura(t,4+(r%4)*6,"Cosecha"));
+Z("feria","🎠","Carrusel","El carrusel te hace girar hasta el lado opuesto.",(u,v,r,L,A)=>{const d=Math.max(Math.abs(u-(L-1)/2),Math.abs(v-(A-1)/2));return d>=2&&d<3},t=>rgEspejo(t,"🎠 Carrusel"));
+Z("sabana","🦬","Estampida","La manada cruza una fila: te golpea y te lleva por delante.",(u,v,r,L,A)=>Math.abs(v-1-rgAzar(r,A-2))<=1,(t,r)=>{rgDano(t,10,"Estampida");rgEmpuja(t,r%2?1:-1,0,4,"Estampida")});
+Z("arrecife","🪸","Marea","La marea sube y baja por los lados y empuja hacia dentro.",(u,v,r,L,A)=>Math.min(v,A-1-v)<[1,2,4,2][r%4],t=>rgEs(t,"agua")?rgCura(t,8,"Marea"):rgEmpuja(t,0,rgUV(t.x,t.y)[1]<rgDim()[1]/2?1:-1,2,"Marea"));
+Z("tormenta","⚡","Rayo en cadena","Cae donde se anuncia y salta a las criaturas cercanas.",(u,v,r,L,A)=>rgMid(u,L,4)&&rgAzar(u*11+v*3+r*29,19)===0,t=>{rgDano(t,12,"Rayo");estado.tokens.filter(o=>o!==t&&o.vida>0&&distPies(t,o)<=10).forEach(o=>rgDano(o,6,"Arco eléctrico"))});
+Z("luna","🌙","Baja gravedad","Los cráteres te hacen saltar junto al rival más cercano.",(u,v,r,L)=>rgMid(u,L,3)&&(u*5+v*3)%13===0,t=>{const o=rgRival(t);o&&rgIr(t,o.x,o.y,"Salto lunar")});
+Z("fundicion","🔨","Prensas","Las prensas golpean columnas alternas: ¡sal antes!",(u,v,r,L)=>rgMid(u,L,4)&&(u+r*2)%4===0,t=>{rgDano(t,14,"Prensa");rgStat(t,2,-1)});
+Z("isla","🥥","Cocos","Caen cocos: aturden, pero uno de cada cuatro cura.",(u,v,r,L)=>rgAzar(u*7+v*19+r*37,17)===0,t=>d100()<=25?rgCura(t,15,"Agua de coco"):rgEstado(t,"amedrentado",50));
+Z("lago","💠","Espejo de agua","El reflejo central te lleva al punto simétrico del mapa.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),t=>rgEspejo(t,"Reflejo"));
+Z("bosque","🍄","Setas saltarinas","Rebotas 4 casillas en una dirección al azar.",(u,v,r,L)=>rgMid(u,L,4)&&(u*7+v*5)%11===0,t=>{const[a,b]=RG_DIRS[d100()%4];rgEmpuja(t,a,b,4,"Rebote")});
+Z("playa","🐚","Oleaje","Cada 2 rondas una ola barre media playa y la arrastra.",(u,v,r,L,A)=>r%2===0&&(r%4?v<A/2:v>=A/2),(t,r)=>rgEs(t,"agua")||rgEmpuja(t,0,r%4?1:-1,3,"Ola"));
+Z("montana","⛰️","Roca rodante","Una roca baja rodando por una columna.",(u,v,r,L)=>u===3+rgAzar(r*3,L-6),t=>{rgDano(t,18,"Roca");rgEmpuja(t,1,0,2,"Roca",6)});
+Z("central","🔋","Apagones","La corriente alterna de mitad cada ronda; los Eléctricos se cargan.",(u,v,r,L,A)=>(r%2?v<A/2:v>=A/2)&&(u+v)%3===0,t=>rgEs(t,"electrico")?rgStat(t,3,1):rgDano(t,9,"Descarga"));
+Z("cementerio","🪦","Manos de ultratumba","Las tumbas te agarran y te paralizan.",(u,v,r,L)=>rgMid(u,L,3)&&(u*3+v*7+r)%13===0,t=>rgEs(t,"fantasma")?rgCura(t,10,"Almas"):rgEstado(t,"paralizado",45));
+Z("dojo","🥋","Onda de choque","En el centro, empujas 3 casillas a los rivales cercanos.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),t=>estado.tokens.filter(o=>o.vida>0&&!mismoBando(o,t)&&distPies(t,o)<=20).forEach(o=>rgEmpuja(o,Math.sign(rgUV(o.x,o.y)[0]-rgUV(t.x,t.y)[0])||1,0,3,"Onda",8)));
+Z("templo","🔔","Campana","Cada 4 rondas suena: limpia estados, pero puede dormir.",null,(t,r)=>{if(r%4===0){curarEstados(t,"todos");rgEstado(t,"dormido",15)}});
+Z("ciudad","🚇","Metro","Cada 3 rondas pasa el tren por las vías centrales.",(u,v,r,L,A)=>rgMid(v,A),(t,r)=>{if(r%3===0){rgDano(t,20,"Metro");rgEmpuja(t,0,1,3,"Metro")}});
+Z("ultraespacio","🌀","Intercambio","Los ultraumbrales te cambian el sitio con otra criatura.",(u,v,r,L)=>rgMid(u,L,3)&&(u*5+v*7+r)%12===0,t=>{const l=estado.tokens.filter(o=>o!==t&&o.vida>0&&o.anc===t.anc),o=l[d100()%l.length];if(o){[t.x,o.x]=[o.x,t.x];[t.y,o.y]=[o.y,t.y];log(`🌀 ${esc(t.nombre)} y ${esc(o.nombre)} se intercambian.`,true)}});
+Z("areacero","⏳","Bucle temporal","Cada 3 rondas vuelves a donde empezaste el bucle.",null,(t,r)=>{if(r%3===1||!t.rgBucle)t.rgBucle=[t.x,t.y,estado.dpGame.floor];else if(r%3===0&&t.rgBucle[2]===estado.dpGame.floor)rgIr(t,t.rgBucle[0],t.rgBucle[1],"⏳ Bucle")});
+Z("abismo","🕳️","Vórtice","Cada 2 rondas todo cae hacia el centro; el ojo aplasta.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),null);
+Z("funesto","💀","Maldición contagiosa","La sufre una criatura; pasa a quien se le acerque.",null,t=>{const g=estado.dpGame,vivos=estado.tokens.filter(o=>o.vida>0);if(!vivos.some(o=>o.id===g.rgMaldito))g.rgMaldito=vivos[d100()%vivos.length]?.id;if(g.rgMaldito!==t.id)return;rgDano(t,8,"Maldición");const o=vivos.find(o=>o!==t&&distPies(t,o)<=5);if(o){g.rgMaldito=o.id;log(`💀 La maldición salta a ${esc(o.nombre)}.`,true)}});
+Z("museo","🚨","Láseres","Barreras láser recorren las salas: aturden.",(u,v,r,L,A)=>v===(r*3)%A||v===(r*3+Math.floor(A/2))%A,t=>{rgDano(t,7,"Láser");rgEstado(t,"amedrentado",30)});
+Z("castillo","🏰","Catapultas","Súbete a una catapulta y saldrás volando tras las líneas rivales.",(u,v,r,L,A)=>(u===4||u===L-5)&&(v===1||v===A-2),t=>{const o=rgRival(t);if(o){rgIr(t,o.x,o.y,"Catapulta");rgDano(t,5,"Aterrizaje")}});
+Z("galeon","⚓","Barco escorado","El barco se inclina y todos resbalan cada ronda.",null,(t,r)=>rgEmpuja(t,0,r%4<2?1:-1,2,"Oleaje",4));
+Z("observatorio","☄️","Meteoritos","Se anuncian una ronda antes. Impacto brutal.",(u,v,r,L,A)=>{const a=3+rgAzar(r*5,L-6),b=1+rgAzar(r*11,A-2);return r%2===0&&Math.abs(u-a)<=1&&Math.abs(v-b)<=1},t=>rgDano(t,25,"Meteorito"));
+Z("ninja","🥷","Paso de sombra","Desde las sombras apareces al lado del rival.",(u,v,r,L,A)=>rgMid(u,L,4)&&(v===0||v===A-1)&&(u+r)%2===0,t=>{const o=rgRival(t);if(o){rgIr(t,o.x,o.y,"Sombra");rgStat(t,1,1)}});
+Z("pasteleria","🍮","Gelatinas","Rebotas hacia atrás y la nata te deja pegajoso.",(u,v,r,L)=>rgMid(u,L,3)&&(u+v*3)%8===0,t=>{rgEmpuja(t,-rgHaciaU(t),0,4,"Gelatina");rgStat(t,5,-1);rgCura(t,6,"Nata")});
+delete RG_VIENTOS.desierto; delete RG_VIENTOS.nevado; RG_PORTALES.splice(RG_PORTALES.indexOf("ultraespacio"), 1);
+const rgEn = (m, x, y, r) => { const [u, v] = rgUV(x, y), [L, A] = rgDim(); return m.c(u, v, r, L, A); };
+RG_FORMAS.nada = () => false;
+Object.entries(RG_UNICAS).forEach(([z, m]) => Object.assign(RG_MEC[z], { 2: "nada", 3: m.i, 5: m.n, 6: m.d, 7: (t, f, r) => {
+  const g = estado.dpGame;
+  if (z === "abismo" && r % 2 === 0) rgHaciaCentro(t, 2, "Vórtice");
+  if (z === "cueva" && g.rgRocas !== `${g.floor}:${r}`) {          // las rocas de la ronda anterior se quedan
+    g.rgRocas = `${g.floor}:${r}`;
+    for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) {
+      const c = `${x},${y}`;
+      if (r > 1 && r < 7 && rgEn(m, x, y, r - 1) && !estado.paredes.includes(c) && !ocupadaPorCriatura(x, y)) { estado.paredes.push(c); (g.mapaParedes ||= []).push(c); }
+    }
+  }
+  if (z === "abismo") { if (celdasToken(t).some(c => rgEn(m, c.x, c.y, r))) rgDano(t, 10, "Ojo del vórtice"); return; }
+  if (!m.c || celdasToken(t).some(c => rgEn(m, c.x, c.y, r))) m.f(t, r);
+  else if (z === "pantano") t.rgHundido = 0;
+} }));
+const rgSvgBase = rgFocosSvg;
+rgFocosSvg = function () {
+  const z = rgTema(), m = RG_UNICAS[z]; if (!m) return rgSvgBase();
+  const C = CASILLA, r = estado.ronda || 1;
+  let h = "";
+  if (m.c) for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) {
+    const ya = rgEn(m, x, y, r), luego = !ya && rgEn(m, x, y, r + 1);
+    if ((!ya && !luego) || (estado.paredes || []).includes(`${x},${y}`)) continue;
+    h += `<rect x="${x * C + 2}" y="${y * C + 2}" width="${C - 4}" height="${C - 4}" rx="4" fill="${RG_MEC[z][4]}" fill-opacity="${ya ? .4 : .08}" stroke="${RG_MEC[z][4]}" stroke-width="2"${ya ? "" : ` stroke-dasharray="3 4"`}/>` + rgTexto((x + .5) * C, (y + .5) * C, m.i, C * (ya ? .5 : .32), ya ? "" : `opacity=".55"`);
+  }
+  if (z === "funesto") estado.tokens.filter(t => t.id === estado.dpGame.rgMaldito && t.vida > 0).forEach(t => h += rgTexto((t.x + t.anc / 2) * C, t.y * C, "💀", C * .5));
+  return h + rgTexto(COLUMNAS * C / 2, C * .4, `${m.i} ${m.n}: ${m.d}`, C * .3);
+};
 // #endregion
 function danoZonas(t) {
   estado.zonas = (estado.zonas || []).filter(z => (estado.ronda || 1) <= z.hasta);
@@ -27885,13 +28083,11 @@ function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, rival = f
   mon.ficha = f;
   return mon;
 }
-function dpRogueMapSize(floor) {
-  // Empieza pequeño (11 × 9) y crece despacio: una columna cada 2 niveles y una fila cada 3, hasta 25 × 17.
-  const progress = Math.max(0, Math.floor(Number(floor) || 1) - 1), extra = dpRogueN() - 2;   // más Pokémon, más sitio
-  return {
-    cols: Math.min(25, 11 + 2 * extra + Math.floor(progress / 2)),
-    filas: Math.min(17, 9 + extra + Math.floor(progress / 3))
-  };
+function dpRogueMapSize(floor, vertical = false) {
+  // Empieza en 13 × 11 y gana 1 de ancho y 1 de alto cada 3 niveles.
+  const sube = Math.floor((Math.max(1, Math.floor(Number(floor) || 1)) - 1) / 3), extra = dpRogueN() - 2;   // más Pokémon, más sitio
+  const largo = Math.min(MAPA_MAX, 13 + 2 * extra + sube), ancho = Math.min(MAPA_MAX, 11 + extra + sube);
+  return vertical ? { cols: ancho, filas: largo } : { cols: largo, filas: ancho };
 }
 // Ajusta el zoom para que el mapa de la aventura llene la ventana, por pequeño que sea.
 function dpRogueEncajar() {
@@ -27904,7 +28100,7 @@ function dpRogueAncJefe(mon) {
   return ancJefeDe({ f }, anc);
 }
 function dpRogueApplyMapSize(floor, jefe = 0, vertical = false) {
-  const size = dpRogueMapSize(floor);
+  const size = dpRogueMapSize(floor, vertical);
   if (jefe) {   // sitio para el jefe: a lo largo, dos veces su lado más 10; a lo ancho, su lado más 8
     const largo = 2 * jefe + 10, ancho = jefe + 8;
     size.cols = Math.max(size.cols, vertical ? ancho : largo);
@@ -27954,6 +28150,7 @@ function dpGenerarMapaCPU(game) {
   if (arena) dpRogueDisenar(game, mapa, vertical, arena);
   if (jefe) dpRogueAbrirPaso(jefe, mapa, vertical);
   else { if (!arena) dpRogueDisenar(game, mapa, vertical); dpRogueDesatascar(game, mapa, vertical); }
+  if (!jefe && !arena) rgEspecial(game, mapa, vertical); else game.rieles = game.portales = null;
   Object.assign(T, mapa.terrenos);
   Object.assign(estado.altitudes, mapa.altitudes);
   estado.paredes.push(...mapa.paredes);
@@ -27971,79 +28168,36 @@ function dpRogueAbrirPaso(jefe, mapa, vertical) {
 }
 // Firma de cada zona. d = distancia a la línea central, a = distancia al eje, e = lo mismo con signo, v = a lo ancho, h = borde.
 // Códigos: X muro, ^ meseta, = rampa, S santuario, M manantial, A D V runas, T trampolín, t trampa, E eléctrica, L lava, H hielo, N niebla, Z zarzas, B barro, P veneno, R arena, W agua, G hierba, O hueco, < > corrientes.
-const DP_FIRMAS = `
-luna|G:d<3&&a<3&&d+a>1;S:d<1&&a<1;N:a==h-1||d==3&&a%2
-fundicion|L:a==2&&d%4!=1;X:d==2&&a<1;D:d<1&&a<1;t:a==h&&d%3==0
-isla|W:a>=h-1;R:a==h-2||d<2&&a<1;G:d==3&&a<3;M:d<1&&a<1
-lago|H:d*d+a*a<12&&d+a>1;S:d<1&&a<1;W:a>=h&&d<4
-feria|T:d==2&&a%3==1;A:d<1&&a==2;X:d==4&&a%3==0;S:d<1&&a<1
-sabana|G:(d+v)%5<2&&a>1;R:a<2;X:d==3&&a==3;V:d<1&&a<1
-arrecife|X:(d*3+v*5)%11==0;W:(d+v)%3==0;>:d<1&&a>1&&e>0;<:d<1&&a>1&&e<0;M:d<1&&a<1
-tormenta|O:a>=h;E:(d+a)%4==2;^:d<2&&a<2;=:d==1&&a==0;A:d<1&&a<1
-jungla|Z:(d*2+v)%7==0&&a>1;G:(d+v)%3==0;W:d<1&&a>2;B:a<1&&d>1;M:d<1&&a<1
-laboratorio|X:d%3==2&&a>1&&a<h;E:d==2&&a<2;t:d==4&&a%2==0;A:d<1&&a==2;D:d<1&&a<1
-jardin|X:d==3&&a>0&&a%2==0;G:a==2||d==2;W:d<1&&a<2;S:d<2&&a==3
-granja|B:v%3==0&&d<4;G:v%3==1&&d<4;X:d==4&&v%3==2;M:d<1&&a<1
-pradera|G:(d%4<2&&a%4<2)&&a>0;S:d<1&&a<1;M:d<1&&a==h-1
-rio|W:d<1&&a%5!=2;>:d==1&&v%5==0;B:d==2&&a%3==0;V:d==3&&a==0
-cueva|X:a>=h||(d==2&&a>1)||(d==4&&a<2);O:d<1&&a==3;t:d==3&&a==1;D:d<1&&a<1
-volcan|^:d<3&&a<3;=:d==2&&a==0;L:d<1&&a<2;L:d==4&&a%3==0;A:d<2&&a==2
-nevado|H:a<3;X:d%3==1&&a==3;W:d<2&&a>=h-1;D:d<1&&a<1
-pantano|P:(d*2+v*3)%7<2;B:a<2;N:a>=h-1;M:d<1&&a<1
-desierto|R:(v+d/2|0)%4==0;W:d<1&&a<1;G:d<2&&a<2;t:d==3&&a%3==1
-ruinas|X:(d==3&&a!=1&&a<4)||(a==3&&d<3&&d!=1);S:d<1&&a<1;t:d==2&&a==0;A:d==1&&a==2
-bosque|X:(d*3+v*2)%9==0&&a>1;Z:(d*3+v*2)%9==4;G:a<2||d%3==0;M:d<1&&a<1
-playa|W:v<2;R:v<4;X:d==3&&v%4==1;S:d<1&&a<1;G:v>=A-2
-montana|^:d<4&&a<4-d;=:a==0&&d==3;=:d==1&&a==3;O:a>=h&&d<2;A:d<1&&a<1
-central|X:d==2&&v%4<2;E:d==2&&v%4==2;T:d==4&&a==2;t:d<1&&a==2;V:d<1&&a<1
-cementerio|X:d%2==1&&v%3==1;N:d%2==0&&a<4;B:d<1&&a>=4;t:d==2&&a==0
-dojo|R:d<4&&a<3;X:d==4&&a==3;A:d<1&&a==2;D:d==2&&a==0;V:d<1&&a<1
-templo|X:d*d+a*a>=9&&d*d+a*a<=12;S:d<1&&a<1;M:d<1&&a==2;T:d==4&&a==0;N:a==h
-ciudad|X:d%3==1&&v%4<2;P:d==3&&v%4==2;E:d==0&&v%4==3;V:d<1&&a<1
-mina|X:a==h||(d==3&&a%3!=0);B:a==2;O:d<1&&a>2&&a<h;t:d==2&&a==0;D:d<1&&a<1
-cielo|O:a>=h||(d<2&&a==2);T:d==2&&a==2;H:d<1&&a<1;N:d==3&&a%2
-ultraespacio|O:(d*5+v*3)%13==0;T:(d*5+v*3)%13==6;P:(d+v)%9==3;N:d<1&&a<2
-areacero|S:d<1&&a<1;^:d*d+a*a>=10&&d*d+a*a<=18;=:a==0||d==0;A:d<2&&a==2;G:d+a<3
-abismo|<:v==2;>:v==A-3;W:a<3;N:d<1;M:d==2&&a==0
-funesto|X:a==d+1&&d<4;t:a==d&&d>0;D:d<1&&a<1;N:a>=h-1
-museo|X:d%3==1&&a%3==1;R:d<3&&a<2;H:a>=h-1;t:d==3&&a==0;V:d<1&&a<1
-castillo|X:(d==3&&a>1)||(a==h-1&&d<3);^:d<2&&a<2;=:d==1&&a==0;A:d<1&&a<1;D:d==2&&a==3
-galeon|X:a==3&&d%4!=2;W:a>3;B:a<3&&(d+v)%4==0;>:d<1&&a<2;N:d==4
-observatorio|X:d+a==4&&a%2==0;E:d+a==3&&d>0;T:d==4&&a==3;S:d<1&&a<1
-ninja|Z:(d==2&&a>0)||a==h;N:(d+v)%3==0;X:d==4&&v%3==0;P:d==1&&a==3;V:d<1&&a<1
-pasteleria|B:d*d+a*a>=5&&d*d+a*a<=9;M:d<1&&a<1;S:d<1&&a==h-1;T:d==3&&a==3`;
-// Cada zona: obstáculo, terreno principal, terreno secundario y premio. Con ellos se rellenan los nueve planos.
 const DP_PALETAS = Object.fromEntries("luna:XNGS fundicion:XLRD isla:XWRM lago:XHWS feria:XtGA sabana:XRGV arrecife:XWRM tormenta:OENA jungla:XZGM laboratorio:XEtA jardin:XGWS granja:XBGM pradera:XGWS rio:XWBV cueva:XOND volcan:^LRA nevado:XHWD pantano:XPBM desierto:XRtS ruinas:XtZS bosque:XZGM playa:XWRS montana:^ORA central:XETV cementerio:XNBt dojo:XRGA templo:XNTS ciudad:XPGV mina:XOBD cielo:ONHT ultraespacio:OPNT areacero:^GRA abismo:XWNM funesto:XtND museo:XHRV castillo:XDGA galeon:XWBM observatorio:XETS ninja:XZNV pasteleria:XBGM".split(" ").map(x => x.split(":")));
 // Planos: 0 = obstáculo, 1 = principal, 2 = secundario, 3 = premio. d = distancia a la línea central, a = distancia al eje, h = borde.
+// Diseños a medida: D = casillas desde el centro hasta la salida, h = desde el eje hasta el borde.
+// Así cada uno tiene su versión pequeña, mediana y grande. 0-3 = colores de la zona.
 const DP_PLANOS = [
-  ["El paso", "3:d<1&&a<1;3:d<1&&a==h-1;2:d==2&&a%4<2;1:d<2&&a>1&&a<h-1;0:d==3&&a==2"],
-  ["El coliseo", "3:d<1&&a<1;0:Math.max(d,a)==3&&a>0&&d>0;1:Math.max(d,a)==2&&(d+a)%2==0;2:a>=h"],
-  ["Tres calles", "3:d<1&&a==h-1;0:a==2&&d%4!=2;1:a<2&&d<2&&d+a>0;2:a>3&&d%2==0;3:d==0&&a==0"],
-  ["Los dos fuertes", "0:d==4&&a<3;0:d==3&&a==2;3:d<1&&a<2;1:d==1&&a>1;2:a==h&&d<4"],
-  ["Archipiélago", "3:d<1&&a<1;1:d%4<2&&(a+1)%4<2;2:d%4==2&&a%4==3;0:d==3&&a==h-2"],
-  ["La diagonal", "3:d<1&&Math.abs(e)==h-1;0:d==e+1&&d%3!=2;1:d==e+2;2:d==e-2||d==e+h;3:d==1&&e==0"],
-  ["El laberinto", "3:d<1&&a<1;0:d==2&&v%6<4;0:d==4&&(v+3)%6<4;1:d==0&&a>2&&v%2==0;2:d==3&&a%3==0"],
-  ["La emboscada", "2:a>=h-1;3:a==h&&d<1;0:d%3==1&&a==1;1:d<2&&a==3;3:d==0&&a==0"],
-  ["El diamante", "3:d<1&&a<1;0:d+a==4&&d%2==0;1:d+a==4;1:d+a==2&&d>0;2:d+a>5&&(d+a)%3==0"]
+  ["Tres calles", "3:d<1&&a<1;0:a==Math.round(h/2)&&d%5!=2&&d>0;1:a>h/2+1&&d%4==1&&a%3==0;2:d<1&&a==h-1"],
+  ["La fortaleza", "3:d<1&&a<1;0:Math.max(d,a)==Math.max(2,Math.round(Math.min(h,D)*.55))&&d>0&&a>0&&Math.min(d,a)!=1;2:d<2&&a<2&&(d+a)==2;0:h>6&&a==h-1&&d%4==2;1:Math.max(d,a)==Math.max(2,Math.round(Math.min(h,D)*.55))+2&&(d+a)%3==0"],
+  ["El río y los puentes", "3:d<1&&a==h;1:d<1&&a%5>1;0:d==3&&a%5==3;2:d==2&&a%5==0;0:D>7&&d==D-2&&a%4==1"],
+  ["Las cuatro plazas", "3:d==Math.round(D*.5)&&a==Math.round(h*.55);0:Math.abs(d-Math.round(D*.5))==2&&Math.abs(a-Math.round(h*.55))>0&&Math.abs(a-Math.round(h*.55))<3;1:Math.abs(d-Math.round(D*.5))<2&&Math.abs(a-Math.round(h*.55))==1;2:d<1&&a<2"],
+  ["El zigzag", "3:d<1&&a<1;0:d%4==2&&(Math.floor(d/4)%2?a>0&&a<h-2:a>2);1:d%4==0&&d>0&&a%4==1;2:d<1&&a==h"],
+  ["La meseta", "3:d<1&&a<1;^:d<=Math.max(1,Math.round(h*.35))&&a<=Math.max(1,Math.round(h*.35));=:d==Math.max(1,Math.round(h*.35))+1&&a<1;=:d<1&&a==Math.max(1,Math.round(h*.35))+1;0:d==Math.max(1,Math.round(h*.35))+3&&a%4==2;2:a==h&&d%3==0"],
+  ["El archipiélago", "3:d<1&&a<1;0:d%5==2&&a%5==2;0:d%5==3&&a%5==2;1:d%5<2&&d>0&&a%5>2;2:d%5==4&&a%5==0"],
+  ["El cañón", "3:d<1&&a==h;0:a==Math.max(3,h-2)&&d%6!=3;1:a>Math.max(3,h-2)&&d%3==0;0:d==Math.round(D*.6)&&a<2;0:d==1&&a==2;2:d<1&&a<1"],
+  ["Las diagonales", "3:d<1&&a<1;0:d>0&&a<h&&(d+e+70)%7==0;1:d%2==0&&(d+e+70)%7==3;2:d<1&&a==3"],
+  ["El santuario", "3:d<1&&a<1;2:d+a==2;0:d+a==Math.max(4,Math.round((D+h)*.45))&&d%3!=0&&a%3!=0;1:d+a==Math.max(4,Math.round((D+h)*.45))+3&&d%2==0;0:D>6&&d==D-1&&a%4==2"]
 ];
 const DP_CODIGOS = { S: "santuario", M: "manantial", A: "runaAtaque", D: "runaDefensa", V: "runaVelocidad", T: "trampolin", t: "trampaOculta", E: "electrica", L: "lava", H: "hielo", N: "niebla", Z: "zarzas", B: "barro", P: "veneno", R: "arena", W: "agua", G: "hierba", O: "hueco" };
-// Nueve mapas propios por zona (además de la firma). Las zonas que no estén aquí usan DP_PLANOS.
-const DP_MAPAS_ZONA = {"pradera":[["El santuario","S:d<1&&a<1;M:d<2&&a<2;G:d<4&&a<4;X:d==4&&a==4"],["Anillo de flores","M:d<1&&a<1;G:d*d+a*a>=8&&d*d+a*a<=18;S:d==3&&a==0"],["Senderos al claro","S:d<1&&a<1;R:a<1||d<1;G:(d+v)%2==0&&d<5;X:d==3&&a==3"],["Los cuatro setos","X:(d==3&&a>0&&a<4)||(a==3&&d>0&&d<3);M:d<1&&a<1;G:d<3&&a<3"],["Hierba alta","G:a>1&&(d*2+v)%5<3;M:d<1&&a<1;V:d==3&&a==0"],["Las colinas","^:d==3&&a>=2&&a<=4;=:d==2&&a==3;S:d<1&&a<1;G:d<3&&a>=2"],["Dos fuentes","M:d<1&&a==3;X:d==2&&a==3;G:a<3&&d%2==1;S:d<1&&a<1"],["El arroyo florido","W:d==3&&a%5>1;G:d==2||d==4;M:d<1&&a<1"],["Corro de piedras","X:(d==4&&a<2)||(d==2&&a==4);S:d<1&&a<2;G:d<4&&(d+a)%3==0"]],"rio":[["Los vados","W:d<2&&a%4!=1;>:d<1&&a%4==1;B:d==2&&a%4==1;V:d==3&&a==0"],["Rápidos",">:d<1&&e>0;<:d<1&&e<0;X:d==2&&a%4==2;W:d==1&&a%3==0"],["El puente","W:d<2&&a>1;X:d==2&&a==2;D:d==3&&a==0"],["Meandro","W:d==((v/3)|0)%3;B:d==3&&v%3==0;G:d==4&&a%3==1"],["Islotes","G:d<1&&a%5<2;W:d<3&&(d+v)%2==0;B:d==3&&a%4==0"],["La presa","X:d==1&&a%5>1;W:d<1;M:d==3&&a==0;B:d==2&&a<2"],["Brazos gemelos",">:d==2&&v%2==0;W:d==2;G:d<1&&a%3==0;V:d==4&&a==0"],["Remolino","T:d==1&&a==3;>:d<1&&e>1;<:d<1&&e<-1;W:d<2&&a<2"],["Orillas fangosas","W:d<1;B:d==1||d==2&&a%2==0;G:d==3;X:d==4&&a%3==0"]],"cueva":[["Galería de columnas","X:d%3==2&&a%3==0;D:d<1&&a<1;N:a==h"],["El túnel","X:a==3&&d<5&&d!=2;X:a>=h;t:d==2&&a==0;D:d<1&&a<1"],["Sima central","O:d<1&&a<3&&a>0;X:d==3&&a%4==2;A:d==2&&a==0"],["Derrumbe","X:(d*5+v*3)%11==0;t:(d*5+v*3)%11==5;D:d<1&&a<1"],["Cámara de cristales","X:d+a==5&&a%2==1;A:d<1&&a==2;D:d<1&&a<1;N:d+a>6&&a%3==0"],["Lago subterráneo","W:d*d+a*a<8;X:a>=h;M:d==3&&a==0"],["Las dos bocas","X:a<2&&d==3;X:d<2&&a==4;t:d==2&&a==3;D:d<1&&a<1"],["Grietas","O:d==2&&v%5<2;O:d==4&&v%5>2;N:d<1&&a>2"],["Nido oscuro","N:d<3&&a<3;X:d==3&&a==3;t:d==1&&a==1;D:d<1&&a<1"]],"volcan":[["El cráter","L:d*d+a*a<6&&d+a>0;^:d*d+a*a>=10&&d*d+a*a<=17;=:a==0&&d==4;A:d<1&&a<1"],["Coladas","L:a%4==2&&d<5&&d!=2;X:d==5&&a%4==0;A:d<1&&a<1"],["Puentes de roca","L:d<2&&a%4>1;R:d<2&&a%4<2;A:d==3&&a==0"],["Caldera","L:a>=h-1;^:d<2&&a<2;=:d==1&&a==0;A:d<1&&a<1"],["Fumarolas","T:d==3&&a==3;L:(d*3+v*5)%9==0&&a>0;R:d<2"],["La escalada","^:d<3&&a<4-d;=:d==2&&a<1;L:d==3&&a>2&&a%2==1;A:d<1&&a<1"],["Río de magma","L:d<1&&a%5!=3;X:d==2&&a%5==1;D:d==3&&a==0"],["Campo de ceniza","R:(d+v)%3!=0&&d<4;L:d==4&&a%3==0;X:d==2&&a==4"],["Grietas en estrella","L:d==a&&d>1;L:a==0&&d>3;A:d<1&&a<1;R:d<2&&a<2"]],"nevado":[["Lago helado","H:d*d+a*a<=16;X:d==3&&a==4;D:d<1&&a<1"],["Grietas de hielo","W:d==2&&a%4==1;H:d<3;X:d==4&&a%3==0"],["Ventisqueros","N:d%3==0&&a%4<2;H:d%3==1&&a%4>1;D:d==3&&a==0"],["El iglú","X:d*d+a*a>=8&&d*d+a*a<=10;M:d<1&&a<1;H:d<5&&a>3"],["Pista de patinaje","H:d<3&&a<h-1;X:a>=h-1&&d%2==0;V:d<1&&a<1"],["Paso nevado","X:a==4&&d!=1;X:d==3&&a<2;H:a<4&&d<2;N:a>4"],["Témpanos","H:(d%3<2)&&(v%4<2)&&d<5;W:d<4;D:d==5&&a==0"],["Glaciar","^:d<3&&a>2&&a<6;=:d==2&&a==4;H:d<3&&a<=2;A:d<1&&a<1"],["Río congelado","H:d<1;W:d==1&&v%4==0;X:d==3&&v%5==2;D:d==2&&a==0"]],"pantano":[["Ciénaga","P:(d+v*2)%5==0&&d<4;B:(d+v)%2==0&&d<5;M:d<1&&a<1"],["Pasarelas","R:a%4==0&&d<5;P:d<2;B:d<5&&a%4==2"],["La charca venenosa","P:d*d+a*a<10&&d+a>0;B:d*d+a*a<=18;M:d<1&&a<1"],["Manglar","X:d%2==0&&v%4==1&&d<5;W:d<2;Z:d==3&&a%3==0"],["Niebla espesa","N:(d+v)%3!=0&&d<3;P:d==3&&a%4==1;M:d==4&&a==0"],["Las tres pozas","P:d<2&&a%5<1;W:d<2&&a%5>3;B:d<3;M:d==3&&a==0"],["Juncal","Z:v%3==0&&d>0&&d<4;B:d<1;P:d==4&&a%3==1"],["Tierras hundidas","W:a>=h-2;P:d<1&&a>1;^:d==2&&a<2;=:d==2&&a==0"],["Árbol muerto","X:(d<1&&a<1)||(d==2&&a==2);P:d+a==3;B:d+a<7&&d%2==1"]],"desierto":[["El oasis","W:d<1&&a<2;G:d<3&&a<3;M:d==2&&a==0;R:d<5"],["Dunas","^:(d+((v/2)|0))%5==2;=:(d+((v/2)|0))%5==1&&v%3==0;R:d<5"],["Caravana","X:d==3&&a%3==1;R:a<2||d<1;D:d<1&&a<1"],["Arenas movedizas","B:d*d+a*a<12&&(d+v)%2==0;t:d==2&&a==3;R:d<5"],["Pirámide","^:d+a<4;=:a==0&&d==3;A:d<1&&a<1;t:d+a==5"],["Cañón","X:a==4&&d<5&&d!=1;R:a<4;X:a>=h&&d%2==0;V:d<1&&a<1"],["Columnas enterradas","X:d%3==2&&v%4==1;R:d<5;S:d<1&&a<1"],["Trampas del escorpión","t:(d*3+v*5)%13==0;P:d==1&&a==4;R:d<5;M:d<1&&a<1"],["Refugios de roca","X:(d==3&&a<2)||(d==1&&a==4);R:d<5;D:d==2&&a==0"]],"ruinas":[["Cripta de sellos","X:d==3&&a%2==1;S:d<1&&a<1;D:d==2&&a==0"],["El atrio","X:d%3==2&&a%3==2;N:a>=h-1;S:d<1&&a<2"],["Muros caídos","X:(d*7+v*3)%10==0;Z:(d*7+v*3)%10==5;A:d<1&&a<1"],["Sala del trono","^:d<2&&a<3;=:d==1&&a==0;A:d<1&&a<1;X:d==3&&a==3"],["Pasillos gemelos","X:a==2&&d<5&&d!=2;t:d==2&&a<1;S:d<1&&a==4"],["Altar maldito","N:d<3&&a<3;t:d+a==3&&d>0&&a>0;S:d<1&&a<1;X:d==4&&a==4"],["Biblioteca hundida","X:v%3==0&&d>1&&d<5;W:d<1&&a>2;D:d==1&&a==0"],["Claustro","X:Math.max(d,a)==4&&d%2==0;G:d<3&&a<3&&d+a>1;M:d<1&&a<1"],["Jardín tragado","Z:(d+v)%4==0&&d<4;G:(d+v)%4==2&&d<4;X:d==4&&a%4==1;S:d<1&&a<1"]],"jungla":[["Espesura lateral","Z:a>=h-1;G:a>=h-3;W:d<1&&a<2;M:d==3&&a==0"],["La trocha","R:a<1;Z:a==2&&d%3!=1;G:a>2&&(d+v)%2==0;M:d<1&&a<1"],["Árboles gigantes","X:d%3==2&&a%4==2;G:d%3==2&&a%4!=2;Z:d==0&&a>4"],["El cenote","W:d*d+a*a<9;Z:d*d+a*a>=16&&d*d+a*a<=20;M:d<1&&a<1"],["Raíces","X:(d*5+v*2)%13==0;B:(d*5+v*2)%13<3;Z:a>=h"],["Templo cubierto","X:Math.max(d,a)==3&&d!=a&&a>0&&d>0;G:d<3&&a<3;A:d<1&&a<1"],["Río selvático","W:d==((v/2)|0)%2;B:d==2&&a%3==0;Z:d==4&&a>2"],["Lianas cruzadas","Z:(d==a||d==a-3)&&d>0;G:d<3;M:d<1&&a<1"],["Claro escondido","M:d<1&&a<1;Z:d+a==4;G:d+a>4&&d<5"]],"laboratorio":[["Cápsulas","X:d==3&&a%3==0;E:d==3&&a%3==1;D:d<1&&a<1"],["Sala de contención","X:Math.max(d,a)==3&&a%3!=0;t:d==1&&a==1;A:d<1&&a<1"],["Tuberías","P:a==3&&d<5;X:a==5&&d%2==0;E:d==1&&a<2"],["Generador central","X:d<1&&a<1;E:d+a==2;T:d==3&&a==4"],["Pasillos estancos","X:a%3==2&&d<4&&d!=1;t:a<1&&d==2;A:d==1&&a==3"],["Suelo electrificado","E:(d+v)%4==0&&d<4;D:d<1&&a==3"],["Vertido tóxico","P:d*d+a*a<8;X:d==3&&a==3;N:d==1&&a>3"],["Archivo","X:d%2==1&&v%5<2&&d<5;V:d<1&&a<1"],["Teletransportadores","T:d==2&&a%4==2;X:d==3&&a<2;t:d<1&&a==4"]],"jardin":[["Macizos en diagonal","G:(d+v)%4<2&&d<5;S:d<1&&a<1"],["Laberinto de setos","X:(d==2&&v%5<3)||(d==4&&v%5>1);G:d==3;M:d<1&&a<1"],["La fuente","M:d<1&&a<1;W:d*d+a*a>=4&&d*d+a*a<=8;G:d*d+a*a>=16&&d*d+a*a<=24"],["Rosaleda","Z:d==3&&a%2==1;G:d==2||d==4;S:d<1&&a<2"],["Estanques","W:(d-2)*(d-2)+(a-4)*(a-4)<3;G:a<2;M:d<1&&a==4"],["El cenador","X:d==2&&a==2;S:d<2&&a<2;G:d+a>4&&(d+a)%2==0"],["Parterres en cruz","G:(d<2||a<2)&&d+a<7&&d+a>0;S:d<1&&a<1;X:d==4&&a==4"],["Arcos floridos","X:d%3==1&&a%4==3;G:d%3==1&&a%4<2;M:d==3&&a==0"],["Paseo de pétalos","R:a<1;G:a>0&&a==d%5;M:d<1&&a==3"]],"granja":[["Surcos","B:v%2==0&&d<5&&a>1;G:v%2==1&&d<5&&a>1;M:d<1&&a<1"],["El huerto","M:d<1&&a<1;G:d<3&&a<3;X:Math.max(d,a)==3&&a>1&&d>1"],["Corrales","X:(d==3&&a>1&&a<6)||(a==4&&d<3&&d!=1);B:d<3&&a>4"],["La acequia","W:a==3&&d<5;B:a==4&&d<5;G:a<3&&d%2==0"],["Graneros","X:d==2&&a>=3&&a<=4;G:d<1&&a>2;M:d<2&&a<1"],["Pacas de heno","X:d%3==2&&v%4==1;R:d%3==2&&v%4==2;M:d<1&&a<1"],["Barrizal","B:(d*3+v*2)%5<2&&d<5;S:d<1&&a<1"],["El molino","X:d<1&&a<1;G:d==a&&d<4;B:(d==0||a==0)&&d+a<5;M:d==3&&a==0"],["Bancales","^:d>=2&&d<=3&&a>2;=:d==1&&a==4;G:d<2;M:d<1&&a<1"]],"feria":[["El tiovivo","T:d+a==3;X:d<1&&a<1;V:d==4&&a==0"],["Casetas","X:d==3&&v%4<2;t:d==1&&v%4==3;A:d<1&&a<1"],["Autos de choque","H:d<3&&a<5;X:(d==3&&a<5)&&a%2==0;T:d==1&&a==2"],["Casa de los espejos","X:(d*5+v*3)%7==0&&d>0&&d<5;N:d<1&&a<3"],["La noria","T:d*d+a*a>=10&&d*d+a*a<=13;S:d<1&&a<1"],["Montaña rusa","^:d==((v/2)|0)%4+1;=:d==0&&a%4==2;V:d<1&&a<1"],["Camas elásticas","T:d%3==1&&a%3==1&&d<5;M:d<1&&a<1"],["Tiro al blanco","A:d<1&&a<1;R:d+a==2;t:d+a==4&&a%2==0;X:d+a==6&&a%2==1"],["Túnel del terror","X:a==2&&d<5&&d!=2;N:a<2&&d<4;t:d==3&&a==0"]],"sabana":[["La gran senda","R:d<2;G:d>2&&(d+v)%2==0;X:d==2&&a%5==3"],["La charca","W:d<2&&a<2;B:d<3&&a<3;G:d>=3&&a%3!=0&&d<6;M:d<1&&a<1"],["Acacias","X:(d==3&&a%5==1);G:d==4||d==3&&a%5<3;V:d<1&&a<1"],["Termiteros","X:d%3==2&&v%5==2;R:d<2;t:d==3&&a==0"],["Pastizal","G:(d*2+v*3)%5<3&&d>0;S:d<1&&a<1"],["El kopje","^:d<2&&a<2;=:d==1&&a==0;X:d==3&&a==3;A:d<1&&a<1"],["Cauce seco","R:d<1||d==1&&v%3==0;X:d==2&&v%4==0;D:d==3&&a==0"],["Refugios","X:d==1&&a%4==2;G:d==2&&a%4==2;R:d<1"],["Incendio","L:d==3&&a%3==0;R:d>1&&d<5;W:d<1&&a==4"]],"arrecife":[["Barrera de coral","X:d==2&&a%3!=0;W:d<2;M:d<1&&a<1"],["Pozas de marea","W:d%3<2&&v%4<2&&d<5;R:d<5;M:d<1&&a<1"],["El atolón","W:d*d+a*a<6;R:d*d+a*a<=14;W:d<6;S:d<1&&a<1"],["Canales",">:a==2&&d<4;<:a==5&&d<4;W:d<2"],["Anémonas","P:(d*3+v*4)%11==0;W:(d+v)%2==0&&d<4;M:d<1&&a<1"],["Bancos de arena","R:(d+((v/3)|0))%3==0;W:d<5"],["Gruta submarina","X:a>=h-1&&d%3!=1;X:d==3&&a<2;W:d<3;D:d<1&&a<1"],["Jardín de coral","X:(d*7+v*5)%12==0;G:(d*7+v*5)%12==6;W:d<2"],["La fosa","O:d<1&&a>1&&a<4;W:d<3&&a<5;V:d<1&&a<1"]],"tormenta":[["Pararrayos gemelos","X:d<1&&a==3;E:d<2&&a>1&&a<5;A:d<1&&a<1"],["El filo","O:a>=h-2;^:a<2&&d<3;=:a==0&&d==3"],["Ojo de la tormenta","E:d*d+a*a>=9&&d*d+a*a<=13;S:d<1&&a<1;N:d*d+a*a>24"],["Pináculos","^:d%3==1&&a%3==2;=:d==0&&a%3==2;E:d==3&&a==0"],["Grietas del cielo","O:d==2&&v%4<2;E:d==3&&v%4==3;A:d<1&&a<1"],["Campo cargado","E:(d*2+v)%6==0&&d<5;X:d==4&&a%3==0"],["Niebla eléctrica","N:(d+v)%2==0&&d<4;E:d==2&&a%4==0;V:d==1&&a==0"],["Las repisas","^:d==3&&a<5;=:d==2&&a==2;O:d<1&&a>2;E:d==1&&a==4"],["Puente colgante","O:d<3&&a>2;T:d==3&&a==4;E:d==1&&a==0"]],"luna":[["Luna llena","S:d*d+a*a<5;N:d*d+a*a>=14&&d*d+a*a<=20"],["Media luna","N:d*d+a*a<=20&&(d-2)*(d-2)+a*a>8;S:d<1&&a<1"],["Eclipse","N:d*d+a*a>=5&&d*d+a*a<=12;X:d==4&&a==4;M:d<1&&a<1"],["Constelación","S:(d*5+v*3)%17==0;N:(d*5+v*3)%17==8;G:d<2&&a<2"],["Menhires lunares","X:d+a==5&&d%2==1;G:d+a<4;S:d<1&&a<1"],["Reflejo nocturno","W:d==3&&a%4!=0;G:d<3&&a<3;S:d<1&&a<1"],["Jardín de luz","G:(d+v)%2==0&&d<4&&a<4;N:a>=h-1;M:d==4&&a==0"],["Las fases","S:d==0&&a%3==0;N:d==2&&a%3==1;G:d==1;X:d==4&&a%3==2"],["Claro entre brumas","N:a>=3||d>=4;G:d+a>1;S:d<1&&a<1"]],"fundicion":[["Canales de colada","L:a%3==2&&d<4&&d!=1;D:d<1&&a<1"],["Los yunques","X:d==2&&a%3==0;A:d==3&&a%3==0;R:d<2"],["El gran horno","L:d<1&&a<2;X:d==2&&a<3&&a>0;A:d==1&&a==3"],["Cintas",">:d==1&&e>0;<:d==1&&e<0;X:d==3&&a%4==1;D:d==0&&a==0"],["Crisoles","L:(d-2)*(d-2)+(a-3)*(a-3)<2;R:d<5;A:d<1&&a<1"],["Almacén de lingotes","X:d%3==2&&v%5<2;t:d==3&&a==0;D:d<1&&a<1"],["Escoria","R:(d+v)%2==0&&d<5;L:(d*3+v*5)%13==0"],["Pasarelas de hierro","L:d<2&&a%5>2;^:d==3&&a<2;=:d==2&&a==0"],["Prensas","X:a==3&&d%2==1&&d<6;t:a==1&&d%2==0;D:d<1&&a<1"]],"isla":[["Cuatro esquinas","W:d<2&&a<2;R:d<4&&a<4;G:d>3&&a>3"],["La laguna","W:d*d+a*a<8;R:d*d+a*a<=15;G:d*d+a*a>20"],["Palmeral","X:d%3==2&&a%3==2;G:d%3==2;R:d<5"],["La cala","W:a>=h-1;R:a>=h-3;X:d==3&&a==2;M:d<1&&a<1"],["Cascada","W:a<1&&d>0;^:a>0&&a<3&&d>2&&d<5;=:a==1&&d==2"],["Istmo","W:a>3;R:a==3;G:d==2&&a<2;M:d<1&&a<1"],["Arenal con rocas","X:(d*5+v*2)%11==0;R:(d+v)%3!=0&&d<5"],["Manglar costero","W:(d+v*2)%4==0;G:d<2;M:d==3&&a==0"],["El volcán dormido","^:d+a<4;=:d==3&&a==0;M:d<1&&a<1;R:d+a<7"]],"lago":[["El espejo","W:d*d+a*a>=8&&d*d+a*a<=20;S:d<1&&a<1"],["Los muelles","W:d<3&&a%3!=0;M:d<1&&a<1"],["Isla central","S:d<2&&a<2;W:d<4&&a<4;D:d==4&&a==0"],["Orillas heladas","W:d<2;H:d==2||d==3&&a%2==0"],["Nenúfares","G:(d+v)%3==0&&d<4;W:d<4;S:d==4&&a==0"],["Cuatro estanques","W:(d-2)*(d-2)+(a-3)*(a-3)<3;S:d<1&&a<1"],["Columnas del agua","X:d%3==2&&a%4==2;W:d<2&&a>1;M:d<1&&a<1"],["Riberas","W:a>=h-2;H:d<1&&a>1;M:d==3&&a==0"],["Hielo fino","H:(d+v)%2==0&&d<4;W:(d+v)%2==1&&d<2&&a>2;S:d<1&&a<1"]],"bosque":[["El corro de setas","X:d*d+a*a>=10&&d*d+a*a<=13&&a%2==1;G:d*d+a*a<9;M:d<1&&a<1"],["Troncos caídos","X:(d==2&&v%6<3)||(d==4&&v%6>2);Z:d==3&&a%3==0"],["Senda torcida","R:a==d%3;Z:a==d%3+2;G:d<5"],["Espinar","Z:(d+v*2)%5==0&&d>0;G:d<2;M:d<1&&a<1"],["El roble viejo","X:d<1&&a<1;G:d<3&&a<3;Z:Math.max(d,a)==4&&d!=a;M:d==2&&a==0"],["Charcos","B:(d*3+v*5)%7<2&&d<5;G:d<3"],["Espesura","X:(d*7+v*3)%9==0;G:(d+v)%2==0&&d<5"],["El claro del leñador","X:Math.max(d,a)==4&&d>0&&a%3!=0;R:d<2&&a<2;A:d==3&&a==0"],["Arroyo del bosque","W:d==(a%4<2?0:1);G:d<4&&a%2==0"]],"playa":[["Pleamar","W:a>=h-2||d<1;R:d<5"],["Castillos de arena","^:d==2&&a%4==1;=:d==3&&a%4==1;R:d<5"],["Las rocas","X:(d*5+v*3)%13==0;W:a>=h-1;R:d<4"],["El espigón","X:d==3&&a<3;W:d<3&&a>4;R:d<5"],["Pozas","W:(d%4==1)&&(a%4==2);R:d<5;M:d<1&&a<1"],["Sombrillas","X:d==2&&a%4==2;S:d==3&&a%4==0;R:d<5"],["Las dos orillas","W:v<2||v>A-3;R:v<4||v>A-5;M:d<1&&a<1"],["Resaca cruzada",">:d==1&&e>0;<:d==1&&e<0;W:d<1;R:d<5"],["Naufragio","X:(d==2&&a<3&&a!=1)||(d==1&&a==3);B:d<2;A:d<1&&a<1"]],"montana":[["La cresta","^:d<2&&a<5;=:d==1&&a%3==0;A:d<1&&a<1"],["Terrazas","^:d==1||d==3&&a>2;=:d==2&&a==4;R:d<5"],["El desfiladero","X:a>=4&&d<4;R:a<4;D:d<1&&a<1"],["Picos gemelos","^:d<3&&a>2&&a<6;=:d==2&&a==4;O:d<1&&a<2"],["Precipicios","O:a>=h-1||(d<1&&a>2&&a<5);R:d<4"],["Zigzag","X:(d==2&&e<2)||(d==4&&e>-2);R:d<5"],["Mirador","^:d*d+a*a<9;=:d==2&&a==2;A:d<1&&a<1"],["Pedregal","X:(d*3+v*7)%11==0;R:(d+v)%3==0"],["El puente de piedra","O:d<2&&a>2;V:d<1&&a<1;R:d<4"]],"central":[["Anillo de tensión","E:Math.max(d,a)==2;V:d<1&&a<1"],["Turbinas","X:d==3&&a%4==0;E:d*d+(a-3)*(a-3)==1;V:d<1&&a<1"],["Cableado","E:(a==2&&d<5)||(d==3&&a>2);t:d==1&&a==0"],["Condensadores","X:d%3==2&&v%4==1;E:d%3==2&&v%4==3;V:d<1&&a<1"],["La bobina","X:d<1&&a<1;E:d+a==2||d+a==5;T:d==3&&a==0"],["Subestación","X:Math.max(d,a)==4&&a%2==0;E:d==2&&a<3;V:d<1&&a<1"],["Cortocircuito","E:(d*5+v*3)%9==0;P:(d*5+v*3)%9==4&&d<3"],["Plataformas de salto","T:d==2&&a%4==1;E:d==1;V:d==3&&a==0"],["Sala de control","X:d==3&&a>0&&a<4;E:d<3&&a==5;V:d<1&&a<1"]],"cementerio":[["Lápidas en fila","X:d%2==0&&d<5&&a%2==1;N:a>=h-1;D:d<1&&a<1"],["La cripta","X:Math.max(d,a)==3&&d!=0&&a!=0;N:Math.max(d,a)<3&&d+a>0;S:d<1&&a<1"],["Tumbas abiertas","O:d==2&&a%3==1;t:d==3&&a%3==2;B:d<2&&a>2;M:d<1&&a<1"],["El sauce llorón","Z:d*d+a*a>=5&&d*d+a*a<=10;W:d*d+a*a<3&&d+a>0;S:d<1&&a<1"],["Niebla densa","X:d==4&&a==2;V:d<1&&a<1;N:(d+v)%2==0&&d<5"],["El mausoleo","X:(d==2&&a<4&&a!=1)||(a==4&&d<2);A:d<1&&a<1;N:d==3"],["La senda de los difuntos","B:a==0||a==1&&d%2==0;X:a==3&&d%2==1;t:a==2&&d==2;D:d==3&&a==2"],["Tierra removida","B:(d*3+v*5)%7<2;t:(d*3+v*5)%7==3&&d<4;N:a>=h"],["El osario","X:(d*5+v*3)%13==2;M:d<1&&a<1;R:d<2&&a<3;Z:a>=h-1"]],"dojo":[["El gran tatami","X:d==4&&a%2==0;A:d<1&&a<1;R:d<3&&a<4"],["Postes de entrenamiento","X:d%2==1&&a%2==1&&d<6;V:d<1&&a<1;R:d<5&&a<4"],["Los biombos","X:d==2&&a>=2&&a<=4||d==4&&a<2;D:d<1&&a<1;R:d<2"],["El jardín zen","X:d==3&&a==2;M:d<1&&a<1;R:(d*d+a*a)%5<2&&d<5;G:a>=h-1"],["Las cuatro esteras","D:d==2&&a==3;A:d<1&&a<1;R:d>0&&d<4&&a>1&&a<5"],["Las pasarelas del estanque","A:d==3&&a==0;R:d<3&&a<2;W:d<3&&a>1&&a%4!=0"],["El camino del maestro","=:d==2&&a==0;^:d<2&&a<2;X:a==3&&d%3!=1;V:d==3&&a==2;R:a<2"],["Sala de saltos","T:d==3&&a==2;T:d==1&&a==4;X:d==2&&a==0;R:d<2&&a<3"],["El bosque de bambú","D:d<1&&a<1;R:d<4&&a<2;G:(d*2+v)%5<2&&a>1;Z:(d*3+v*2)%11==0&&a>2"]],"templo":[["La nave central","X:a==3&&d%2==0&&d<6;S:d<1&&a<1;R:a<1"],["El altar mayor","=:d==1&&a==0;S:d<1&&a<1;^:d<2&&a<3;X:d==4&&a==4"],["La columnata","X:d%2==1&&(a==2||a==4);A:d<1&&a<1;N:a>=h"],["Los estanques sagrados","M:d<1&&a<1;W:(d-2)*(d-2)+(a-2)*(a-2)<2;N:a>=h-1"],["El velatorio","L:d==2&&a==2;L:d==4&&a%3==1;S:d<1&&a<1;N:d==3"],["El claustro","X:Math.max(d,a)==5&&a%2==0;M:d<1&&a<1;G:Math.max(d,a)<4&&d>0&&a>0"],["Nubes de incienso","D:d==2&&a==2;S:d<1&&a<1;N:d*d+a*a>=8&&d*d+a*a<=14"],["Los portales sagrados","T:d==4&&a==3;X:d==2&&a>1&&a<5;A:d==1&&a==1;S:d<1&&a<1"],["El mosaico","X:d==4&&a==4;M:d<1&&a<1;R:(d+v)%2==0&&d<4&&a<4"]],"ciudad":[["La gran avenida","X:a>=2&&a<=5&&d%3==1;E:d==0&&a==h-1;V:d<1&&a<1;R:a<1"],["Las manzanas","X:d%3==2&&v%4>1;V:d<1&&a<1"],["La plaza mayor","M:d<1&&a<1;X:Math.max(d,a)==4&&a%2==1;G:d<3&&a<3&&(d+a)%2==0"],["Calle en obras","X:(d*3+v*5)%13==0;O:(d*3+v*5)%13==6&&a>1;R:d==2&&v%3==0"],["Las alcantarillas","V:d<1&&a<1;P:d==2&&v%3==1;O:d==4&&v%4==2;W:d<1&&a>1&&a<4"],["El parque","M:d<1&&a<1;W:d<2&&a<2;G:d<4&&a<4&&(d+v)%2==0;X:a==h&&d<4"],["El apagón","E:d==3&&a%4==2;V:d<1&&a<1;N:(d+v*2)%5<2&&d<5"],["La estación",">:d==1&&a>1&&e>0;<:d==1&&a>1&&e<0;X:d==3&&a%3!=0;T:d==2&&a==0;R:d==2"],["Las azoteas","=:d==3&&a==2;^:d<3&&a>1&&a<5;T:d<1&&a<1;X:d==4&&a==1"]],"mina":[["Galerías gemelas","X:a==3&&d!=1&&d!=4;D:d<1&&a<1;R:a<3&&(d+v)%3==0"],["Las vagonetas",">:a==2&&d<5&&e>0;<:a==2&&d<5&&e<0;X:d==3&&a==4;V:d<1&&a<1"],["El gran pozo","D:d<1&&a<1;O:d*d+a*a<6&&d>0;B:d*d+a*a>=6&&d*d+a*a<=12"],["El entibado","X:d%3==1&&a%3==2;A:d<1&&a<1;B:d%3==0&&a<2"],["Cámara del derrumbe","t:(d*3+v*5)%7==0&&d<5;X:(d*3+v*5)%11==4;R:d<2&&a<3"],["La balsa de lodo","X:d==4&&a%2==1;W:d<1&&a<2;B:d<3&&a<4"],["Vagones volcados","X:(d==1&&a==3)||(d==3&&a<2)||(d==4&&a==4);D:d<1&&a<1;R:(d+v*2)%5==0"],["La veta madre","=:d==1&&a==0;M:d<1&&a<1;^:d<2&&a<3;X:a==h&&d<5"],["Túneles cruzados","X:(d==a+1||d==a+2)&&a>1&&d<6;V:d==3&&a==0;B:d==0&&a%2==1"]],"cielo":[["Islas flotantes","M:d<1&&a<1;O:(d%4==2||a%4==2)&&d<6&&d+a>2"],["El puente de nubes","V:d<1&&a<1;O:d<3&&a>2;N:d<3&&a==2;H:d==3&&a%2==0"],["El ojo del huracán","M:d<1&&a<1;>:d<2&&a==2&&e>0;<:d<2&&a==2&&e<0;O:d*d+a*a>=10&&d*d+a*a<=15&&a>0&&d>0"],["El banco de nubes","T:d==2&&a==3;N:(d*3+v*2)%7<3&&d<5"],["Vientos cruzados","A:d<1&&a<1;>:d==1&&v%3!=0;<:d==3&&v%3!=0;O:a>=h&&d<3"],["Saltos al vacío","T:d==3&&a%3==1;T:d==1&&a%3==1;S:d<1&&a<1;O:d==2&&a<5"],["Cumulonimbo","E:(d+a)%4==3&&d<4;N:d<2&&a<3;O:a>=h"],["Escarcha en las alturas","D:d<1&&a<1;O:d==2&&a>=h-1;H:d==a||d+a==4"],["La torre celeste","=:d==2&&a==0;A:d<1&&a<1;^:d<3&&a<3;O:d==3&&a>2"]],"ultraespacio":[["El nexo ultra","T:d==3&&a==3;N:d<1&&a<1;P:Math.max(d,a)==2"],["Realidad fragmentada","O:(d*7+v*5)%11==0;T:(d*7+v*5)%11==5&&d<4;P:(d*7+v*5)%11==8"],["El enjambre de medusas","T:d<1&&a<1;P:d*d+(a-3)*(a-3)<3;N:d==3"],["El gran vacío","T:d==2&&a==3;O:d<2&&a>1&&a<5;N:a>=h-1"],["Ondas dimensionales","V:d<1&&a<1;N:(d+a)%3==0&&d<5;P:(d+a)%3==1&&d==3"],["Gravedad torcida",">:d==2&&e>0;<:d==2&&e<0;M:d<1&&a<1;O:d==4&&a%3==0"],["El jardín tóxico","S:d<1&&a<1;Z:(d*3+v*2)%7==0;P:(d*3+v*2)%7==3&&d<4"],["Anillos de portales","T:(d==4&&a==0)||(d==0&&a==4);O:d*d+a*a>=5&&d*d+a*a<=9&&a>0&&d>0;N:d<2&&a<2"],["La colmena","A:d<1&&a<1;X:(d*2+v)%6==0&&v%2==0&&d<5;P:(d*2+v)%6==3&&d<3"]],"areacero":[["El cráter de Paldea","=:a==0&&d==4;=:d==0&&a==4;^:d*d+a*a>=12&&d*d+a*a<=20;A:d<1&&a<1;G:d*d+a*a<8"],["Praderas del fondo","M:d<1&&a<1;G:(d*3+v*2)%7<3;X:(d*3+v*2)%7==5&&d<5"],["La gruta de cristal","X:d+a==5&&d%2==1;X:d==1&&a==4;S:d<1&&a<1;A:d<1&&a==2;N:a>=h-1"],["Las cascadas","T:d==4&&a==0;W:v%5==2&&d<4;G:v%5==1||v%5==3"],["Los estratos","=:d==3&&a==1;=:d==1&&a==4;^:d==3&&a<6||d==1&&a>2;D:d<1&&a<1;R:d==2"],["El laboratorio cero","X:(d==2&&a>0&&a<3)||(d==4&&a==3);E:d==1&&a==2;V:d<1&&a<1;R:d<2&&a<4"],["El jardín primigenio","S:d==3&&a==0;W:d<1&&a<2;Z:a>=h-1;G:d<4&&a<4&&(d+a)%2==0"],["Restos del futuro","E:(d*5+v*3)%11==0;X:(d*5+v*3)%11==5&&d<5;R:d<2&&a<2"],["El núcleo teracristal","S:d<1&&a<1;A:d==2&&a==0;D:d<1&&a==2;V:d==2&&a==2;=:a==0&&d==3;^:d*d+a*a>=10&&d*d+a*a<=14;R:d<3&&a<3"]],"abismo":[["La fosa","O:d*d+a*a<5&&d>0;W:d*d+a*a>=5&&d*d+a*a<=12;M:d<1&&a<1"],["Corrientes profundas","<:d==1&&e>1;>:d==1&&e<-1;W:d==2;N:d==3&&a%2==0;M:d<1&&a<1"],["Columnas sumergidas","X:d%3==2&&a%3==1;M:d<1&&a<1;W:d<4&&(d+a)%2==0"],["El ojo del abismo","M:d<1&&a<1;N:d*d+a*a<6;W:d*d+a*a>=10&&d*d+a*a<=17"],["Grietas sin fondo","O:d==2&&a%4>1;O:d==4&&a%4<2;N:d==1&&a%3==0;M:d<1&&a<1"],["El remolino negro",">:d==2&&e>0;<:d==2&&e<0;T:d==1&&a==3;W:d<1&&a>1;M:d<1&&a<1"],["Bruma abisal","M:d<1&&a<1;N:(d*2+v)%5<2;W:(d*2+v)%5==3&&d<4"],["La pasarela hundida","A:d<1&&a<1;R:a<2;O:a==3&&d%3!=1&&d<5;W:a>3"],["El arrecife muerto","X:(d*5+v*3)%11==0;W:(d*5+v*3)%11==5;N:a>=h-1;M:d<1&&a<1"]],"funesto":[["El altar oscuro","D:d<1&&a<1;^:d<2&&a<2;=:d==1&&a==0;N:Math.max(d,a)==3"],["Círculo maldito","D:d<1&&a<1;t:d*d+a*a>=8&&d*d+a*a<=10;N:d*d+a*a>=15&&d*d+a*a<=20"],["Púas de piedra","X:(d*3+v*5)%11==0;t:(d*3+v*5)%11==4&&d<4;D:d<1&&a<1"],["El sendero sin retorno","D:d<1&&a<1;R:a<1;X:a==2&&d%2==1;t:a==1&&d==2;N:a>=4"],["Las cuatro lápidas","X:d==3&&(a==1||a==4);D:d<1&&a<1;N:d<3&&a==3;t:d==2&&a==0"],["Campo de agonía","t:(d+v)%4==0&&d<4;N:(d+v)%4==2;D:d==0&&a==0"],["La grieta funesta","O:d<1&&a%4>1;t:d==2&&a%3==0;D:d==3&&a==0"],["Las fauces","X:a==h-d&&d<4;t:d==1&&a==1;D:d<1&&a<1;N:d==4"],["La torre del sello","X:Math.max(d,a)==2&&d!=a&&d>0&&a>0;D:d<1&&a<1;N:d==3&&a%2==0;t:d==4&&a==2"]],"museo":[["La sala principal","V:d<1&&a<1;X:d==3&&a>1&&a<5;R:d<3&&a<2"],["Las vitrinas","X:d%2==1&&a%3==2&&d<6;V:d<1&&a<1;R:d<5&&a<1"],["El gran esqueleto","X:a==0&&d>1&&d<5;X:d==3&&a>0&&a<3;R:d<5&&a<4;V:d<1&&a<1"],["La era glacial","H:d<3&&a>1&&a<5;X:d==3&&a==3;V:d<1&&a<1"],["El ámbar","X:d+a==4&&d%2==1;R:d+a<4&&d+a>0;V:d<1&&a<1;H:a>=h-1"],["La excavación","R:(d*3+v*5)%7<3&&d<5;X:(d*3+v*5)%7==5&&d%2==0;V:d<1&&a<1"],["El ala de los fósiles","X:(a==2||a==5)&&d%4!=1&&d<6;R:a<2&&d%2==0;V:d==3&&a==0"],["El diorama volcánico","^:d<2&&a<3;=:d==1&&a==0;R:d<4&&a<5;H:d==4&&a%2==0"],["El almacén","X:(d*5+v*3)%9==0&&d<5;T:d==2&&a==4;V:d<1&&a<1"]],"castillo":[["El patio de armas","A:d<1&&a<1;X:d==3&&a==3;D:d==3&&a==0;G:d<3&&a<3&&(d+a)%2==0"],["Las almenas","X:d==3&&v%2==0;A:d<1&&a<1;G:d==2&&a%3==0"],["El foso","W:d==2&&a%4!=0;X:d==4&&a>2;A:d<1&&a<1"],["La sala del trono","^:d<2&&a<3;=:d==1&&a==0;A:d<1&&a<1;X:d==3&&a%3==2;G:a==0"],["Las dos torres","X:Math.max(d-3,Math.abs(a-4))==1;D:d==3&&a==4;A:d<1&&a<1"],["El rastrillo","X:d==2&&a%2==1&&a<6;D:d==1&&a==0;A:d==0&&a==4"],["Los jardines reales","G:(d%3==1||a%3==1)&&d<5;W:d<1&&a<2;X:d==3&&a==3"],["La armería","X:d%3==2&&a%3==2;A:d<1&&a==2;D:d==3&&a==0;V:d<1&&a<1"],["La escalera de honor","=:d<4&&a==0&&d>1;^:d<4&&a<3&&d>1;D:d==3&&a==4;A:d<1&&a<1"]],"galeon":[["La cubierta","X:d%3==2&&a==0;M:d<1&&a==2;B:(d+v)%5==0&&d<5"],["Los mástiles","X:d%3==1&&a==2;M:d<1&&a<1;W:a>=h-1"],["La bodega","X:(d*3+v*5)%9==0&&d<5;B:(d*3+v*5)%9==4;M:d<1&&a<1"],["La vía de agua","W:d*d+a*a<8&&d+a>0;B:d*d+a*a>=8&&d*d+a*a<=13;M:d<1&&a<1"],["La pasarela del abordaje","O:d<2&&a>1&&a<5;B:d==2&&a%2==0;M:d<1&&a<1"],["Los cañones","X:a==4&&d%2==1;B:a==3&&d%2==1;W:a>=h&&d%2==0;M:d<1&&a<1"],["La cabina del capitán","X:(d==3&&a<4&&a!=0)||(a==4&&d<3&&d!=1);M:d<1&&a<1;B:d==4"],["Marejada",">:d==2&&v%3!=0;<:d==4&&v%3!=0;W:d<1&&a>2;M:d<1&&a<1"],["El naufragio","O:(d*5+v*3)%13==0&&d>0;W:(d*5+v*3)%13==5;B:(d+v)%4==0&&d<3;M:d<1&&a<1"]],"observatorio":[["El gran telescopio","S:d<1&&a<1;X:a==0&&d>1&&d<4;E:d==2&&a<3;T:d==3&&a==3"],["Las órbitas","S:d<1&&a<1;E:d*d+a*a>=5&&d*d+a*a<=8;T:d*d+a*a>=17&&d*d+a*a<=20"],["La constelación","S:(d*3+v*5)%13==0;E:(d*3+v*5)%13==6&&d<4;X:(d*3+v*5)%13==9&&d>1"],["Los paneles","E:d%2==0&&v%3==0&&d<5;X:d==3&&a%4==2;S:d<1&&a<1"],["La cúpula","X:d*d+a*a>=15&&d*d+a*a<=18&&a>0;S:d<1&&a<1;T:d==2&&a==0;E:d==1&&a==3"],["El meteorito","^:d*d+a*a<6;=:d==2&&a==0;E:d*d+a*a>=9&&d*d+a*a<=13;S:d==3&&a==4"],["Los puentes de luz","T:d==2&&a%4==0;E:d<2&&a==3;S:d==3&&a==2"],["La sala de mapas","X:d%3==2&&v%4==0;S:d<1&&a<1;E:d==3&&v%4==2;T:d==4&&a==0"],["El eclipse","S:d<1&&a<1;E:d==a&&d>0;T:d==3&&a==0;X:d+a==6&&d%2==0"]],"ninja":[["El patio oculto","V:d<1&&a<1;X:Math.max(d,a)==3&&d!=a&&d>0&&a>0;N:Math.max(d,a)<3&&(d+a)%2==1"],["Cortinas de humo","V:d<1&&a<1;N:d%2==1&&d<6;X:d==2&&a%4==2"],["El cañaveral","Z:(d*2+v)%5==0&&d<5;N:(d*2+v)%5==2;V:d<1&&a<1"],["Paredes falsas","X:(d==2&&a%3!=0&&a<6)||(d==4&&a%3==0);V:d<1&&a<1;N:d==3"],["El foso de púas","Z:d==2&&a%4!=1;T:d==3&&a==1;V:d<1&&a<1"],["Las linternas apagadas","N:d*d+a*a<10&&d+a>0;X:d%3==0&&a==4;V:d<1&&a<1"],["El tejado del clan","^:d<3&&a>1&&a<4;=:d==2&&a==2;V:d<1&&a<1;N:a>=h-1"],["La trampilla","T:d==3&&a==4;T:d==1&&a==2;O:d==2&&a==0;Z:d==4&&a%3==1;N:d<1&&a<2"],["El camino de las sombras","V:d==3&&a==0;N:a<2;X:a==2&&d%3!=1;Z:a==3&&d%2==0"]],"pasteleria":[["La gran tarta","M:d<1&&a<1;^:d<2&&a<2;=:d==1&&a==0;B:Math.max(d,a)==2"],["Las rosquillas","B:Math.max(Math.abs(d-2),Math.abs(a-3))==1;M:d==2&&a==3;G:d<1&&a<1"],["El río de chocolate","B:d<2&&a%5!=2;M:d==3&&a==0;G:d==4&&a%2==0"],["Galletas en bandeja","X:d%3==2&&a%3==1;G:d%3==0&&a%3==0&&d+a>0;M:d<1&&a<1"],["El mostrador","X:d==3&&a>1&&a<6;M:d<1&&a<1;B:d==1&&a%3==0;G:d==4&&a<2"],["Confeti de azúcar","G:(d+v*2)%5==0&&d<5;B:(d+v*2)%5==2&&d<4;M:d<1&&a<1"],["El bastón de caramelo","B:(d+v)%4<2&&d<3;G:d==3&&a%2==0;M:d<1&&a<1"],["La fábrica de dulces",">:d==1&&e>1;<:d==1&&e<-1;X:d==3&&a%4==2;B:d==2&&a==0;M:d<1&&a<1"],["El bosque de menta","G:d*d+a*a>=4&&d*d+a*a<=13;X:d==4&&a%3==0;M:d<1&&a<1"]]};
 // Nombre y reglas del diseño n (0 = la firma de la zona, 1-9 = sus planos). Lo usan el generador y la guía.
 function dpRogueDiseno(tema, n) {
-  const pal = DP_PALETAS[tema], propio = n ? DP_MAPAS_ZONA[tema]?.[n - 1] : null, plano = propio || (n ? DP_PLANOS[n - 1] : null);
-  const linea = DP_FIRMAS.split("\n").find(l => l.startsWith(tema + "|"));
-  const texto = propio ? propio[1] : plano ? plano[1].split(";").map(r => pal[+r[0]] + r.slice(1)).join(";") : linea.slice(tema.length + 1);
-  return { nombre: plano ? plano[0] : "Corazón de la zona", propio: !!propio,
-    reglas: texto.split(";").map(r => [r[0], new Function("d", "a", "e", "v", "h", "A", "return " + r.slice(2))]) };
+  const pal = DP_PALETAS[tema], [nombre, texto] = DP_PLANOS[n];
+  const todo = texto + ";0:h>11&&a>h*.6&&(d%6==2||d%6==3)&&a%4==1;2:h>9&&a>h*.45&&d%6==5&&a%5<2";   // detalles extra en mapas grandes
+  return { nombre, reglas: todo.split(";").map(r => [pal[r[0]] || r[0], new Function("d", "a", "e", "v", "h", "A", "D = 6", "return " + r.slice(2))]) };
 }
 function dpRogueDisenar(game, mapa, vertical, arena) {
-  const tema = game.zona ? game.zona.tema : "pradera", linea = DP_FIRMAS.split("\n").find(l => l.startsWith(tema + "|"));
-  if (!linea) return;
+  const tema = game.zona ? game.zona.tema : "pradera", margenD = dpFondoSalida(vertical ? FILAS : COLUMNAS);
+  if (!DP_PALETAS[tema]) return;
   // Diez diseños por zona (la firma y nueve planos): no se repite ninguno hasta haber salido todos.
   const bolsas = game.bolsas ||= {};
   if (!arena && !bolsas[tema]?.length) bolsas[tema] = Array.from({ length: 10 }, (_, i) => i).sort(() => Math.random() - .5);
-  const n = arena ? 0 : bolsas[tema].pop(), { nombre, propio, reglas } = arena || dpRogueDiseno(tema, n);
+  const n = arena ? 0 : bolsas[tema].pop(), { nombre, reglas } = arena || dpRogueDiseno(tema, n);
   game.mapaNombre = nombre; game.mapaId = arena ? arena.n : `${tema}:${n}`;
   log(`🗺️ Diseño del mapa: <b>${nombre}</b>.`, true);
   const L = vertical ? FILAS : COLUMNAS, A = vertical ? COLUMNAS : FILAS, h = Math.floor((A - 1) / 2), suave = game.floor <= 3;
@@ -28052,14 +28206,14 @@ function dpRogueDisenar(game, mapa, vertical, arena) {
   const focos = new Set(rgCeldas(RG_MEC[tema][2], vertical));   // muros y huecos no tapan la mecánica
   for (let u = dpFondoSalida(L); u < L / 2; u++) for (let v0 = 0; v0 < A; v0++) {
     const v = giro > 0 ? v0 : A - 1 - v0, e = Math.round(v - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u);
-    const r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A));
+    const r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A, Math.floor((L - 1) / 2) - margenD));
     if (!r) continue;
     [[u, v0, 0], [L - 1 - u, A - 1 - v0, 1]].forEach(([p, q, otro]) => {
       const x = vertical ? q : p, y = vertical ? p : q, c = `${x},${y}`;
       let k = r[0];
       if (ocupadaPorCriatura(x, y) || T[c] || paredes.has(c) || (estado.terrenos || {})[c] || estado.paredes.includes(c) || estado.altitudes[c]) return;
       if (suave && "LEtPO".includes(k)) k = "R";   // primeros niveles sin casillas dañinas
-      if (propio && (k === "X" || k === "O") && focos.has(c)) return;
+      if ((k === "X" || k === "O") && focos.has(c)) return;
       if (k === "X") paredes.add(c);
       else if (k === "^" || k === "=") { mapa.altitudes[c] = 1; if (k === "=" || (u + v0) % 3 === 0) T[c] = "rampa"; }
       else if (k === "<" || k === ">") {
@@ -29722,6 +29876,17 @@ function dpRogueOfertaZonas(game) {
     return { tema, peligro, nivel: DP_ROGUE_PELIGRO[peligro].nivel, tipos: DP_ROGUE_ZONAS[tema] };
   });
 }
+// Tarjeta de zona: los 3 tipos que más aparecen entre sus Pokémon (al nivel de los rivales) y su mecánica.
+function dpRogueTiposZona(tema, nivel) {
+  const cuenta = {};
+  dpRogueDexZona(tema, nivel).forEach(d => { const e = dpSpeciesByDex.get(d); e && CRIT[e.i].t.filter(Boolean).forEach(t => cuenta[t] = (cuenta[t] || 0) + 1); });
+  return Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a]).slice(0, 3);
+}
+function dpRogueFichaZona(tema, nivel) {
+  const m = RG_MEC[tema];
+  return `<span class="rg-tipos-zona">${dpTiposChips(dpRogueTiposZona(tema, nivel))}</span>` +
+    (m ? `<span class="rg-mec" style="--mec:${m[4]}"><strong>${m[3]} ${m[5]}</strong><span>${m[6]}</span></span>` : "");
+}
 function dpRogueShowZones(piso, zonas, elegir) {
   const ajuste = dpRogueAjuste(estado.dpGame, piso), nv = (f, z) => Math.max(1, Math.min(100, dpRogueCombatLevel(f) + z.nivel + ajuste));
   dpLiberarBloqueoFinCombate();
@@ -29729,7 +29894,7 @@ function dpRogueShowZones(piso, zonas, elegir) {
   $("dpSubtitle").textContent = "Elige por dónde seguir.";
   $("dpBody").innerHTML = `<section class="rg">${dpRogueRuta(piso)}<header class="rg-banner"><span>🗺️</span><div><h3>Elige tu próxima zona</h3><p>Recorrerás sus niveles ${piso} a ${piso + 2}.</p></div></header>
     <div class="rg-cartas">${zonas.map((z, i) => { const d = DP_ROGUE_PELIGRO[z.peligro], [icono, ...nombre] = MAPA_TEMAS[z.tema].nombre.split(" ");
-      return `<button type="button" class="rg-carta ${d.clase}" data-dp-zona="${i}" style="--i:${i};--tipo:${COLOR[z.tipos[0]] || "#888"}"><span class="rg-rareza">${d.nombre}</span><span class="rg-icono" aria-hidden="true">${icono}</span><b>${nombre.join(" ")}</b><span class="rg-mov">${DP_ZONA_TEMAS[z.tema]?.lema || ""}</span><span class="rg-chip">Rivales Nv ${nv(piso, z)}–${nv(piso + 2, z)}</span><small>${d.texto}</small><span class="rg-elegir">Ir aquí</span></button>`; }).join("")}</div></section>`;
+      return `<button type="button" class="rg-carta ${d.clase}" data-dp-zona="${i}" style="--i:${i};--tipo:${COLOR[z.tipos[0]] || "#888"}"><span class="rg-rareza">${d.nombre}</span><span class="rg-icono" aria-hidden="true">${icono}</span><b>${nombre.join(" ")}</b><span class="rg-mov">${DP_ZONA_TEMAS[z.tema]?.lema || ""}</span><span class="rg-chip">Rivales Nv ${nv(piso, z)}–${nv(piso + 2, z)}</span>${dpRogueFichaZona(z.tema, nv(piso, z))}<small>${d.texto}</small><span class="rg-elegir">Ir aquí</span></button>`; }).join("")}</div></section>`;
   $("dpBody").querySelectorAll("[data-dp-zona]").forEach(b => b.addEventListener("click", () => elegir(zonas[Number(b.dataset.dpZona)])));
   if (!$("dpDialog").open) $("dpDialog").showModal();
 }
@@ -33134,7 +33299,7 @@ function dpRogueMiniMapa(tema, n) {
     if (v !== medio && v !== medio - 1 && RG_FORMAS[m[0]](d, v, e, A)) casillas.set(`${u},${v}`, codigo(m[1]));
   }
   for (let u = dpFondoSalida(L); u < L / 2; u++) for (let v = 0; v < A; v++) {
-    const e = Math.round(v - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u), r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A));
+    const e = Math.round(v - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u), r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A, Math.floor((L - 1) / 2) - margenD));
     if (!r) continue;
     const k = r[0] === ">" ? "<" : r[0];
     [`${u},${v}`, `${L - 1 - u},${A - 1 - v}`].forEach(c => { if (!casillas.has(c) && !(propio && (k === "X" || k === "O") && focos.has(c))) casillas.set(c, k); });
