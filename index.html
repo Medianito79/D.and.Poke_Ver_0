@@ -28161,6 +28161,7 @@ function dpGenerarMapaCPU(game) {
   if (jefe) dpRogueAbrirPaso(jefe, mapa, vertical);
   else { if (!arena) dpRogueDisenar(game, mapa, vertical); dpRogueDesatascar(game, mapa, vertical); }
   if (!jefe && !arena) rgEspecial(game, mapa, vertical); else game.rieles = game.portales = null;
+  rgCoherencia(game, mapa);
   Object.assign(T, mapa.terrenos);
   Object.assign(estado.altitudes, mapa.altitudes);
   estado.paredes.push(...mapa.paredes);
@@ -28196,8 +28197,23 @@ const DP_PLANOS = [
 ];
 const DP_CODIGOS = { S: "santuario", M: "manantial", A: "runaAtaque", D: "runaDefensa", V: "runaVelocidad", T: "trampolin", t: "trampaOculta", E: "electrica", L: "lava", H: "hielo", N: "niebla", Z: "zarzas", B: "barro", P: "veneno", R: "arena", W: "agua", G: "hierba", O: "hueco" };
 // Nombre y reglas del diseño n (0 = la firma de la zona, 1-9 = sus planos). Lo usan el generador y la guía.
+// Solo estas zonas tienen relieve; en ríos, playas, llanos o interiores los desniveles no tienen sentido.
+const RG_CON_ALTURA = new Set(["montana", "volcan", "cueva", "ruinas", "castillo"]);
+function rgCoherencia(game, mapa) {
+  const tema = game.zona?.tema || "pradera", m = RG_UNICAS[tema];
+  Object.keys(mapa.altitudes).concat(Object.keys(mapa.terrenos)).forEach(c => {
+    const [x, y] = c.split(",").map(Number), t = mapa.terrenos[c];
+    const baldosa = m?.c && [1, 2, 3, 4].some(r => rgEn(m, x, y, r));   // sobre una mecánica nunca hay altura
+    const liquido = ["agua", "lava", "veneno", "hueco"].includes(t) || /^corriente/.test(t || "");
+    if (RG_CON_ALTURA.has(tema) && !baldosa && !liquido) return;
+    delete mapa.altitudes[c];
+    if (t === "rampa") delete mapa.terrenos[c];
+  });
+}
 function dpRogueDiseno(tema, n) {
-  const pal = DP_PALETAS[tema], [nombre, texto] = DP_PLANOS[n];
+  const pal = DP_PALETAS[tema], alto = RG_CON_ALTURA.has(tema), p = DP_PLANOS[n];
+  const nombre = !alto && p[0] === "La meseta" ? "El claro" : p[0];
+  const texto = alto ? p[1] : p[1].replace(/;=:[^;]*/g, "").replace("^:", "2:");   // sin relieve: la meseta es un claro
   const todo = texto + ";0:h>11&&a>h*.6&&(d%6==2||d%6==3)&&a%4==1;2:h>9&&a>h*.45&&d%6==5&&a%5<2";   // detalles extra en mapas grandes
   return { nombre, reglas: todo.split(";").map(r => [pal[r[0]] || r[0], new Function("d", "a", "e", "v", "h", "A", "D = 6", "return " + r.slice(2))]) };
 }
