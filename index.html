@@ -3706,6 +3706,9 @@ body.sin-anim .barra i,body.sin-anim .ini .hp i,body.sin-anim .tk-barra i,body.s
 .oc-card small{flex:1;color:#b8b6ac;font-size:11.5px;line-height:1.35}
 .oc-q{position:absolute;top:8px;right:9px;padding:1px 8px;border-radius:999px;background:var(--cc);color:#161a1f;font:800 12px/18px system-ui,sans-serif}
 .oc-card button[data-oc-bola]{margin-top:5px;min-height:34px;border:0;border-radius:8px;background:var(--cc);color:#161a1f;font-weight:700;font-size:12px}
+@keyframes bola-vaiven{0%,70%,100%{rotate:0deg}76%{rotate:-22deg}84%{rotate:18deg}92%{rotate:-10deg}}
+.oc-card:has(button[data-oc-bola]) .oc-ic,.oc-fila.oc-tiene[data-c="cap"] .oc-ic{animation:bola-vaiven 2.2s ease-in-out infinite}
+body.sin-anim .oc-ic{animation:none!important}
 .oc-card button[data-oc-bola]:disabled{background:#3a3f48;color:#8d94a1}
 .oc-card button[data-oc-usar]{margin-top:5px;min-height:34px;border:0;border-radius:8px;background:var(--cc);color:#161a1f;font-weight:700;font-size:12.5px}
 .oc-card button[data-oc-usar]:disabled{background:#3a3f48;color:#8d94a1;cursor:not-allowed}
@@ -23805,17 +23808,55 @@ function usarBola(nombre, idRival) {
   const k = ocClaves(t).find(x => ocInv(x)[o.n] > 0); if (!k) return avisoLocal(`${t.nombre} no tiene ${o.n}.`);
   const inv = ocInv(k, true);
   inv[o.n]--; if (inv[o.n] <= 0) delete inv[o.n];
+  const desde = puntoFicha(t.id), hacia = puntoFicha(r.id); let aviso = "";   // antes de que el capturado salga del mapa
   const accion = cuentaAcciones(t), nombreRival = esc(r.nombre), sacudidas = dpCapturaTirada(r, o.bola), ok = sacudidas === 4;
   log(`${o.ic} ${esc(t.nombre)} lanza una <b>${esc(o.n)}</b> a ${nombreRival}${accion ? " (1 acción)" : ""}…`, true);
-  if (ok) { log(`🎉 ¡Ya está! <b>${nombreRival}</b> ha sido capturado y se une a tus reservas.`, true); dpCapturar(t, r); avisoLocal(`¡Has capturado a ${r.nombre}!`); }
+  if (ok) { log(`🎉 ¡Ya está! <b>${nombreRival}</b> ha sido capturado y se une a tus reservas.`, true); dpCapturar(t, r); aviso = `¡Has capturado a ${r.nombre}!`; }
   else {
     const frase = ["¡Se ha escapado!", "La ball se agitó una vez, pero se ha escapado.", "La ball se agitó dos veces, pero se ha escapado.", "¡Casi! La ball se agitó tres veces."][sacudidas];
-    log(`💨 ${frase}`, true); avisoLocal(frase);
+    log(`💨 ${frase}`, true); aviso = frase;
   }
   if (accion) t.objTurno = (t.objTurno || 0) + 1;
   if (ok) { pintarCaja(); dpComprobarResultado(); }
   if (accion && !estado.dpGame.result) { finTurnoTrasAtacar(t, false, "objetoUsado"); delete t.objetoUsado; }
   ocFirma = ""; dibujar(); guardar();
+  animarBola(o.ic, desde, hacia, sacudidas, ok, () => avisoLocal(aviso));
+}
+// Animación Animación de la ball (solo visual): vuela en arco, se sacude y se cierra o se abre.
+function puntoFicha(id) {
+  const el = document.querySelector(`#tablero .token[data-id="${id}"]`), b = el && el.getBoundingClientRect();
+  return b && b.width ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null;
+}
+async function animarBola(icono, de, a, sacudidas, ok, fin) {
+  if (!document.body.animate || document.body.classList.contains("sin-anim")) return fin();
+  de ||= { x: innerWidth / 2, y: innerHeight - 40 }; a ||= { x: innerWidth / 2, y: innerHeight / 2 };
+  const capa = document.createElement("div");
+  capa.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483000;overflow:hidden;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none";
+  capa.popover = "manual"; document.body.appendChild(capa); capa.showPopover?.();   // por encima de las ventanas abiertas
+  const pieza = (txt, px) => {
+    const e = document.createElement("span"); e.textContent = txt;
+    e.style.cssText = `position:absolute;left:${a.x}px;top:${a.y}px;font-size:${px}px;line-height:1;translate:-50% -50%;filter:drop-shadow(0 4px 4px #0008)`;
+    capa.appendChild(e); return e;
+  };
+  const mover = (e, pasos, ms, mas) => e.animate(pasos, { duration: ms, fill: "forwards", ...mas }).finished;
+  try {
+    const bola = pieza(icono, 38), dx = de.x - a.x, dy = de.y - a.y;
+    await mover(bola, [
+      { transform: `translate(${dx}px,${dy}px) rotate(0deg) scale(.7)` },
+      { transform: `translate(${dx / 2}px,${dy / 2 - 140}px) rotate(400deg) scale(1.3)`, offset: .5 },
+      { transform: "translate(0,0) rotate(720deg) scale(1)" }], 700, { easing: "ease-in-out" });
+    await mover(bola, [{ transform: "translateY(0)" }, { transform: "translateY(-22px)" }, { transform: "translateY(8px)" }], 350);
+    for (let k = 0; k < Math.min(3, sacudidas); k++)
+      await mover(bola, [0, -35, 30, -18, 0].map(g => ({ transform: `translateY(8px) rotate(${g}deg)` })), 520, { delay: 220 });
+    if (ok) {
+      await Promise.all([mover(bola, [{ scale: "1" }, { scale: "1.35" }, { scale: "1" }], 450),
+        ...Array.from({ length: 8 }, (_, k) => mover(pieza("✨", 20), [{ transform: "translate(0,0)", opacity: 1 },
+          { transform: `translate(${Math.cos(k * Math.PI / 4) * 75}px,${Math.sin(k * Math.PI / 4) * 75}px)`, opacity: 0 }], 800))]);
+    } else {
+      await Promise.all([mover(bola, [{ scale: "1", opacity: 1 }, { scale: "2.4", opacity: 0 }], 400),
+        mover(pieza("💨", 40), [{ scale: ".4", opacity: 1 }, { scale: "2", opacity: 0 }], 700)]);
+    }
+  } finally { capa.remove(); fin(); }
 }
 function dpBolaTarjeta(t, o, n, por) {
   const rivales = dpCapturaRivales(t), no = por || dpCapturaBloqueo() || (rivales.length ? "" : `No hay rivales a ${DP_CAPTURA_ALCANCE} pies.`);
