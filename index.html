@@ -12696,6 +12696,103 @@ function crearZona(att, m, pct, rondas) {               // zona que hace daño p
   estado.zonas.push({ id: (estado.sigZona = (estado.sigZona || 0) + 1), celdas: zonaAtaque.slice(), color: COLOR[m.el] || "#f08030", pct, hasta, de: att.id, n: m.n });
   log(`🔥 <b>${esc(m.n)}</b> deja una zona en llamas (${zonaAtaque.length} casillas) hasta la ronda ${hasta}.` + det([`Quien empiece su turno dentro pierde el ${pct}% de sus PS`]), true);
 }
+// #region ROGUELIKE · trazado y mecánica propia de cada zona
+const RG_FORMAS = { // (d: distancia a la línea central, b: casilla transversal, e: distancia al eje, A: ancho)
+  anillo: (d,b,e) => Math.max(d,e) === 3, centro: (d,b,e) => d < 2 && e < 2, cruz: (d,b,e) => (d < 1 || e < 1) && d+e < 6,
+  rombo: (d,b,e) => d+e === 4, diagonal: (d,b,e) => d === e && d < 6, barras: (d,b) => d === 2 && b%5 < 3,
+  carriles: (d,b) => b%4 === 1 && d < 5, franja: d => d < 1, bordes: (d,b,e,A) => (b === 0 || b === A-1) && d < 7,
+  pilares: (d,b) => d%3 === 1 && d < 6 && b%3 === 1, islas: (d,b) => d%4 < 2 && d < 6 && b%5 < 2, damero: (d,b) => d < 4 && (d+b)%4 === 0,
+  galones: (d,b,e) => (d+Math.floor(e))%5 === 2 && d < 5, lados: (d,b,e) => d === 4 && e > 1
+};
+const rgEs = (t, ...tp) => tiposDef(t).some(x => tp.includes(sinTilde(x).toLowerCase()));
+const rgCura = (t, p, m) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, p), m); };
+const rgDano = (t, p, m) => perderVida(t, pctPS(t, p), m);
+const rgStat = (t, i, d) => { const s = cambiarEtapas(t, { st: [i], d }); if (s) log(s, true); };
+const rgEstado = (t, k, prob = 100) => { if (d100() <= prob) { const s = ponerEstado(t, k, null); if (s) log(s, true); } };
+function rgLibre(t, x, y) {
+  for (let i = 0; i < t.anc; i++) for (let j = 0; j < t.anc; j++) {
+    const a = x+i, b = y+j, k = a+","+b;
+    if (a < 0 || b < 0 || a >= COLUMNAS || b >= FILAS || (estado.paredes || []).includes(k) || (estado.terrenos || {})[k] === "hueco") return false;
+    if (estado.tokens.some(o => o !== t && o.vida > 0 && celdasToken(o).some(c => c.x === a && c.y === b))) return false;
+  }
+  return true;
+}
+function rgMover(t, dx, dy, m) { if (rgLibre(t, t.x+dx, t.y+dy)) { t.x += dx; t.y += dy; log(`${m}: ${esc(t.nombre)} se desplaza.`, true); } }
+function rgSalto(t, m) { for (let n = 0; n < 30; n++) { const x = d100()%COLUMNAS, y = d100()%FILAS; if (rgLibre(t,x,y)) return rgMover(t, x-t.x, y-t.y, m); } }
+const rgHaciaCentro = (t, s, m) => rgMover(t, s*Math.sign(Math.floor(COLUMNAS/2)-t.x), s*Math.sign(Math.floor(FILAS/2)-t.y), m);
+// zona: [trazado, terreno, focos, icono, color, nombre, regla, efecto(t, enFoco, ronda)]
+const RG_MEC = {
+pradera:["pilares","muro","centro","🌼","#f4d03f","Claro florido","En el claro central recuperas 8% de PS.",(t,f)=>f&&rgCura(t,8,"Claro florido")],
+rio:["islas","muro","franja","🌊","#3aa0ff","Corriente","La franja central arrastra 2 casillas; los de Agua resisten.",(t,f)=>{if(f&&!rgEs(t,"agua")){rgMover(t,0,1,"Corriente");rgMover(t,0,1,"Corriente")}}],
+cueva:["galones","muro","pilares","🪨","#a1887f","Estalactitas","Cada 3 rondas caen rocas en las casillas marcadas (12% PS).",(t,f,r)=>f&&r%3===0&&rgDano(t,12,"Estalactitas")],
+volcan:["anillo","lava","cruz","🌋","#ff5722","Erupción","Rondas pares: las grietas en cruz queman 10% (Fuego inmune).",(t,f,r)=>f&&r%2===0&&!rgEs(t,"fuego")&&rgDano(t,10,"Erupción")],
+nevado:["rombo","muro","islas","❄️","#b3e5fc","Ventisca","En los ventisqueros puedes congelarte (20%).",(t,f)=>f&&!rgEs(t,"hielo")&&rgEstado(t,"congelado",20)],
+pantano:["islas","barro","damero","🫧","#7cb342","Miasma","Las burbujas envenenan (35%).",(t,f)=>f&&rgEstado(t,"envenenado",35)],
+desierto:["barras","arena","carriles","🌪️","#e0b35a","Tormenta de arena","Cada 3 rondas, 6% a quien no sea Tierra, Roca o Acero.",(t,f,r)=>r%3===0&&!rgEs(t,"tierra","roca","acero")&&rgDano(t,6,"Tormenta de arena")],
+ruinas:["lados","muro","rombo","🗿","#bcaaa4","Sellos antiguos","Pisar un sello sube Defensa.",(t,f)=>f&&rgStat(t,2,1)],
+jungla:["damero","muro","bordes","🌿","#2e7d32","Lianas","La espesura lateral baja la Velocidad.",(t,f)=>f&&!rgEs(t,"planta")&&rgStat(t,5,-1)],
+laboratorio:["pilares","muro","lados","🧪","#69f0ae","Sueros","Las cápsulas suben una estadística al azar y cuestan 6% PS.",(t,f)=>{if(f){rgDano(t,6,"Suero");rgStat(t,1+d100()%5,1)}}],
+jardin:["anillo","muro","diagonal","🌷","#f48fb1","Polen","Las flores en diagonal duermen (20%).",(t,f)=>f&&!rgEs(t,"planta")&&rgEstado(t,"dormido",20)],
+granja:["carriles","barro","centro","🍎","#e57373","Cosecha","Cada 4 rondas, el huerto central cura 20%.",(t,f,r)=>f&&r%4===0&&rgCura(t,20,"Cosecha")],
+feria:["diagonal","muro","anillo","🎡","#ba68c8","Carrusel","El anillo te lanza a una casilla al azar.",(t,f)=>f&&rgSalto(t,"Carrusel")],
+sabana:["islas","muro","franja","🦁","#d4a017","Estampida","Cada 3 rondas la franja central hace 14%.",(t,f,r)=>f&&r%3===0&&rgDano(t,14,"Estampida")],
+arrecife:["galones","muro","damero","🪸","#26c6da","Marea","La marea alta (rondas pares) cura a Agua y frena al resto.",(t,f,r)=>f&&r%2===0&&(rgEs(t,"agua")?rgCura(t,10,"Marea"):rgStat(t,5,-1))],
+tormenta:["pilares","muro","cruz","⚡","#ffee58","Pararrayos","Cada 2 rondas la cruz puede paralizar (30%) y daña 8%.",(t,f,r)=>{if(f&&r%2===0&&!rgEs(t,"electrico","tierra")){rgDano(t,8,"Rayo");rgEstado(t,"paralizado",30)}}],
+luna:["rombo","muro","centro","🌙","#b39ddb","Fases lunares","En el círculo: rondas pares curan 10%, impares suben Especial.",(t,f,r)=>f&&(r%2?rgStat(t,3,1):rgCura(t,10,"Luz lunar"))],
+fundicion:["carriles","muro","barras","🔥","#ff8a65","Forja","Las forjas suben Ataque pero queman (25%).",(t,f)=>{if(f){rgStat(t,1,1);rgEstado(t,"quemado",25)}}],
+isla:["anillo","arena","esquinas","🌴","#66bb6a","Frutas","Los bordes dan bayas: curan 6% y quitan estados (25%).",(t,f)=>{if(f){rgCura(t,6,"Baya");if(d100()<=25)curarEstados(t,"todos")}}],
+lago:["lados","muro","centro","💠","#81d4fa","Aguas espejo","El centro borra todos los estados.",(t,f)=>f&&curarEstados(t,"todos")],
+bosque:["damero","muro","islas","🍄","#8d6e63","Esporas","Los corros de setas causan un efecto al azar.",(t,f)=>f&&rgEstado(t,["envenenado","paralizado","dormido","confuso"][d100()%4],30)],
+playa:["barras","arena","bordes","🐚","#ffe0b2","Resaca","Las orillas te empujan hacia el centro y curan 5%.",(t,f)=>{if(f){rgCura(t,5,"Brisa");rgHaciaCentro(t,1,"Resaca")}}],
+montana:["galones","muro","franja","⛰️","#90a4ae","Cumbre","La cresta central sube Ataque y Especial baja Def. esp.",(t,f)=>{if(f){rgStat(t,1,1);rgStat(t,4,-1)}}],
+central:["pilares","electrica","anillo","🔋","#ffd600","Sobrecarga","El anillo sube Velocidad; los no Eléctricos pierden 6%.",(t,f)=>{if(f){rgStat(t,5,1);if(!rgEs(t,"electrico"))rgDano(t,6,"Sobrecarga")}}],
+cementerio:["carriles","muro","diagonal","👻","#9575cd","Almas en pena","Las diagonales drenan 8%; a los Fantasma les curan.",(t,f)=>f&&(rgEs(t,"fantasma")?rgCura(t,8,"Almas"):rgDano(t,8,"Almas en pena"))],
+dojo:["bordes","muro","centro","🥋","#ef9a9a","Tatami","Luchar en el tatami sube Ataque.",(t,f)=>f&&rgStat(t,1,1)],
+templo:["anillo","muro","cruz","🕯️","#ce93d8","Plegaria","En la cruz sube Def. esp. y cura 4%.",(t,f)=>{if(f){rgStat(t,4,1);rgCura(t,4,"Plegaria")}}],
+ciudad:["islas","muro","carriles","🚗","#cfd8dc","Tráfico","Cada 2 rondas los carriles atropellan (10%) y empujan.",(t,f,r)=>{if(f&&r%2===0){rgDano(t,10,"Tráfico");rgMover(t,1,0,"Tráfico")}}],
+mina:["barras","muro","damero","💰","#ffb300","Vetas","Tus criaturas ganan 3 monedas en una veta, con 30% de derrumbe (8% PS).",(t,f)=>{if(f){if(!t.dpCpu){estado.dpGame.monedas=(estado.dpGame.monedas||0)+3;log("💰 +3 monedas.",true)}if(d100()<=30)rgDano(t,8,"Derrumbe")}}],
+cielo:["rombo","hueco","diagonal","💨","#e1f5fe","Corrientes de aire","Las corrientes dan Velocidad a los Voladores y desplazan al resto.",(t,f)=>f&&(rgEs(t,"volador")?rgStat(t,5,1):rgMover(t,0,d100()%2?1:-1,"Ráfaga"))],
+ultraespacio:["diagonal","hueco","islas","🌀","#ea80fc","Ultraumbrales","Los portales inestables te teletransportan.",(t,f)=>f&&rgSalto(t,"Ultraumbral")],
+areacero:["lados","muro","damero","💎","#80cbc4","Cristales","Los cristales suben Especial.",(t,f)=>f&&rgStat(t,3,1)],
+abismo:["bordes","hueco","anillo","🕳️","#7986cb","Gravedad","Cada 2 rondas todos son atraídos al centro.",(t,f,r)=>r%2===0&&rgHaciaCentro(t,1,"Gravedad")],
+funesto:["cruz","muro","rombo","💀","#e53935","Maldición","Desde la ronda 4 todos pierden 4%; los altares lo evitan.",(t,f,r)=>!f&&r>=4&&rgDano(t,4,"Maldición")],
+museo:["barras","muro","pilares","🦴","#d7ccc8","Fósiles","En las vitrinas puedes amedrentarte (20%).",(t,f)=>f&&rgEstado(t,"amedrentado",20)],
+castillo:["cruz","muro","lados","🛡️","#90caf9","Murallas","Los puestos de guardia suben Defensa y Def. esp.",(t,f)=>{if(f){rgStat(t,2,1);rgStat(t,4,1)}}],
+galeon:["bordes","hueco","barras","⚓","#a1887f","Oleaje","El barco se inclina: cada ronda impar desliza a todos.",(t,f,r)=>r%2&&rgMover(t,0,r%4===1?1:-1,"Oleaje")],
+observatorio:["anillo","muro","pilares","⭐","#fff59d","Lluvia de estrellas","Cada 5 rondas, 18% a quien no esté en una lente.",(t,f,r)=>!f&&r%5===0&&rgDano(t,18,"Lluvia de estrellas")],
+ninja:["damero","muro","esquinas","🥷","#b0bec5","Sombras","Las esquinas ocultas suben Velocidad y Ataque.",(t,f)=>{if(f){rgStat(t,5,1);rgStat(t,1,1)}}],
+pasteleria:["rombo","barro","islas","🍰","#f8bbd0","Atracón","Los pasteles curan 15% pero bajan Velocidad.",(t,f)=>{if(f){rgCura(t,15,"Pastel");rgStat(t,5,-1)}}]
+};
+RG_FORMAS.esquinas = (d,b,e) => d > 3 && d < 7 && e > 2;
+const rgTema = () => estado.dpGame && estado.dpGame.floor != null ? estado.dpGame.zona?.tema || "pradera" : "";
+function rgCeldas(forma, vertical) {
+  const L = vertical ? FILAS : COLUMNAS, A = vertical ? COLUMNAS : FILAS, r = [];
+  for (let a = 3; a < L-3; a++) for (let b = 0; b < A; b++)
+    if (RG_FORMAS[forma](Math.floor(Math.abs(a-(L-1)/2)), b, Math.floor(Math.abs(b-(A-1)/2)), A)) r.push(vertical ? `${b},${a}` : `${a},${b}`);
+  return r;
+}
+const rgFocos = () => { const m = RG_MEC[rgTema()]; return m ? rgCeldas(m[2], dpLadoVertical(estado.dpGame)).filter(k => !(estado.paredes || []).includes(k) && (estado.terrenos || {})[k] !== "hueco") : []; };
+function rgTrazado(game, mapa, vertical) {
+  const m = RG_MEC[game.zona?.tema || "pradera"]; if (!m) return;
+  const paredes = new Set(mapa.paredes), medio = Math.floor((vertical ? COLUMNAS : FILAS)/2);
+  const ocupada = (x,y) => ocupadaPorCriatura(x,y) || !!(estado.terrenos || {})[`${x},${y}`] || (estado.paredes || []).includes(`${x},${y}`);
+  rgCeldas(m[0], vertical).forEach(k => {
+    const [x,y] = k.split(",").map(Number), t = vertical ? x : y;
+    if (ocupada(x,y) || mapa.altitudes[k] || t === medio || t === medio-1) return; // paso franco para criaturas grandes
+    if (m[1] === "muro") { delete mapa.terrenos[k]; paredes.add(k); } else { paredes.delete(k); mapa.terrenos[k] = m[1]; }
+  });
+  conectarMapa({ terrenos: mapa.terrenos, paredes, altitudes: mapa.altitudes }, ocupada);
+  mapa.paredes = [...paredes];
+  log(`${m[3]} <b>${m[5]}</b>: ${m[6]}`, true); avisoLocal(`${m[3]} ${m[5]}: ${m[6]}`);
+}
+function rgMecanica(t) { const m = RG_MEC[rgTema()]; if (!m) return; const f = new Set(rgFocos()); m[7](t, celdasToken(t).some(c => f.has(c.x+","+c.y)), estado.ronda || 1); }
+function rgFocosSvg() {
+  const m = RG_MEC[rgTema()]; if (!m) return "";
+  const c = rgFocos();
+  return c.map(k => { const [x, y] = k.split(",").map(Number), px = x * CASILLA, py = y * CASILLA;
+    return `<rect x="${px + 3}" y="${py + 3}" width="${CASILLA - 6}" height="${CASILLA - 6}" rx="9" fill="${m[4]}" fill-opacity=".28" stroke="${m[4]}" stroke-width="2"><animate attributeName="fill-opacity" values=".14;.38;.14" dur="3s" repeatCount="indefinite"/></rect><text x="${px + CASILLA / 2}" y="${py + CASILLA / 2}" font-size="${CASILLA * .45}" opacity=".75" style="text-anchor:middle;dominant-baseline:central">${m[3]}</text>`; }).join("");
+}
+// #endregion
 function danoZonas(t) {
   estado.zonas = (estado.zonas || []).filter(z => (estado.ronda || 1) <= z.hasta);
   estado.zonas.forEach(z => {
@@ -12704,7 +12801,7 @@ function danoZonas(t) {
 }
 function zonasFuego() {
   const z = (estado.zonas || []).filter(z => (estado.ronda || 1) <= z.hasta);
-  return z.map(z => celdasSvg(new Set(z.celdas), `fill="${z.color}" fill-opacity=".38" stroke="${z.color}" stroke-opacity=".9" stroke-dasharray="2 3"`)).join("");
+  return rgFocosSvg() + z.map(z => celdasSvg(new Set(z.celdas), `fill="${z.color}" fill-opacity=".38" stroke="${z.color}" stroke-opacity=".9" stroke-dasharray="2 3"`)).join("");
 }
 function crearZonaSombria(att, m) {
   if (!zonaAtaque || !zonaAtaque.length) return;
@@ -15693,6 +15790,7 @@ function inicioTurno(t) {                              // efectos de estado al e
     if (d.turnos <= 0) { delete t.est.depresion; log(`🌤️ Depresion termina en ${esc(t.nombre)}.`, true); }
   }
   if (t.vida > 0) danoZonas(t);
+  if (t.vida > 0) rgMecanica(t);
   if (t.vida > 0) efectoCampoTurno(t);
   if (t.vida > 0 && t.est && t.est.atrapado && t.est.atrapado.agarreElectricoDe != null) {
     const agarrador = buscar(t.est.atrapado.agarreElectricoDe);
@@ -26082,6 +26180,26 @@ const ESTILO_ZONA = {
   pasteleria: ["motas", "#fff0f5", "arbusto seta arbol", "flores seta floresRojas"]
 };
 // Reparte el decorado casilla a casilla: grande en el borde, detalles sueltos dentro. Siempre igual para el mismo tablero.
+// Ambientación: manchas de suelo, emblema central, hitos, detalles, partículas y viñeta.
+function ambientar(tema, azar, grandes, chicos, usados) {
+  const W = COLUMNAS * 40, H = FILAS * 40, [color, p1, p2] = DECO_ZONA[tema], icono = RG_MEC[tema]?.[3] || p1;
+  const n = v => v.toFixed(0), uno = l => l[Math.floor(azar() * l.length)];
+  const obj = (id, x, y, e) => { usados.add(id); return `<ellipse cx="${n(x)}" cy="${n(y + 15 * e)}" rx="${n(16 * e)}" ry="${n(5 * e)}" fill="#000" opacity=".3"/><use href="#${id}" transform="translate(${n(x)} ${n(y)}) scale(${e.toFixed(2)}) translate(-20 -20)"/>`; };
+  let bajo = "", alto = "";
+  for (let i = 0; i < W * H / 16000; i++)
+    bajo += `<ellipse cx="${n(azar() * W)}" cy="${n(azar() * H)}" rx="${n(40 + azar() * 80)}" ry="${n(25 + azar() * 45)}" fill="url(#${i % 2 ? "luz" : "sombra"})"/>`;
+  const r = Math.min(W, H) * .24;
+  bajo += `<g transform="translate(${W / 2} ${H / 2})" fill="none" stroke="${color}" opacity=".55"><circle r="${n(r)}" stroke-width="5"/><circle r="${n(r * .82)}" stroke-width="2" stroke-dasharray="10 8"/><text font-size="${n(r)}" text-anchor="middle" dominant-baseline="central" opacity=".55">${icono}</text></g>`;
+  for (const [x, y] of [[58, 58], [W - 58, 58], [58, H - 58], [W - 58, H - 58]]) {
+    alto += obj(grandes[0], x, y, 2);
+    for (let i = 0; i < 4; i++) alto += obj(uno(chicos), x + (azar() - .5) * 130, y + (azar() - .5) * 110, .55 + azar() * .3);
+  }
+  for (let i = 0; i < W * H / 9000; i++)
+    alto += `<text x="${n(azar() * W)}" y="${n(azar() * H)}" font-size="${n(9 + azar() * 10)}" opacity="${(.3 + azar() * .4).toFixed(2)}">${azar() < .5 ? p1 : p2}</text>`;
+  alto += `<rect width="${W}" height="${H}" fill="url(#vineta)"/>`;
+  const grad = (id, c, a, b) => `<radialGradient id="${id}"><stop offset="${a}" stop-color="${c}" stop-opacity="${id === "vineta" ? 0 : b}"/><stop offset="1" stop-color="${c}" stop-opacity="${id === "vineta" ? b : 0}"/></radialGradient>`;
+  return { bajo: `<defs>${grad("luz", "#fff", 0, .16)}${grad("sombra", "#000", 0, .24)}${grad("vineta", "#05070a", .55, .6)}</defs>${bajo}`, alto };
+}
 function dibujoDecorado(tema) {
   const [forma, tinta, borde, sueltos] = ESTILO_ZONA[tema], grandes = borde.split(" "), chicos = sueltos.split(" ");
   let s = [...(tema + estado.tabAct)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) || 1;
@@ -26097,9 +26215,9 @@ function dibujoDecorado(tema) {
   }
   for (let y = 1; y < FILAS - 1; y += 3) for (let x = 1; x < COLUMNAS - 1; x += 3) if (azar() < .85)
     poner(uno(chicos), Math.min(COLUMNAS - 2, x + Math.floor(azar() * 3)), Math.min(FILAS - 2, y + Math.floor(azar() * 3)), .74 + azar() * .18);
-  const W = COLUMNAS * 40, H = FILAS * 40;
+  const W = COLUMNAS * 40, H = FILAS * 40, amb = ambientar(tema, azar, grandes, chicos, usados);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><path id="trazo" d="${SUELO_ZONA[forma]}" fill="none" stroke="${tinta}" stroke-width="${forma === "motas" ? 3 : 1.6}" stroke-linecap="round" stroke-linejoin="round"/>${[...usados].map(id => `<g id="${id}">${DECO_OBJ[id]}</g>`).join("")}</defs>`
-    + `<g opacity=".36">${trazos}</g>${[...puestos.values()].join("")}</svg>`;
+    + `${amb.bajo}<g opacity=".36">${trazos}</g>${[...puestos.values()].join("")}${amb.alto}</svg>`;
 }
 var decoradoPuesto = null;                                  // lo que hay pintado ahora
 function pintarDecorado() {
@@ -27687,11 +27805,12 @@ function dpGenerarMapaCPU(game) {
   const floor = Math.max(1, Math.floor(Number(game.floor) || 1));
   const vertical = dpLadoVertical(game), largo = vertical ? FILAS : COLUMNAS, margen = dpFondoSalida(largo);
   const mapa = dpPlanificarSegunLado(game, {
-    tema: game.zona ? game.zona.tema : "pradera", densidad: Math.min(1.3, 0.6 + floor * 0.04 + (game.zona?.peligro === 2 ? .2 : 0)), simetria: "h", suave: floor <= 3, relieve: floor > 3,
+    tema: game.zona ? game.zona.tema : "pradera", densidad: Math.min(.8, 0.3 + floor * 0.04 + (game.zona?.peligro === 2 ? .2 : 0)), simetria: "h", suave: floor <= 3, relieve: floor > 3,
     ocupada: (x, y) => (vertical ? y : x) < margen || (vertical ? y : x) >= largo - margen || !!T[`${x},${y}`] || estado.paredes.includes(`${x},${y}`) ||
       !!estado.altitudes[`${x},${y}`] || ocupadaPorCriatura(x, y)
   });
   marcarZona(game.zona ? game.zona.tema : "pradera");
+  rgTrazado(game, mapa, vertical);
   Object.assign(T, mapa.terrenos);
   Object.assign(estado.altitudes, mapa.altitudes);
   estado.paredes.push(...mapa.paredes);
