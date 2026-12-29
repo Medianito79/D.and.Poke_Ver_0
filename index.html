@@ -12235,6 +12235,8 @@ function fxFotograma(ms) {
   if (!FX.lista.length || !FX.lienzo.isConnected) return;
   if (fxQuieto()) return fxPintar(7.3);
   FX.raf = requestAnimationFrame(fxFotograma);
+  if (ms - (FX.ult || 0) < 32) return;
+  FX.ult = ms;
   if ($("ficha").open) return;                             // la ficha tapa el tablero
   if (ms - FX.ultimo < (ligero() ? 100 : fps30() ? 66 : 33)) return;   // clima: 15 veces por segundo (30 en modo 60 FPS, 10 si el equipo va justo)
   FX.ultimo = ms; fxPintar(ms / 1000 * velAnim());
@@ -12790,7 +12792,7 @@ function rgFocosSvg() {
   const m = RG_MEC[rgTema()]; if (!m) return "";
   const c = rgFocos();
   return c.map(k => { const [x, y] = k.split(",").map(Number), px = x * CASILLA, py = y * CASILLA;
-    return `<rect x="${px + 3}" y="${py + 3}" width="${CASILLA - 6}" height="${CASILLA - 6}" rx="9" fill="${m[4]}" fill-opacity=".28" stroke="${m[4]}" stroke-width="2"><animate attributeName="fill-opacity" values=".14;.38;.14" dur="3s" repeatCount="indefinite"/></rect><text x="${px + CASILLA / 2}" y="${py + CASILLA / 2}" font-size="${CASILLA * .45}" opacity=".75" style="text-anchor:middle;dominant-baseline:central">${m[3]}</text>`; }).join("");
+    return `<rect x="${px + 3}" y="${py + 3}" width="${CASILLA - 6}" height="${CASILLA - 6}" rx="9" fill="${m[4]}" fill-opacity=".28" stroke="${m[4]}" stroke-width="2"></rect><text x="${px + CASILLA / 2}" y="${py + CASILLA / 2}" font-size="${CASILLA * .45}" opacity=".75" style="text-anchor:middle;dominant-baseline:central">${m[3]}</text>`; }).join("");
 }
 // #endregion
 function danoZonas(t) {
@@ -26220,6 +26222,25 @@ function dibujoDecorado(tema) {
     + `${amb.bajo}<g opacity=".36">${trazos}</g>${[...puestos.values()].join("")}${amb.alto}</svg>`;
 }
 var decoradoPuesto = null;                                  // lo que hay pintado ahora
+// El decorado se convierte una vez en imagen plana: el navegador no vuelve a dibujar el SVG al mover o ampliar.
+var decoradoBlob = "";
+function fijarDecorado(el, url, firma) {
+  el.style.setProperty("--deco", `url("${url}")`);
+  const img = new Image();
+  img.onload = () => {
+    if (firma !== decoradoPuesto) return;
+    const k = Math.min(1.5, 2400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => {
+      if (!b || firma !== decoradoPuesto) return;
+      const viejo = decoradoBlob; decoradoBlob = URL.createObjectURL(b);
+      el.style.setProperty("--deco", `url("${decoradoBlob}")`);
+      if (viejo) URL.revokeObjectURL(viejo);
+    });
+  };
+  img.src = url;
+}
 function pintarDecorado() {
   const tema = DECO_ZONA[estado.decorado] ? estado.decorado : "";
   document.querySelectorAll("#decorLugares button").forEach(b => { b.setAttribute("aria-pressed", String(b.dataset.lugar === tema)); b.disabled = soloLectura(); });
@@ -26232,7 +26253,7 @@ function pintarDecorado() {
     return;
   }
   $("visor").style.background = `radial-gradient(ellipse at 50% 40%, color-mix(in srgb, ${d[0]} 55%, #10151c), #0b0f14)`;
-  el.style.setProperty("--deco", `url("data:image/svg+xml,${encodeURIComponent(dibujoDecorado(tema))}")`);
+  fijarDecorado(el, "data:image/svg+xml," + encodeURIComponent(dibujoDecorado(tema)), firma);
   el.style.setProperty("--dw", COLUMNAS); el.style.setProperty("--dh", FILAS);
   el.style.setProperty("--losa-zona", ESTILO_ZONA[tema][4] ? "var(--losa)" : "none");   // solo los lugares construidos tienen baldosas
   el.style.setProperty("--zona", d[0]);
