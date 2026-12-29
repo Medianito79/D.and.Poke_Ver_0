@@ -4078,6 +4078,7 @@ body.sin-anim #pestanas button{transition:none}
 <button type="button" data-modo="btnModoDoble" style="--c:#e3350d"><i aria-hidden="true">🎮</i><span><b>Combate contra CPU</b><small>Monta tu equipo y pelea</small></span></button>
 <button type="button" data-modo="btnModoRoguelike" style="--c:#8b5cf6"><i aria-hidden="true">🧭</i><span><b>Nueva aventura roguelike</b><small>Sube niveles, consigue reliquias y vence jefes</small></span></button>
 <button type="button" data-modo="btnModoRogueCargar" style="--c:#c2557a"><i aria-hidden="true">📂</i><span><b>Cargar aventura</b><small>Sigue una partida guardada o abre un archivo</small></span></button>
+<button type="button" data-modo="btnGuiaRogue" style="--c:#c6a960"><i aria-hidden="true">📖</i><span><b>Guía roguelike</b><small>Jefes vistos, zonas, objetos y mejoras</small></span></button>
 <button type="button" data-modo="btnModoMazmorra" style="--c:#d9911a"><i aria-hidden="true">🗝️</i><span><b>Mazmorra misteriosa</b><small>Explora piso a piso</small></span></button>
 <button type="button" data-modo="coop" style="--c:#1597b8"><i aria-hidden="true">🔗</i><span><b>Partida cooperativa</b><small>Juega con más gente</small></span></button>
 </nav>
@@ -4179,7 +4180,7 @@ body.sin-anim #pestanas button{transition:none}
     <button role="tab" data-p="guardado" data-ic="💾">Guardado</button>
     <button role="tab" data-p="master" data-ic="🎲">Máster</button>
   </nav>
-  <div id="filaSalir"><button type="button" id="btnRogueSaveSettings" hidden>💾 Guardar partida</button><button type="button" id="btnRogueFile" hidden>📤 Guardar en archivo</button><button type="button" id="btnRogueAbandonar" data-rg-abandonar hidden>🏳️ Abandonar run</button><button id="dpExit" type="button" hidden>Salir del combate</button></div>
+  <div id="filaSalir"><button type="button" id="btnRogueSaveSettings" hidden>💾 Guardar partida</button><button type="button" id="btnRogueFile" hidden>📤 Guardar en archivo</button><button type="button" id="btnRogueGuia">📖 Guía</button><button type="button" id="btnRogueAbandonar" data-rg-abandonar hidden>🏳️ Abandonar run</button><button id="dpExit" type="button" hidden>Salir del combate</button></div>
   <div class="pestana" data-p="master" hidden><section id="masterRaiz"></section><div id="filaReglasExp" data-solo-anfitrion><h3 class="sub">Movimiento en exploración</h3>
     <div class="fila"><label for="rxPasos" style="flex:1">Casillas por ficha</label><input type="number" id="rxPasos" min="1" max="99" step="1" style="width:76px;flex:none"></div>
     <div class="fila"><label for="rxRecarga" style="flex:1">Tiempo de recarga (segundos)</label><input type="number" id="rxRecarga" min="0" max="600" step="0.5" style="width:76px;flex:none"></div>
@@ -4202,6 +4203,11 @@ body.sin-anim #pestanas button{transition:none}
         <button id="btnModoRogueCargar" class="dp-mode-card rogue" type="button" data-solo-anfitrion>
           <span class="dp-mode-icon" aria-hidden="true">📂</span>
           <span class="dp-mode-copy"><strong>Cargar aventura roguelike</strong></span>
+          <span class="dp-mode-arrow" aria-hidden="true">›</span>
+        </button>
+        <button id="btnGuiaRogue" class="dp-mode-card rogue" type="button">
+          <span class="dp-mode-icon" aria-hidden="true">📖</span>
+          <span class="dp-mode-copy"><strong>Guía del roguelike</strong></span>
           <span class="dp-mode-arrow" aria-hidden="true">›</span>
         </button>
         <button id="btnModoMazmorra" class="dp-mode-card rogue" type="button">
@@ -5573,7 +5579,7 @@ const CRIT_POR_GENERACION = {
     { "n":"Litleo"                , "dex": 667, "g":"Pokémon", "s":[ 62, 50, 58, 73, 54, 72], "t":["Normal","Fuego"]       , "anc":1 },
     { "n":"Pyroar"                , "dex": 668, "g":"Pokémon", "s":[ 86, 68, 72,109, 66,106], "t":["Normal","Fuego"]       , "anc":2 },
     { "n":"M.Pyroar"              , "dex": 668, "g":"Pokémon", "s":[ 86, 88, 92,129, 86,126], "t":["Normal","Fuego"]       , "anc":3 },
-    { "n":"Flabébé"               , "dex": 699, "g":"Pokémon", "s":[ 44, 38, 39, 61, 79, 42], "t":["Hada",""]              , "anc":1 },
+    { "n":"Flabébé"               , "dex": 669, "g":"Pokémon", "s":[ 44, 38, 39, 61, 79, 42], "t":["Hada",""]              , "anc":1 },
     { "n":"Floette"               , "dex": 670, "g":"Pokémon", "s":[ 54, 45, 47, 75, 98, 52], "t":["Hada",""]              , "anc":1 },
     { "n":"Floette.Ex"            , "dex": 670, "g":"Pokémon", "s":[ 74, 65, 67,125,128, 92], "t":["Hada",""]              , "anc":1 },
     { "n":"M.Floette"             , "dex": 670, "g":"Pokémon", "s":[ 74, 85, 87,155,148,102], "t":["Hada",""]              , "anc":2 },
@@ -16492,7 +16498,7 @@ function finTurnoSinAvisos(att, forzar = false, hecho = "atacado") { // gasta un
 function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = null) { // n negativo = curar
   const t = buscar(id);
   if (!t || isNaN(n) || (n < 0 && t.vida <= 0)) return;
-  if (n > 0 && t.rgInmune && !forzarDebilitamiento) { log(`🔮 ${esc(t.nombre)} es invulnerable mientras queden cristales.`, true); return; }
+  if (n > 0 && t.rgInmune && !forzarDebilitamiento) { log(`🔮 ${esc(t.nombre)} es invulnerable ahora mismo.`, true); return; }
   const antes = t.vida, antesFases = { actual: vidaTotalFase(t), max: vidaMaxFase(t), barras: capturarBarrasFase(t) };
   let absorbido = 0;
   if (n > 0) {                                               // cada golpe daña una sola barra
@@ -16509,6 +16515,9 @@ function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = n
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && espT(t, "aguante") && (t.spAguante || 0) < 3) { t.spAguante = (t.spAguante || 0) + 1; t.vida = 1; log(`✨ ${esc(t.nombre)} usa Resistencia legendaria (${t.spAguante}/3).`, true); }
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && (conHab(t, "robot") || habAct(t) === "robustez") && !t.habUsada) { t.habUsada = true; t.vida = 1; log(`🔰 ${esc(t.nombre)} (${esc(habAct(t) === "robustez" ? habNombre(t) : "Robot")}) sobrevive con 1 de vida.`, true); }
   if (t.vida === 0 && n > 0 && t.rgVidas > 0) dpRogueNuevaFase(t);
+  if (t.vida === 0 && n > 0 && t.rgTesoro && estado.dpGame) { estado.dpGame.monedas = (estado.dpGame.monedas || 0) + 2 * t.rgTesoro; log(`🪙 Recuperas ${2 * t.rgTesoro} monedas.`, true); delete t.rgTesoro; }
+  if (t.vida === 0 && n > 0 && t.rgIlusion) { delete t.rgIlusion; log("🎭 ¡Era una ilusión!", true); estado.tokens.filter(o => o.dpGameId === t.dpGameId && !o.dpCpu && o.vida > 0 && dpRogueDist(t, o) <= 1).forEach(o => perderVida(o, Math.ceil(o.vidaMax * 0.15), "la ilusión")); }
+  if (t.vida === 0 && n > 0 && t.rgDestino) { delete t.rgDestino; log("👻 <b>¡Mismo Destino!</b>", true); estado.tokens.filter(o => o.dpGameId === t.dpGameId && !o.dpCpu && o.vida > 0 && dpRogueDist(t, o) <= 2).forEach(o => perderVida(o, Math.ceil(o.vidaMax * 0.3), "Mismo Destino")); }
   const danoReal = Math.max(0, antes - t.vida);
   if (origenId != null && origenId !== id && danoReal > 0) {
     t.danoVenganza ||= [];
@@ -23876,7 +23885,9 @@ function habMult(att, m, t, mt) {                      // multiplicador de daño
     if (d === "sal purificadora" && es("fantasma")) x(0.5, `${n}: fantasma −50%`);
   }
   if (estado.tokens.some(o => o.vida > 0 && o.id !== t.id && mismoBando(o, t) && habAct(o) === "compiescolta" && distPies(t, o) <= 15)) x(0.8, "Compiescolta: aliado a ≤15 pies −20%");
-  if (t.rgInmune) x(0, "Protegido por sus cristales");
+  if (t.rgInmune) x(0, "Invulnerable");
+  if (t.rgBarrera && c === t.rgBarrera) x(0.25, "Barrera psíquica: −75%");
+  if (att.rgLento) x(0.5, "Inicio Lento: −50%");
   if (espT(t, "armadura")) x(0.5, "Blindado: −50%");
   if (espT(t, "vulnerable")) x(1.5, "Vulnerable: +50%");
   if (espT(t, "cristal") && mt > 1) x(0.5, "Coraza de cristal: −50%");
@@ -25605,6 +25616,18 @@ $("btnMapaReset").onclick = () => setMapa(0, 0);
 // --- Mapa automático (lo usan el editor de tableros y el modo Rogue) ---
 // Cada escenario: parches = terrenos en manchas · muros = obstáculos · rio = franja que cruza el mapa con puentes
 const MAPA_TEMAS = {
+  luna:     { nombre: "🌙 Noche de luna",  parches: ["niebla", "santuario", "hierba"], muros: 0.6 },
+  fundicion: { nombre: "🏭 Fundición",     parches: ["lava", "trampaOculta", "runaDefensa"], muros: 1.4 },
+  isla:     { nombre: "🏝️ Isla tropical",  parches: ["arena", "hierba", "agua"], muros: 0.4 },
+  lago:     { nombre: "💠 Lago cristalino", parches: ["agua", "hielo", "santuario"], muros: 0.5 },
+  feria:    { nombre: "🎪 Feria",   parches: ["santuario", "runaAtaque", "trampaOculta"], muros: 0.8 },
+  sabana:   { nombre: "🦁 Sabana",  parches: ["hierba", "arena", "hierba"], muros: 0.3 },
+  arrecife: { nombre: "🪸 Arrecife", parches: ["agua", "agua", "arena"], muros: 0.7 },
+  tormenta: { nombre: "⛈️ Cumbre tormentosa", parches: ["electrica", "hueco", "niebla"], muros: 0.9 },
+  jungla:   { nombre: "🌴 Selva",       parches: ["hierba", "hierba", "zarzas", "barro", "agua"], muros: 0.6 },
+  laboratorio: { nombre: "🧪 Laboratorio", parches: ["electrica", "trampaOculta", "runaAtaque"], muros: 1.6 },
+  jardin:   { nombre: "🌸 Jardín",      parches: ["hierba", "santuario", "agua"], muros: 0.4 },
+  granja:   { nombre: "🌾 Granja",      parches: ["hierba", "hierba", "barro"], muros: 0.7 },
   pradera:  { nombre: "🌿 Pradera",  parches: ["hierba", "hierba", "hierba", "santuario", "agua"], muros: 0.5 },
   rio:      { nombre: "🌊 Río",      parches: ["hierba", "barro"], muros: 0.4, rio: "agua" },
   cueva:    { nombre: "🪨 Cueva",    parches: ["hueco", "niebla", "trampaOculta"], muros: 2.2 },
@@ -25622,7 +25645,17 @@ const MAPA_TEMAS = {
   templo:   { nombre: "🔮 Templo psíquico", parches: ["santuario", "niebla", "trampolin", "manantial", "runaDefensa"], muros: 0.3 },
   ciudad:   { nombre: "🏙️ Ciudad",   parches: ["hierba", "veneno", "agua"], muros: 0.2 },
   mina:     { nombre: "⛏️ Mina",     parches: ["barro", "hueco", "trampaOculta", "arena"], muros: 1.4 },
-  cielo:    { nombre: "☁️ Cumbre celeste", parches: ["niebla", "hielo", "trampolin"], muros: 0.3 }
+  cielo:    { nombre: "☁️ Cumbre celeste", parches: ["niebla", "hielo", "trampolin"], muros: 0.3 },
+  ultraespacio: { nombre: "🌌 Ultraespacio", parches: ["niebla", "trampolin", "veneno"], muros: 0.4 },
+  areacero: { nombre: "🦕 Área Cero", parches: ["hierba", "santuario", "runaAtaque"], muros: 0.8 },
+  abismo:   { nombre: "🫧 Fosa abisal", parches: ["agua", "agua", "niebla"], muros: 0.4 },
+  funesto:  { nombre: "🏺 Santuario funesto", parches: ["trampaOculta", "niebla", "runaDefensa"], muros: 0.6 },
+  museo:    { nombre: "🦴 Museo fósil", parches: ["arena", "hielo", "trampaOculta"], muros: 1.2 },
+  castillo: { nombre: "🏰 Castillo real", parches: ["runaAtaque", "runaDefensa", "santuario"], muros: 1.5 },
+  galeon:   { nombre: "⚓ Galeón hundido", parches: ["agua", "agua", "barro", "niebla"], muros: 0.9 },
+  observatorio: { nombre: "🔭 Observatorio", parches: ["trampolin", "santuario", "electrica"], muros: 0.7 },
+  ninja:    { nombre: "🥷 Aldea ninja", parches: ["hierba", "zarzas", "veneno", "niebla"], muros: 1 },
+  pasteleria: { nombre: "🍰 Pastelería", parches: ["santuario", "barro", "manantial"], muros: 0.6 }
 };
 
 // Reparto de la simetría «al azar»: [simetría, peso]. Los pesos suman 100; "" = asimétrico.
@@ -25820,11 +25853,15 @@ let mapaAnterior = null;                                    // para «Deshacer g
 const CAPAS_MAPA = ["paredes", "terrenos", "altitudes", "puertas", "trampasTerreno"];
 
 // Decorado de fondo del tablero según la zona del último mapa generado.
-const DECO_ZONA = { pradera: ["#6f9a55", "🌼", "🌱"], rio: ["#5f9478", "🌾", "🐚"], cueva: ["#5b5550", "🪨", "🦇"], volcan: ["#6b3b32", "🔥", "🪨"],
+const DECO_ZONA = { luna: ["#3d4270", "🌙", "✨"], fundicion: ["#6e5348", "⚙️", "🔥"], isla: ["#4f9a72", "🌴", "🍍"], lago: ["#5b8fb0", "💠", "🦢"],
+  feria: ["#7a5a8c", "🎈", "🎪"], sabana: ["#b59a58", "🌾", "🌳"], arrecife: ["#3f8f9a", "🪸", "🐚"], tormenta: ["#545c73", "⚡", "☁️"],
+  jungla: ["#2f6b3f", "🌴", "🍃"], laboratorio: ["#6d7f8c", "🧪", "⚙️"], jardin: ["#8fae6a", "🌸", "🦋"], granja: ["#a89250", "🌾", "🐄"],
+  pradera: ["#6f9a55", "🌼", "🌱"], rio: ["#5f9478", "🌾", "🐚"], cueva: ["#5b5550", "🪨", "🦇"], volcan: ["#6b3b32", "🔥", "🪨"],
   nevado: ["#b9cfdc", "❄️", "🌲"], pantano: ["#55603f", "🍄", "🪷"], desierto: ["#cfa968", "🌵", "🦴"], ruinas: ["#77746c", "🏺", "🕸️"],
   bosque: ["#3f6b3a", "🌲", "🍄"], playa: ["#d8c07e", "🌴", "🐚"], montana: ["#8a7a66", "⛰️", "🪨"], central: ["#5a5f6e", "⚡", "🔩"],
   cementerio: ["#4b4a5c", "🪦", "🦇"], dojo: ["#a07c52", "🏮", "🥋"], templo: ["#6c5a93", "🔮", "🕯️"], ciudad: ["#6f747c", "🏢", "🚧"],
-  mina: ["#6b5844", "⛏️", "💎"], cielo: ["#8fb4de", "☁️", "🪶"] };
+  mina: ["#6b5844", "⛏️", "💎"], cielo: ["#8fb4de", "☁️", "🪶"], ultraespacio: ["#3a2a6b", "🌌", "🪼"], areacero: ["#4f7f78", "💎", "🦕"], abismo: ["#1d3b5c", "🫧", "🐚"], funesto: ["#5c3b3b", "🏺", "📿"], museo: ["#8d7d62", "🦴", "🏛️"],
+  castillo: ["#5d6585", "🏰", "⚔️"], galeon: ["#2f5566", "⚓", "🛟"], observatorio: ["#2b3566", "🔭", "⭐"], ninja: ["#3d5240", "🥷", "🎋"], pasteleria: ["#c98aa0", "🍰", "🧁"] };
 // Objetos de decorado: cada uno ocupa una casilla (40 × 40) y es solo dibujo, no cuenta para las reglas.
 const DECO_OBJ = (() => {
   const P = (d, f, m = "") => `<path d="${d}" fill="${f}" ${m}/>`, L = (d, c, w = 2, m = "") => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${m}/>`;
@@ -25893,6 +25930,18 @@ const ESTILO_ZONA = {
   pantano: ["olas", "#1d2610", "juncos tronco juncos arbusto", "nenufar seta mata calavera"],
   desierto: ["dunas", "#8a622d", "cactus rocaArena cactus", "hueso mataSeca calavera piedras"],
   ruinas: ["losas", "#3a382f", "columna columna arbusto roca", "vasija piedras mata telarana", true],
+  jungla: ["matas", "#0d2a14", "palmera arbol palmera arbol", "mata arbusto seta flores"],
+  laboratorio: ["chispas", "#9ff0ff", "bateria farola columna", "cable alcantarilla cable", true],
+  jardin: ["matas", "#3d6b2a", "arbol arbusto arbol", "flores flores mata"],
+  granja: ["matas", "#5c4a1c", "arbol arbusto arbolOtono", "mata flores vasija"],
+  feria: ["motas", "#ffe0f5", "farola banco farola", "vasija velas flores", true],
+  sabana: ["matas", "#6b5320", "arbolOtono roca arbolOtono", "mata hueso piedras"],
+  arrecife: ["motas", "#bfe9ff", "rocaArena roca rocaArena", "concha estrella cristales"],
+  tormenta: ["grietas", "#1c2233", "roca roca nube", "piedras cristales nube"],
+  luna: ["motas", "#e8e4ff", "arbol columna arbol", "flores orbe seta", true],
+  fundicion: ["grietas", "#2a140c", "rocaOscura vagoneta farol", "vias piedras cristales"],
+  isla: ["matas", "#1f5a3a", "palmera arbol palmera", "concha flores estrella"],
+  lago: ["motas", "#dff4ff", "roca pino roca", "cristales concha piedras"],
   bosque: ["matas", "#12300f", "arbol pino arbolOtono pino arbol", "seta tronco mata arbusto flores"],
   playa: ["dunas", "#a8843f", "palmera palmera rocaArena", "concha estrella concha piedras"],
   montana: ["grietas", "#3b3227", "pino roca roca pino", "piedras mata roca floresRojas"],
@@ -25902,7 +25951,17 @@ const ESTILO_ZONA = {
   templo: ["losas", "#e9c8ff", "columna orbe columna velas", "runa gemas velas", true],
   ciudad: ["losas", "#22252a", "farola arbol banco farola", "alcantarilla banco arbusto", true],
   mina: ["grietas", "#1f150c", "rocaOscura vagoneta gemas rocaOscura", "vias piedras cristales farol"],
-  cielo: ["motas", "#fff", "nube columna nube nube", "pluma nube gemas flores"]
+  cielo: ["motas", "#fff", "nube columna nube nube", "pluma nube gemas flores"],
+  ultraespacio: ["motas", "#e9c8ff", "columna orbe gemas columna", "gemas runa cristales", true],
+  areacero: ["grietas", "#1f2f2b", "pino roca gemas pino", "cristales mata piedras floresRojas"],
+  abismo: ["motas", "#bfe9ff", "rocaOscura roca columna roca", "piedras cristales hueso"],
+  funesto: ["losas", "#2a1515", "columna farol lapida columna", "vasija velas runa calavera", true],
+  museo: ["losas", "#4a3f2c", "columna roca columna", "hueso calavera concha vasija", true],
+  castillo: ["losas", "#1f2440", "columna farol columna banco", "velas vasija runa", true],
+  galeon: ["tablas", "#0f2630", "juncos farol roca", "concha estrella hueso vasija"],
+  observatorio: ["motas", "#dfe6ff", "columna farola gemas columna", "orbe runa cristales"],
+  ninja: ["tablas", "#1d2b1a", "bambu farol bambu arbol", "velas vasija mata"],
+  pasteleria: ["motas", "#fff0f5", "arbusto seta arbol", "flores seta floresRojas"]
 };
 // Reparte el decorado casilla a casilla: grande en el borde, detalles sueltos dentro. Siempre igual para el mismo tablero.
 function dibujoDecorado(tema) {
@@ -27438,10 +27497,10 @@ function dpRogueMoveset(ci, level, maxMoves = 6, floor = 1) {
   while (elegidos.length < limite && elegir(moves, puntuacionAtaque)) {}
   return elegidos.slice(0, limite).map(m => m.n);
 }
-function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, fuerza = null) {
-  ci = dpRogueEvolvedSpecies(ci, level);
+function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, fuerza = null, fijo = false) {
+  if (!fijo) ci = dpRogueEvolvedSpecies(ci, level);   // fijo: el Pokémon exacto, sin evolucionar
   const c = CRIT[ci], disponibles = dpMoveList(ci);
-  if (!c || disponibles.length < 6) return null;
+  if (!c || disponibles.length < (fijo ? 1 : 6)) return null;   // Cosmog y compañía tienen muy pocos movimientos
   const learned = dpRogueMoveset(ci, level, maxMoves, floor);
   const mon = { ...dpDefaultMon(), ci, level, nat: debil ? "Fuerte" : NAT_AZAR[dpRand(NAT_AZAR.length)],
     iv: Array(6).fill(debil ? 5 : 0), ev: Array(6).fill(0), mv: [...learned, ...Array(Math.max(0, 6 - learned.length)).fill("")].slice(0, 6), tipos: c.t.filter(Boolean) };
@@ -27589,6 +27648,7 @@ function dpRoguePickStarter() {
   const ficha = (attr, on, texto, ayuda) => `<button type="button" ${attr} aria-pressed="${on}" title="${esc(ayuda || "")}">${texto}</button>`;
   $("dpBody").innerHTML = `<section class="rg rg-ini"><header class="rgx-hero"><h3>Nueva aventura</h3><p><span>🏆 Récord: nivel ${dpRogueRecord()}</span><span>👥 Equipo de ${N}</span></p></header>
     <button type="button" class="rg-perm-abrir" data-rg-perm><b>🌟 Mejoras permanentes</b><span>${dpRogueMeta().puntos} puntos</span></button>
+    <button type="button" data-rg-guia>📖 Guía: jefes, zonas, objetos y mejoras</button>
     <details class="rg-modos"${dpRogueModosAbierto ? " open" : ""}><summary><b>⚙️ Modalidades</b><span>${esc(dpRogueResumenModos(m))}</span></summary>
       <div class="rg-modos-fila"><h5>Combate</h5><div>${DP_ROGUE_FORMATOS.map(n => ficha(`data-m-formato="${n}"`, n === N, `${n} vs ${n}`)).join("")}</div></div>
       <div class="rg-modos-fila"><h5>IA rival</h5><div>${DP_ROGUE_IAS.map(([k, n, d]) => ficha(`data-m-ia="${k}"`, k === m.dificultad, n, d)).join("")}</div><small>${DP_ROGUE_IAS.find(x => x[0] === m.dificultad)[2]} En los niveles 1–6 la CPU juega más suave.</small></div>
@@ -27688,7 +27748,82 @@ function dpRoguePickStarter() {
   if (!$("dpDialog").open) $("dpDialog").showModal();
   $("dpBody").scrollTop = 0;
 }
+const DP_ZONA_TEMAS = {                                // Pokémon propios de la temática de cada zona (nº de Pokédex)
+  luna: { lema: "Bajo la luna llena", dex: [35,39,92,163,173,197,198,200,302,353,425,517,570,574,607,677,708,755] },
+  fundicion: { lema: "Hornos y metal", dex: [81,95,126,208,227,304,374,436,524,599,632,636,776,837,850,878,884,957] },
+  isla: { lema: "Sol, fruta y marea", dex: [102,114,194,272,278,357,422,441,731,734,741,746,761,764,767,771,840,928] },
+  lago: { lema: "Aguas de los guardianes", dex: [54,79,129,147,183,194,270,283,339,349,418,535,580,592,816,845,973,977] },
+  feria: { lema: "Luces y espectáculo", dex: [25,35,39,96,122,124,174,235,300,327,351,425,441,572,574,667,676,684,702,778,856,868] },
+  sabana: { lema: "Llanuras salvajes", dex: [58,77,84,111,115,128,203,228,231,234,449,522,551,667,744,749,878,955] },
+  arrecife: { lema: "Coral y corrientes", dex: [90,116,120,170,183,222,349,366,369,370,455,592,594,688,690,692,747,771,779] },
+  tormenta: { lema: "Rayos sobre las cimas", dex: [25,133,179,239,278,309,333,403,417,587,627,714,737,921,938,940] },
+  jungla: { lema: "Selva profunda", dex: [1,2,3,43,44,45,56,57,69,70,71,102,103,114,182,190,357,424,465,511,512,513,514,515,516,650,651,652,722,723,724,753,754,810,811,812,893,979] },
+  laboratorio: { lema: "Experimentos sueltos", dex: [81,82,88,89,100,101,109,110,132,137,233,462,474,568,569,599,600,601,622,623,649,772,773,774,848,849,894] },
+  jardin: { lema: "Flores y polen", dex: [10,11,12,187,188,189,313,314,315,406,407,415,416,420,421,492,546,547,548,549,669,670,671,682,683,684,685,741,742,743,761,762,763,801,829,830,868,869] },
+  granja: { lema: "Corrales y cosechas", dex: [77,78,84,85,128,179,180,181,241,506,507,508,626,659,660,672,673,749,750,819,820,831,832,896,897,898,915,916,924,925,928,929,930] },
+  pradera: { lema: "Rutas de inicio", dex: [16,19,52,133,161,163,206,234,263,300,403,427,661] },
+  rio: { lema: "Ríos y cañas de pescar", dex: [54,60,79,118,129,183,194,270,283,298,339,341,418,550,580,845,846,973] },
+  cueva: { lema: "Oscuridad de las cuevas", dex: [27,35,41,50,66,74,95,104,293,296,304,524,527,529,610,703] },
+  volcan: { lema: "Monte Ascuas", dex: [4,37,58,126,218,228,322,324,390,498,554,607,631,636,757,850] },
+  nevado: { lema: "Montaña nevada", dex: [86,124,215,220,225,361,363,459,582,613,615,712,872,875,974,996] },
+  pantano: { lema: "Ciénaga venenosa", dex: [23,48,167,194,316,336,453,451,590,616,618,704,747] },
+  desierto: { lema: "Arenas y oasis", dex: [27,104,111,231,328,331,343,449,551,557,562,694,843,951] },
+  ruinas: { lema: "Reliquias antiguas", dex: [92,177,200,201,343,353,355,436,442,561,562,679,854,999] },
+  bosque: { lema: "Bosque de los bichos", dex: [13,25,46,165,285,540,585,664,708,755] },
+  playa: { lema: "Costa y mareas", dex: [72,90,98,116,120,170,222,278,366,369,422,456,592,686,767,769] },
+  montana: { lema: "Cumbres y dragones", dex: [66,74,95,111,142,207,246,371,443,633,714,782,885,996] },
+  central: { lema: "Central abandonada", dex: [125,172,239,309,417,479,587,595,702,737,940] },
+  cementerio: { lema: "Torre de los espíritus", dex: [92,104,198,200,353,355,425,562,592,607,708,710,778,971] },
+  dojo: { lema: "Artes marciales", dex: [66,106,107,236,296,307,447,532,538,539,559,619,674,701,852] },
+  templo: { lema: "Meditación y sueños", dex: [35,63,96,173,175,177,280,325,358,433,517,574,577,605,856] },
+  ciudad: { lema: "Calles y callejones", dex: [19,52,209,351,431,509,572,633,676,676,827] },
+  mina: { lema: "Vetas y vagonetas", dex: [27,50,74,95,299,304,408,410,524,529,597,696,698,837,932,969] },
+  cielo: { lema: "Sobre las nubes", dex: [16,21,142,149,176,276,278,333,396,519,627,661,701,714,821,962] },
+  ultraespacio: { lema: "Seres de otro mundo", dex: [35,120,337,338,374,605,789,803,785,786,787,788,796,797] },
+  areacero: { lema: "Pasado y futuro", dex: [984,985,986,988,989,990,992,993,994,995,996,997,998] },
+  abismo: { lema: "Las profundidades", dex: [72,90,170,211,223,318,320,366,370,456,592,594,690,692,747,963] },
+  funesto: { lema: "Leyendas malditas", dex: [37,200,215,228,302,355,359,442,607,624,859,935,942,969,971] },
+  museo: { lema: "Fósiles que despiertan", dex: [138,139,140,141,142,345,346,347,348,408,409,410,411,564,565,566,567,696,697,698,699,880,881,882,883] },
+  castillo: { lema: "Armaduras y estandartes", dex: [58,59,303,304,305,306,447,448,624,625,679,680,681,707,884,888,889,935,936,937] },
+  galeon: { lema: "El barco hundido", dex: [72,73,116,117,230,318,319,425,426,592,593,708,709,781,845,854,976] },
+  observatorio: { lema: "Mirando a las estrellas", dex: [35,36,120,121,337,338,374,375,376,436,437,605,606,774,791] },
+  ninja: { lema: "Sombras entre el bambú", dex: [41,42,169,453,454,616,617,656,657,658,757,758,891,892] },
+  pasteleria: { lema: "Todo muy dulce", dex: [173,582,583,584,682,683,684,685,840,841,842,868,869,926,927,1011,1019] }
+};
+// Resto de Pokémon repartidos por zona según su tipo y familia evolutiva.
+const DP_ZONA_EXTRA = {
+  pradera: [252,253,254,387,388,389,412,413,414,556,840,841,842,1011,1019],
+  rio: [145,226,349,350,458,564,565,642,688,689,728,729,730,833,834,960,961,976],
+  cueva: [185,377,438,639,874,950],
+  volcan: [146,155,156,157,240,244,250,255,256,257,643,653,654,655,721,776,813,814,815,909,910,911],
+  nevado: [131,144,238,378,393,394,395,866,883],
+  pantano: [29,30,31,32,33,34,123,127,193,204,205,212,213,214,265,266,267,268,269,290,291,292,401,402,434,435,469,543,544,545,588,589,632,890,900,917,918,919,920,980,1014,1015],
+  desierto: [216,217,383,485,867,901,968],
+  ruinas: [487,677,678,716,720,824,825,826,888,905,953,954,957,958,959],
+  bosque: [152,153,154,191,192,251,273,274,275,455,495,496,497,640,764,906,907,908,946,947,1017],
+  playa: [138,139,245,258,259,260,382,489,501,502,503,535,536,537,645,751,752,882,912,913,914,977],
+  montana: [345,346,347,348,566,567,744,745],
+  central: [227,243,311,312,379,483,522,523,602,603,604,707,736,777,807,808,809,835,836,863,871,878,879,880,881,884,921,922,923,938,939,965,966,1018],
+  cementerio: [781,864,904,944,945,1012,1013,1016,1025],
+  dojo: [143,235,327,335,399,400,441,446,493,531,638,734,735,739,740,759,760,766,802,865,870,889,891,892,903],
+  templo: [122,150,151,202,303,360,385,386,439,480,481,482,488,494,719,800,876,926,927,955,956],
+  ciudad: [39,40,83,108,113,115,174,203,242,287,288,289,352,440,463,486,504,505,648,667,668,765,775,780,877,931,981,1024],
+  mina: [948,949],
+  cielo: [147,148,249,380,381,384,621,641,644,646,718,731,732,733,895,967,978],
+  ultraespacio: [793,794,795,798,799,804,805,806],
+  areacero: [987,991,1005,1006,1007,1008,1009,1010,1020,1021,1022,1023],
+  abismo: [7,8,9,140,141,158,159,160,484,490,647,656,657,658,746,771,779,816,817,818,902],
+  funesto: [261,262,491,570,571,629,630,717,725,726,727,862,1001,1002,1003,1004]
+};
+Object.entries(DP_ZONA_EXTRA).forEach(([k, l]) => DP_ZONA_TEMAS[k].dex.push(...l));
+const DP_ROGUE_LEGENDARIOS = new Set([144,145,146,150,151,243,244,245,249,250,251,377,378,379,380,381,382,383,384,385,386,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,
+  638,639,640,641,642,643,644,645,646,647,648,649,716,717,718,719,720,721,772,773,785,786,787,788,789,790,791,792,800,801,802,807,808,809,888,889,890,891,892,893,894,895,896,897,898,905,
+  1001,1002,1003,1004,1007,1008,1014,1015,1016,1017,1024,1025]);
+function dpRogueDexZona(tema, nivel) {                    // los de la temática y en lo que han evolucionado a este nivel
+  return new Set((DP_ZONA_TEMAS[tema]?.dex || []).flatMap(d => { const s = dpSpeciesByDex.get(d); return s ? [d, CRIT[dpRogueEvolvedSpecies(s.i, nivel)].dex] : []; }));
+}
 function dpRogueWaveTeam(floor, exclude = [], mod = {}) {
+  const tematicos = dpRogueDexZona(mod.tema, Math.min(100, dpRogueCombatLevel(floor) + (mod.nivel || 0)));
   // Curva de los rivales: cantidad, especies, movimientos y entrenamiento suben por separado.
   const cantidad = Math.min(6, (mod.formato || 2) + Math.floor((floor - 1) / 4) + (mod.extra || 0)), nivel = Math.min(100, dpRogueCombatLevel(floor) + (mod.nivel || 0)),
     base = dpRogueStatRange(floor), maxBst = Math.min(base.max, 320 + (floor - 1) * 8),
@@ -27697,15 +27832,17 @@ function dpRogueWaveTeam(floor, exclude = [], mod = {}) {
     fuerza = Math.max(0, Math.min(1, (floor - 3) / 20)), excluidos = new Set(exclude), vistos = new Set(), pool = dpSpecies.filter(({ i }) => {
       const evolucionado = dpSpeciesByDex.get(CRIT[dpRogueEvolvedSpecies(i, nivel)].dex),
         dex = evolucionado && evolucionado.c.dex, bst = evolucionado && evolucionado.c.s.reduce((a, b) => a + b, 0);
-      if (!evolucionado || excluidos.has(dex) || vistos.has(dex) || bst < statRange.min || bst > statRange.max ||
+      if (!evolucionado || excluidos.has(dex) || vistos.has(dex) || (DP_ROGUE_LEGENDARIOS.has(dex) && !tematicos.has(dex)) ||
+          !(tematicos.has(dex) ? bst >= 250 && bst <= statRange.max + 80 : bst >= statRange.min && bst <= statRange.max) ||
           dpMoveList(evolucionado.i).length < 6 || dpRogueAvailableMoves(evolucionado.i, nivel, floor).length < 2) return false;
       vistos.add(dex);
       return true;
     });
   for (let k = pool.length - 1; k > 0; k--) { const r = dpRand(k + 1); [pool[k], pool[r]] = [pool[r], pool[k]]; }
-  if (mod.tipos) {                                              // primero los de los tipos de la zona
-    const es = x => CRIT[dpRogueEvolvedSpecies(x.i, nivel)].t.some(t => mod.tipos.includes(t));
-    pool.sort((a, b) => es(b) - es(a));
+  if (mod.tipos || mod.tema) {                                  // primero los de la temática de la zona; si faltan, los de sus tipos
+    const peso = x => { const c = CRIT[dpRogueEvolvedSpecies(x.i, nivel)];
+      return tematicos.has(c.dex) ? 2 : c.t.some(t => (mod.tipos || []).includes(t)) ? 1 : 0; };
+    pool.sort((a, b) => peso(b) - peso(a));
   }
   return pool.slice(0, cantidad).map(x => dpRogueMon(x.i, nivel, floor <= 4, movimientos, floor, fuerza)).filter(Boolean);
 }
@@ -29000,17 +29137,31 @@ function dpRogueMenu(clave, pestanas) {                    // pestañas de los m
   };
   todas.forEach(([nombre], i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = nombre; b.onclick = () => ver(i); nav.appendChild(b); });
   sec.querySelector(".rg-cartas").before(nav);
+  nav.insertAdjacentHTML("afterend", `<button type="button" data-rg-guia>📖 Guía del roguelike</button>`);
   nav.insertAdjacentHTML("beforebegin", `${game.modos ? `<p><b>⚙️ Modalidades:</b> ${esc(dpRogueResumenModos(game.modos))}</p>` : ""}<p><b>🏺 Reliquias:</b> ${(game.reliquias || []).map(k => `<span title="${esc(DP_ROGUE_RELIQUIAS[k].d)}">${DP_ROGUE_RELIQUIAS[k].n}</span>`).join(" · ") || "todavía ninguna"}</p>`);
   ver(dpRogueVista[clave] || 0);
 }
 const DP_ROGUE_ZONAS = {                                   // cada zona dura 3 niveles
+  luna: ["Hada", "Siniestro", "Psiquico"],
+  fundicion: ["Acero", "Fuego", "Roca"],
+  isla: ["Planta", "Agua", "Hada"],
+  lago: ["Agua", "Psiquico", "Volador"],
+  feria: ["Psiquico", "Normal", "Hada"],
+  sabana: ["Normal", "Tierra", "Fuego"],
+  arrecife: ["Agua", "Roca", "Hada"],
+  tormenta: ["Electrico", "Volador", "Dragon"],
+  jungla: ["Planta", "Lucha", "Veneno"], laboratorio: ["Electrico", "Psiquico", "Normal"],
+  jardin: ["Hada", "Planta", "Bicho"], granja: ["Normal", "Planta", "Fuego"],
   pradera: ["Planta", "Bicho", "Normal"], rio: ["Agua", "Volador", "Electrico"], cueva: ["Roca", "Tierra", "Lucha"],
   volcan: ["Fuego", "Dragon", "Roca"], nevado: ["Hielo", "Agua", "Acero"], pantano: ["Veneno", "Bicho", "Siniestro"],
   desierto: ["Tierra", "Fuego", "Acero"], ruinas: ["Fantasma", "Psiquico", "Hada"],
   bosque: ["Planta", "Bicho", "Hada"], playa: ["Agua", "Tierra", "Volador"], montana: ["Roca", "Volador", "Dragon"],
   central: ["Electrico", "Acero", "Veneno"], cementerio: ["Fantasma", "Siniestro", "Veneno"], dojo: ["Lucha", "Normal", "Acero"],
   templo: ["Psiquico", "Hada", "Fantasma"], ciudad: ["Normal", "Electrico", "Siniestro"], mina: ["Tierra", "Roca", "Acero"],
-  cielo: ["Volador", "Dragon", "Psiquico"]
+  cielo: ["Volador", "Dragon", "Psiquico"], ultraespacio: ["Veneno", "Bicho", "Psiquico"],
+  areacero: ["Dragon", "Lucha", "Tierra"], abismo: ["Agua", "Siniestro", "Fantasma"], funesto: ["Siniestro", "Fuego", "Hielo"],
+  museo: ["Roca", "Dragon", "Hielo"], castillo: ["Acero", "Hada", "Fuego"], galeon: ["Agua", "Fantasma", "Acero"],
+  observatorio: ["Psiquico", "Acero", "Roca"], ninja: ["Siniestro", "Lucha", "Veneno"], pasteleria: ["Hada", "Normal", "Planta"]
 };
 const DP_ROGUE_PELIGRO = [
   { nombre: "Tranquila", clase: "comun", nivel: -1, texto: "Rivales algo más débiles." },
@@ -29038,7 +29189,7 @@ function dpRogueShowZones(piso, zonas, elegir) {
   $("dpSubtitle").textContent = "Elige por dónde seguir.";
   $("dpBody").innerHTML = `<section class="rg">${dpRogueRuta(piso)}<header class="rg-banner"><span>🗺️</span><div><h3>Elige tu próxima zona</h3><p>Recorrerás sus niveles ${piso} a ${piso + 2}.</p></div></header>
     <div class="rg-cartas">${zonas.map((z, i) => { const d = DP_ROGUE_PELIGRO[z.peligro], [icono, ...nombre] = MAPA_TEMAS[z.tema].nombre.split(" ");
-      return `<button type="button" class="rg-carta ${d.clase}" data-dp-zona="${i}" style="--i:${i};--tipo:${COLOR[z.tipos[0]] || "#888"}"><span class="rg-rareza">${d.nombre}</span><span class="rg-icono" aria-hidden="true">${icono}</span><b>${nombre.join(" ")}</b><span class="rg-mov">${dpTiposChips(z.tipos)}</span><span class="rg-chip">Rivales Nv ${nv(piso, z)}–${nv(piso + 2, z)}</span><small>${d.texto}</small><span class="rg-elegir">Ir aquí</span></button>`; }).join("")}</div></section>`;
+      return `<button type="button" class="rg-carta ${d.clase}" data-dp-zona="${i}" style="--i:${i};--tipo:${COLOR[z.tipos[0]] || "#888"}"><span class="rg-rareza">${d.nombre}</span><span class="rg-icono" aria-hidden="true">${icono}</span><b>${nombre.join(" ")}</b><span class="rg-mov">${DP_ZONA_TEMAS[z.tema]?.lema || ""}</span><span class="rg-chip">Rivales Nv ${nv(piso, z)}–${nv(piso + 2, z)}</span><small>${d.texto}</small><span class="rg-elegir">Ir aquí</span></button>`; }).join("")}</div></section>`;
   $("dpBody").querySelectorAll("[data-dp-zona]").forEach(b => b.addEventListener("click", () => elegir(zonas[Number(b.dataset.dpZona)])));
   if (!$("dpDialog").open) $("dpDialog").showModal();
 }
@@ -29439,6 +29590,30 @@ function dpRogueResolveEvent(op, elegidas) {
    Todo el estado vive en game.batalla y en las fichas, así se guarda con la aventura y se sincroniza en multijugador.
    Las mecánicas por ronda las aplica solo el anfitrión (o el jugador en solitario). */
 const DP_JEFES_UNICOS = {
+  cresselia: { n: "Cresselia", dex: 488, ic: "🌙", color: "#f2a6d8", sp: [], d: "Danza Lunar: cada 3 rondas se cura y cura a los suyos. Su Luz Lunar ciega una fila." },
+  marshadow: { n: "Marshadow", dex: 802, ic: "👤", color: "#5b5b6e", sp: [], d: "Robasombra: te quita tus subidas de estadísticas y golpea al más fuerte desde su sombra." },
+  volcanion: { n: "Volcanion", dex: 721, ic: "♨️", color: "#e2603a", sp: [], d: "Chorro de Vapor: cada 3 rondas apunta a una columna y quema a quien alcance." },
+  cobalion: { n: "Cobalion", dex: 638, ic: "🗡️", color: "#5a8fc4", sp: [], d: "Espada Santa sobre el más cercano. Se pone Defensa Férrea una ronda sí y otra no." },
+  ogerpon: { n: "Ogerpon", dex: 1017, ic: "🎭", color: "#4fae5a", sp: [], d: "Cambia de máscara cada 2 rondas (Turquesa, Fuente, Horno, Cimiento) y de tipo, y golpea con su Garrote Liana." },
+  tapukoko: { n: "Tapu Koko", dex: 785, ic: "⚡", color: "#ffd23f", sp: [], d: "Campo Eléctrico: descarga a quien tenga cerca. Ira Natural quita media vida cada 4 rondas." },
+  mesprit: { n: "Mesprit", dex: 481, ic: "💗", color: "#ff8fb8", sp: [], d: "Ser de la emoción: cada 3 rondas confunde y daña a los que estén juntos." },
+  azelf: { n: "Azelf", dex: 482, ic: "💠", color: "#5fb8f0", sp: [], d: "Ser de la voluntad: Maquinación lo potencia y luego lanza Premonición sobre tus posiciones." },
+  victini: { n: "Victini", dex: 494, ic: "✌️", color: "#ff8c42", sp: [], d: "Estrella de la victoria: cada 3 rondas lanza V de Fuego al más cercano y queda potenciado; los suyos se curan." },
+  meloetta: { n: "Meloetta", dex: 648, ic: "🎵", color: "#7fd6a5", sp: [], d: "Alterna Forma Lírica, que duerme con Canto Arcaico, y Forma Danza, que salta sobre el más herido." },
+  entei: { n: "Entei", dex: 244, ic: "🌋", color: "#d9622b", sp: [], d: "Fuego Sagrado quema al más cercano y cada 3 rondas una Erupción cae a su alrededor." },
+  landorus: { n: "Landorus", dex: 645, ic: "🌾", color: "#c98f4a", sp: [], d: "Fertiliza la tierra y cura a los suyos. Cada 3 rondas sacude una fila con Tierra Viva." },
+  suicune: { n: "Suicune", dex: 245, ic: "❄️", color: "#63c5e8", sp: [], d: "Purifica los estados de los suyos y cada 3 rondas lanza Rayo Aurora a una fila." },
+  milotic: { n: "Milotic", dex: 350, ic: "🌊", color: "#e88aa0", sp: [], d: "Usa Recuperación cada 3 rondas y dispara Hidrobomba a una columna." },
+  raikou: { n: "Raikou", dex: 243, ic: "⚡", color: "#f2c230", sp: [], d: "Cada 2 rondas apunta un Trueno a uno de los tuyos; quien lo reciba queda paralizado." },
+  thundurus: { n: "Thundurus", dex: 642, ic: "🌩️", color: "#6a7be8", sp: [], d: "Onda Trueno paraliza a uno cada 3 rondas y vuela junto al más lejano para golpearlo." },
+  zarude: { n: "Zarude", dex: 893, ic: "🐒", color: "#3f9142", sp: [], d: "Látigo Cepa sobre tu Pokémon más herido; cada 3 rondas, Cura Selvática sana y limpia estados a su manada." },
+  venusaur: { n: "Venusaur", dex: 3, ic: "🌺", color: "#4caf7a", sp: ["inamovible"], d: "Planta Drenadoras en uno de los tuyos (cambiadlo para libraros) y cada 3 rondas carga un Rayo Solar sobre una fila." },
+  genesect: { n: "Genesect", dex: 649, ic: "🛰️", color: "#9a7bd0", sp: [], d: "Tecnodisparo: cada 3 rondas carga un ROM y apunta a una columna: salid antes del disparo (35% de PS)." },
+  regieleki: { n: "Regieleki", dex: 894, ic: "🔌", color: "#ffe033", sp: ["inmune"], d: "Electrojaula: atrapa a uno de los tuyos y electrocuta a él y a quien esté pegado." },
+  magearna: { n: "Magearna", dex: 801, ic: "⚙️", color: "#e87a9f", sp: [], d: "Coránima la potencia con cada caída. Cada 3 rondas dispara Cañón Floral a una fila y queda vulnerable." },
+  shaymin: { n: "Shaymin", dex: 492, ic: "💐", color: "#7ed957", sp: ["regenera", "inmune"], d: "Acumula luz y estalla en Fogonazo a su alrededor. A media vida pasa a Forma Cielo." },
+  tauros: { n: "Tauros", dex: 128, ic: "🐂", color: "#b5763b", sp: ["inamovible"], d: "Cada 2 rondas embiste por una fila con Doble Filo y sufre retroceso. A media vida enfurece." },
+  calyrex: { n: "Calyrex", dex: 898, ic: "👑", color: "#6fbf8f", sp: ["regenera"], d: "Drena a tu equipo con Gigadrenado. A media vida monta a Glastrier: escudo y Lanza Glacial." },
   coloso: { n: "Groudon", dex: 383, ic: "🗿", color: "#c98a3c", sp: ["inamovible"],
     d: "Cada 3 rondas acumula energía. En la ronda siguiente, un seísmo quita el 40% de PS a quien siga dentro del círculo rojo. ¡Alejaos!" },
   reina: { n: "Vespiquen", dex: 416, ic: "🥚", color: "#9ccc3c", sp: ["inmune"],
@@ -29446,20 +29621,237 @@ const DP_JEFES_UNICOS = {
   prisma: { n: "Diancie", dex: 719, ic: "🔮", color: "#63d8ff", sp: ["inamovible"],
     d: "Es invulnerable mientras quede algún cristal en pie. Al bajar de media vida, vuelve a levantarlos." },
   fenix: { n: "Ho-oh", dex: 250, ic: "🔥", color: "#ff5a2a", sp: [],
-    d: "Tiene dos vidas. Al caer renace como Siniestro/Fuego, más agresivo." },
+    d: "Ceniza Sagrada: tiene dos vidas. Al caer renace de sus cenizas, más agresivo." },
   verdugo: { n: "Darkrai", dex: 491, ic: "☠️", color: "#9b4dff", sp: ["inamovible"],
-    d: "Sentencia a un Pokémon cada ronda. Si en la siguiente sigue a 5 casillas o menos, pierde el 45% de PS y Darkrai se cura. Aléjalo o cámbialo." },
+    d: "Brecha Negra duerme a uno de los tuyos; Mal Sueño daña a los dormidos y cura a Darkrai." },
   magma: { n: "Heatran", dex: 485, ic: "🌋", color: "#ff8a00", sp: ["inamovible"],
     d: "Cada ronda convierte en lava casillas cercanas a tu equipo." },
   avatar: { n: "Arceus", dex: 493, ic: "🌀", color: "#4dffb0", sp: ["inmune"],
-    d: "Cambia de tipo cada 2 rondas: ajusta tus ataques a su nueva debilidad." }
+    d: "Cambia de tipo cada 2 rondas y lanza su Juicio: columnas de luz marcan el suelo y caen a la ronda siguiente." },
+  mewtwo: { n: "Mewtwo", dex: 150, ic: "🧠", color: "#d46bff", sp: ["inmune"],
+    d: "Su barrera psíquica bloquea el 75% del daño físico o especial, y cambia cada 2 rondas. Empieza bloqueando el físico." },
+  rayquaza: { n: "Rayquaza", dex: 384, ic: "🐉", color: "#2fd36b", sp: ["inamovible"],
+    d: "Cada 3 rondas asciende (invulnerable) y marca una cruz en el mapa. A la ronda siguiente cae y quita un 40% de PS a quien siga en ella." },
+  kyogre: { n: "Kyogre", dex: 382, ic: "🌊", color: "#2f7bff", sp: ["inamovible"],
+    d: "Cada 3 rondas anuncia un maremoto sobre media arena. Cambiad de lado o perderéis un 35% de PS." },
+  giratina: { n: "Giratina", dex: 487, ic: "🕳️", color: "#8a8f99", sp: ["inmune"],
+    d: "Mundo Distorsión: os dispersa y desaparece (invulnerable). A la ronda siguiente emerge junto a tu Pokémon más débil." },
+  dialga: { n: "Dialga", dex: 483, ic: "⏳", color: "#4aa8ff", sp: ["inamovible"],
+    d: "Cada 3 rondas rebobina el tiempo y recupera los PS que tenía 2 rondas antes. Concentrad el daño." },
+  palkia: { n: "Palkia", dex: 484, ic: "🫧", color: "#ff8ad8", sp: ["inamovible"],
+    d: "Cada 2 rondas intercambia su sitio con tu Pokémon más lejano y deja una grieta donde lo suelta: salid antes de que estalle." },
+  jirachi: { n: "Jirachi", dex: 385, ic: "🌠", color: "#ffe14d", sp: ["inmune"],
+    d: "Cada 3 rondas pide un deseo. Quitadle el 15% de sus PS antes de la ronda siguiente o todos los rivales se curarán." },
+  deoxys: { n: "Deoxys", dex: 386, ic: "🧬", color: "#ff6a3d", sp: ["inmune"],
+    d: "Cambia de forma cada 2 rondas: Ataque (pega más), Defensa (recibe la mitad) y Velocidad (salta junto a tu Pokémon más débil)." },
+  zygarde: { n: "Zygarde", dex: 718, ic: "🟢", color: "#7ddc3a", sp: ["inamovible"],
+    d: "Cada 3 rondas aparecen células. Si no las destruís en 2 rondas, las absorbe: se cura y se hace más fuerte." },
+  yveltal: { n: "Yveltal", dex: 717, ic: "🩸", color: "#e0304a", sp: ["inmune"],
+    d: "Ala Mortífera: cada ronda roba PS a todo tu equipo y se cura. No alarguéis el combate." },
+  regigigas: { n: "Regigigas", dex: 486, ic: "⛰️", color: "#f2d9a0", sp: ["inamovible"],
+    d: "Inicio Lento: hace la mitad de daño hasta la ronda 4. Después despierta, potenciado y furioso." },
+  lugia: { n: "Lugia", dex: 249, ic: "🌪️", color: "#c9d6ff", sp: ["inamovible"],
+    d: "Remolino: cada 2 rondas un vendaval empuja a tu equipo 3 casillas lejos de él." },
+  snorlax: { n: "Snorlax", dex: 143, ic: "💤", color: "#5b8fa8", sp: ["inamovible"],
+    d: "Cada 3 rondas usa Descanso: recupera un 15% de PS, pero esa ronda recibe un 50% más de daño. ¡Aprovechadlo!" },
+  necrozma: { n: "Necrozma", dex: 800, ic: "💠", color: "#ffe66d", sp: ["inmune"],
+    d: "Ladrón de luz. Con media vida usa la Ultraexplosión: pasa a Psíquico/Dragón, potenciado, y daña a todo tu equipo." },
+  eternatus: { n: "Eternatus", dex: 890, ic: "☄️", color: "#d0306f", sp: ["inmune"],
+    d: "Cada 3 rondas apunta su Cañón Dinamax a una franja. Con media vida se vuelve Infinito y levanta un gran escudo." },
+  kyurem: { n: "Kyurem", dex: 646, ic: "❄️", color: "#9fe8ff", sp: ["inamovible"],
+    d: "Cada 3 rondas marca placas de hielo bajo tu equipo. Salid antes de la ronda siguiente o perderéis un 35% de PS." },
+  zekrom: { n: "Zekrom", dex: 644, ic: "⚡", color: "#4aa3ff", sp: ["inamovible"],
+    d: "Cada 3 rondas desata una tormenta. Solo estaréis a salvo pegados a él, a 2 casillas o menos." },
+  xerneas: { n: "Xerneas", dex: 716, ic: "🦌", color: "#7fe0c8", sp: ["inmune"],
+    d: "Geocontrol: cada 3 rondas se concentra. Quitadle el 12% de sus PS antes de la ronda siguiente o quedará potenciado y blindado." },
+  lunala: { n: "Lunala", dex: 792, ic: "🌙", color: "#8c6bff", sp: ["inmune"],
+    d: "Cada 2 rondas su Rayo Umbrío quita un 25% de PS a tu Pokémon más sano y se cura." },
+  celebi: { n: "Celebi", dex: 251, ic: "🍃", color: "#8fd65a", sp: ["inmune"],
+    d: "Viaje en el tiempo: cada 3 rondas trae un refuerzo y cura a todos los rivales un 10%." },
+  reshiram: { n: "Reshiram", dex: 643, ic: "🔥", color: "#ffd9c2", sp: ["inamovible"],
+    d: "Llama Azul: cada 2 rondas convierte en lava la casilla de cada uno de tus Pokémon." },
+  koraidon: { n: "Koraidon", dex: 1007, ic: "🦖", color: "#e8432f", sp: ["inamovible"],
+    d: "Cada 2 rondas embiste hasta tu Pokémon más lejano y quita un 25% de PS a quien quede pegado." },
+  melmetal: { n: "Melmetal", dex: 809, ic: "🔩", color: "#b9c2cc", sp: ["inamovible"],
+    d: "Cada 3 rondas se refuerza con un escudo. Ferropuño Doble: cada ronda golpea dos veces a quien esté pegado." },
+  pecharunt: { n: "Pecharunt", dex: 1025, ic: "🍑", color: "#c05fd1", sp: ["inmune"],
+    d: "Cadenas de mochi: cada ronda, tus Pokémon que estén juntos pierden un 12% de PS. ¡Separaos!" },
+  zoroark: { n: "Zoroark", dex: 571, ic: "🎭", color: "#b5304f", sp: ["inmune"],
+    d: "Ilusión: crea dobles idénticos y cada ronda se barajan. Golpear a un doble falso castiga a quien esté pegado a él." },
+  rotom: { n: "Rotom", dex: 479, ic: "💣", color: "#ff9a3c", sp: ["inmune"],
+    d: "Cada 2 rondas entra en un electrodoméstico (Calor, Lavado, Frío, Ventilador o Corte): cambia de tipo y de ataque." },
+  gholdengo: { n: "Gholdengo", dex: 1000, ic: "🪙", color: "#f4c430", sp: ["inamovible"],
+    d: "Peaje: cada ronda te roba monedas y se cura. Al caer las devuelve por duplicado." },
+  hatterene: { n: "Hatterene", dex: 858, ic: "♟️", color: "#ff9ed2", sp: ["inmune"],
+    d: "No soporta el ruido ni las emociones: cada ronda daña a quien esté a 3 casillas o menos." },
+  wailord: { n: "Wailord", dex: 321, ic: "🐳", color: "#3b6ea8", sp: ["inamovible"],
+    d: "Tragón: atrapa a uno de los tuyos y lo digiere. Quitadle el 15% de sus PS en una ronda para que lo escupa." },
+  nihilego: { n: "Nihilego", dex: 793, ic: "🪼", color: "#b7e3ff", sp: ["inmune"],
+    d: "Parásito: se engancha a uno de los tuyos, que daña a los aliados pegados mientras Nihilego se cura." },
+  guzzlord: { n: "Guzzlord", dex: 799, ic: "🕳️", color: "#6b2d5c", sp: ["inamovible"],
+    d: "Gula: cada ronda aspira a tu equipo y muerde a quien quede pegado. Con 3 bocados queda potenciado." },
+  bramaluna: { n: "Bramaluna", dex: 1005, ic: "🌘", color: "#d0455a", sp: ["inamovible"],
+    d: "Cada 2 rondas salta sobre tu Pokémon más sano. Con media vida entra en frenesí." },
+  ferropaladin: { n: "Ferropaladín", dex: 1006, ic: "⚔️", color: "#7fd0d0", sp: ["inmune"],
+    d: "Alterna filo y disparo: avisa una ronda antes si castigará a los cercanos o a los lejanos." },
+  dondozo: { n: "Dondozo", dex: 977, ic: "🐟", color: "#4f86c6", sp: ["inamovible"],
+    d: "Comandante: Tatsugiri lo dirige. Mientras Tatsugiri siga en pie, Dondozo está potenciado y blindado." },
+  gyarados: { n: "Gyarados", dex: 130, ic: "🐉", color: "#3d7fd6", sp: ["inamovible"],
+    d: "Hiperrayo: apunta a una fila, dispara y necesita una ronda de descanso en la que es vulnerable." },
+  chienpao: { n: "Chien-Pao", dex: 1002, ic: "🗡️", color: "#e8f4f8", sp: ["inmune"],
+    d: "Espada de la ruina: cada 2 rondas los más sanos de tu equipo bajan hacia la vida del más herido." },
+  tinglu: { n: "Ting-Lu", dex: 1003, ic: "🏺", color: "#8a6d4b", sp: ["inamovible"],
+    d: "Cada 3 rondas marca un anillo sísmico. Salvaos pegándoos a él o alejándoos." },
+  tyrantrum: { n: "Tyrantrum", dex: 697, ic: "🦖", color: "#c0563a", sp: ["inamovible"],
+    d: "Mandíbula Tenaz: cada 2 rondas salta sobre tu Pokémon más herido y lo muerde. Con media vida entra en furia." },
+  aurorus: { n: "Aurorus", dex: 699, ic: "🧊", color: "#8fd8f0", sp: ["inamovible"],
+    d: "Ventisca antigua: cada 3 rondas marca columnas de hielo sobre tu equipo y luego levanta un Velo Aurora (escudo)." },
+  zacian: { n: "Zacian", dex: 888, ic: "🗡️", color: "#4fc3f7", sp: ["inmune"],
+    d: "Espada Suprema: cada 3 rondas traza un tajo en diagonal. Salid de las casillas rojas. Con media vida queda potenciado." },
+  zamazenta: { n: "Zamazenta", dex: 889, ic: "🛡️", color: "#e0455a", sp: ["inamovible"],
+    d: "Escudo Supremo: cada 3 rondas se protege. Romped el escudo antes de la ronda siguiente o embestirá a todo tu equipo." },
+  dhelmise: { n: "Dhelmise", dex: 781, ic: "⚓", color: "#3f8a72", sp: ["inamovible"],
+    d: "Ancla maldita: cada 2 rondas arrastra hasta su lado a tu Pokémon más lejano y lo golpea." },
+  kingdra: { n: "Kingdra", dex: 230, ic: "🌀", color: "#3d8fd6", sp: ["inmune"],
+    d: "Remolino: cada 3 rondas marca una gran zona de agua. Con media vida usa Danza Dragón y queda potenciado." },
+  solgaleo: { n: "Solgaleo", dex: 791, ic: "☀️", color: "#ffb52e", sp: ["inamovible"],
+    d: "Meteoimpacto: cada 3 rondas ilumina el suelo en damero. A la ronda siguiente, pisad solo las casillas sin marcar." },
+  metagross: { n: "Metagross", dex: 376, ic: "⚙️", color: "#6f9fd0", sp: ["inmune"],
+    d: "Cuatro cerebros: alterna Defensa (blindado) y Cálculo (potenciado). Cada 3 rondas, Puño Meteoro al más cercano." },
+  greninja: { n: "Greninja", dex: 658, ic: "🥷", color: "#2f6fd0", sp: ["inmune"],
+    d: "Clones de agua: cada 3 rondas crea dobles. Destruidlos antes de 2 rondas o estallarán contra tu equipo." },
+  urshifu: { n: "Urshifu", dex: 892, ic: "🥊", color: "#8a8f99", sp: ["inamovible"],
+    d: "Puño Certero: cada 3 rondas se concentra. Quitadle el 12% de sus PS antes de la ronda siguiente para interrumpirlo." },
+  hydrapple: { n: "Hydrapple", dex: 1019, ic: "🍏", color: "#8fc93a", sp: ["regenera"],
+    d: "Siete cabezas: cada ronda muerde a dos de tus Pokémon. Con media vida muerde a todo el equipo." },
+  alcremie: { n: "Alcremie", dex: 869, ic: "🍰", color: "#ff9ec4", sp: ["inmune"],
+    d: "Pasteles guardianes: mientras quede alguno en pie está blindada. Cada 3 rondas vuelve a hornearlos." },
+  articuno: { n: "Articuno", dex: 144, ic: "❄️", color: "#8fd0ff", sp: ["inamovible"],
+    d: "Cero Absoluto: cada 3 rondas hiela casi todo el mapa. Refugiaos en el único claro sin marcar." },
+  moltres: { n: "Moltres", dex: 146, ic: "🔥", color: "#ff8a2a", sp: ["inmune"],
+    d: "Muro de fuego: una franja en llamas barre el mapa de lado a lado. Saltadla antes de que os alcance." },
+  regirock: { n: "Regirock", dex: 377, ic: "🪨", color: "#c8a878", sp: ["inamovible"],
+    d: "Cada 3 rondas marca desprendimientos sobre el suelo y se cubre de roca (escudo)." },
+  regice: { n: "Regice", dex: 378, ic: "🧊", color: "#a8e8f8", sp: ["inamovible"],
+    d: "Frío perpetuo: cuando avise, quien NO se mueva antes de la ronda siguiente quedará helado y perderá PS." },
+  uxie: { n: "Uxie", dex: 480, ic: "👁️", color: "#f2d04d", sp: ["inmune"],
+    d: "Ojos del saber: avisa antes de abrirlos. Quien siga a 4 casillas o menos se duerme." },
+  terrakion: { n: "Terrakion", dex: 639, ic: "🐃", color: "#b98a5e", sp: ["inamovible"],
+    d: "Cada 2 rondas parte el suelo en franjas alternas. Colocaos entre las grietas." },
+  virizion: { n: "Virizion", dex: 640, ic: "🍃", color: "#6fbf5a", sp: ["inmune"],
+    d: "Hoja Santa: cada ronda salta sobre tu Pokémon más lejano. Cada 3 rondas usa Danza Espada." },
+  tornadus: { n: "Tornadus", dex: 641, ic: "🌪️", color: "#7fc87f", sp: ["inmune"],
+    d: "Vendaval: cada 2 rondas empuja a todo tu equipo. Quien choque contra el borde pierde PS." },
+  keldeo: { n: "Keldeo", dex: 647, ic: "🗡️", color: "#4fb0e8", sp: ["inmune"],
+    d: "Sable Místico sobre tu Pokémon más sano. Con media vida adopta la Forma Brío y golpea a dos." },
+  silvally: { n: "Silvally", dex: 773, ic: "🧬", color: "#b8c0cc", sp: ["inamovible"],
+    d: "Sistema RKS: cada 2 rondas cambia de tipo y lanza Multiataque sobre el más cercano." },
+  zeraora: { n: "Zeraora", dex: 807, ic: "⚡", color: "#ffd93d", sp: ["inmune"],
+    d: "Puños Plasma: electrifica su fila y su columna. Apartaos de sus líneas." },
+  regidrago: { n: "Regidrago", dex: 895, ic: "🐲", color: "#d0505f", sp: ["inamovible"],
+    d: "Energía de dragón: su estallido es más fuerte cuantos más PS le quedan." },
+  miraidon: { n: "Miraidon", dex: 1008, ic: "🔋", color: "#8a6bff", sp: ["inmune"],
+    d: "Motor Hadrónico: cada 3 rondas descarga sobre dos filas y queda potenciado una ronda." },
+  terapagos: { n: "Terapagos", dex: 1024, ic: "💎", color: "#4fd0c8", sp: ["inamovible"],
+    d: "Teracristal: cada 3 rondas cambia de tipo y levanta un escudo. Con media vida pasa a Forma Astral." }
 };
 const DP_AVATAR_TIPOS = ["Fuego", "Agua", "Planta", "Electrico", "Hielo", "Dragon"];
 const DP_MINIJEFES = {
+  clefable: { n: "Clefable", dex: [36], ic: "🌟", color: "#ffb6cf", d: "Metrónomo: cada ronda ocurre algo al azar." },
+  umbreon: { n: "Umbreon", dex: [197], ic: "🌑", color: "#e8c840", d: "Se cura con Luz Lunar y envenena a quien se le pegue (Sincronía)." },
+  aggron: { n: "Aggron", dex: [306], ic: "🛡️", color: "#9aa4ad", d: "Cada 3 rondas embiste con Testarazo: daña mucho, pero él también." },
+  magmortar: { n: "Magmortar", dex: [467], ic: "🔥", color: "#e8552e", d: "Lanzallamas a una fila cada 2 rondas." },
+  exeggutor: { n: "Exeggutor", dex: [103], ic: "🥥", color: "#c9a24a", d: "Bomba Huevo: marca las casillas de tu equipo cada 2 rondas." },
+  oricorio: { n: "Oricorio", dex: [741], ic: "💃", color: "#ff6f61", d: "Cambia de estilo de baile, y de tipo, cada ronda." },
+  quagsire: { n: "Quagsire", dex: [195], ic: "🟦", color: "#6bb6d6", d: "Recuperación y Bostezo: cuesta derribarlo." },
+  swanna: { n: "Swanna", dex: [581], ic: "🦢", color: "#cfe4f5", d: "Danza Pluma: su Vendaval empuja a tu equipo." },
+  mrmime: { n: "Mr. Mime", dex: [122], ic: "🤡", color: "#ff6f91", d: "Sus muros invisibles alternan la defensa contra daño físico y especial." },
+  drifblim: { n: "Drifblim", dex: [426], ic: "🎈", color: "#a48be0", d: "Se lleva por los aires a uno de los tuyos y lo suelta en otro sitio." },
+  kangaskhan: { n: "Kangaskhan", dex: [115], ic: "🦘", color: "#b98a5e", d: "Amor Filial: golpea dos veces a quien tenga pegado." },
+  hippowdon: { n: "Hippowdon", dex: [450], ic: "🦛", color: "#c2a46b", d: "Chorro Arena daña cada ronda; cada 3 rondas Bostezo duerme a uno." },
+  corsola: { n: "Corsola", dex: [222], ic: "🪸", color: "#ff8fa3", d: "Recuperación: se cura un 20% cada 2 rondas." },
+  toxapex: { n: "Toxapex", dex: [748], ic: "☠️", color: "#8a6ad6", d: "Alterna Búnker (blindado) y púas que envenenan a quien esté pegado." },
+  pelipper: { n: "Pelipper", dex: [279], ic: "🌧️", color: "#8fc7ea", d: "Llovizna: la lluvia cura a los rivales de Agua y daña a tus Pokémon de Fuego o Roca." },
+  jolteon: { n: "Jolteon", dex: [135], ic: "💛", color: "#ffdd33", d: "Electriza a quien se le pegue y lo paraliza." },
+  rillaboom: { n: "Rillaboom", dex: [812], ic: "🥁", color: "#46a84f", d: "Su Campo de Hierba cura a todos, también a los tuyos. Batería Asalto golpea a tu Pokémon más lejano." },
+  tropius: { n: "Tropius", dex: [357], ic: "🍌", color: "#c9c23c", d: "Deja caer fruta de su cuello: si uno de los tuyos está pegado se la come; si no, la Cosecha cura a Tropius." },
+  porygon: { n: "Porygon2 y Porygon-Z", dex: [233, 474], par: true, ic: "💾", color: "#4fb6e8", d: "Conversión copia los tipos de uno de los tuyos y Porygon-Z dispara Hiperrayo a una columna." },
+  golurk: { n: "Golurk", dex: [623], ic: "🎯", color: "#6b8fa8", d: "Cada 2 rondas apunta su puño cohete a una columna: salid de ella (30% de PS)." },
+  volbeat: { n: "Volbeat e Illumise", dex: [313, 314], par: true, ic: "💡", color: "#ffb84d", d: "Cerca el uno del otro se curan; cada 3 rondas usan Ráfaga y se potencian." },
+  florges: { n: "Florges", dex: [671], ic: "🌸", color: "#ff8fc7", d: "Aromaterapia: cada 2 rondas cura PS y estados a todos los rivales." },
+  miltank: { n: "Miltank", dex: [241], ic: "🥛", color: "#ff9aa8", d: "Rueda cada vez más fuerte contra quien tenga pegado. Cada 3 rondas toma Batido y se cura un 20%." },
+  dubwool: { n: "Dubwool", dex: [832], ic: "🐑", color: "#d9d2c3", d: "Cada 3 rondas le vuelve a crecer la lana y gana un escudo." },
   capitan: { n: "Bisharp", dex: [625], ic: "🚩", color: "#e8b923", d: "Sus escoltas están potenciadas mientras siga en pie." },
   chaman: { n: "Trevenant", dex: [709], ic: "🪵", color: "#46c46a", d: "Su tótem cura a los rivales cada ronda. Destruidlo." },
-  gemelos: { n: "Plusle y Minun", dex: [311, 312], ic: "♊", color: "#ff66c4", d: "Si cae solo uno, se levanta al cabo de una ronda. Derribad a los dos casi a la vez." },
-  cazador: { n: "Weavile", dex: [461], ic: "🎯", color: "#ff4444", d: "Marca una presa: si sigue a 5 casillas o menos en la siguiente ronda, pierde un 30% de PS." }
+  gemelos: { n: "Plusle y Minun", dex: [311, 312], par: true, ic: "♊", color: "#ff66c4", d: "Si cae solo uno, se levanta al cabo de una ronda. Derribad a los dos casi a la vez." },
+  cazador: { n: "Weavile", dex: [461], ic: "🎯", color: "#ff4444", d: "Marca una presa: si sigue a 5 casillas o menos en la siguiente ronda, pierde un 30% de PS." },
+  zapdos: { n: "Zapdos", dex: [145], ic: "⚡", color: "#ffd000", d: "Cada 2 rondas suelta una descarga: quita un 18% de PS a quien esté pegado a él." },
+  registeel: { n: "Registeel", dex: [379], ic: "🛡️", color: "#b8c4d6", d: "Código Braille: levanta un escudo. Si no lo rompéis antes de la ronda siguiente, descarga 10% sobre todo el equipo." },
+  mew: { n: "Mew", dex: [151], ic: "✨", color: "#ff9ecf", d: "Cada ronda copia los tipos de uno de tus Pokémon." },
+  hoopa: { n: "Hoopa", dex: [720], ic: "🌀", color: "#c04dd9", d: "Cada 2 rondas arrastra con sus anillos a tu Pokémon más lejano hasta su lado." },
+  lati: { n: "Latias y Latios", dex: [380, 381], par: true, ic: "🪽", color: "#ff6b7a", d: "Comparten vínculo: si cae solo uno, se levanta al cabo de una ronda." },
+  manaphy: { n: "Manaphy", dex: [490], ic: "💧", color: "#3fd0ff", d: "Cambio de Corazón: cada 3 rondas intercambia su porcentaje de vida con el de tu Pokémon más sano." },
+  electrode: { n: "Electrode", dex: [101], ic: "💣", color: "#ff3b30", d: "Explosión: carga una ronda y estalla. Alejaos a más de 2 casillas o derribadlo antes." },
+  wobbuffet: { n: "Wobbuffet", dex: [202], ic: "🪞", color: "#4a90e2", d: "Contraataque: cada ronda devuelve la mitad del daño recibido a tu Pokémon más cercano." },
+  slaking: { n: "Slaking", dex: [289], ic: "🦥", color: "#b08d57", d: "Ausente: una ronda holgazanea (vulnerable) y a la siguiente da un pisotón a 2 casillas. ¡Acercaos y huid a tiempo!" },
+  chansey: { n: "Chansey", dex: [113], ic: "🥚", color: "#ff9bb5", d: "Deja un huevo en el campo. Si acabáis la ronda pegados a él, os lo coméis y curáis; si no, lo recupera Chansey." },
+  gengar: { n: "Gengar", dex: [94], ic: "👻", color: "#7b4fa3", d: "Mismo Destino: al caer, quita un 30% de PS a quien esté a 2 casillas o menos. Rematadlo de lejos." },
+  tyranitar: { n: "Tyranitar", dex: [248], ic: "🏜️", color: "#c2a35a", d: "Chorro Arena: cada ronda la tormenta quita un 6% de PS a quien no sea Roca, Tierra o Acero." },
+  kartana: { n: "Kartana", dex: [798], ic: "🗡️", color: "#d9e6c3", d: "Ultraimpulso: cada vez que cae uno de los tuyos, se potencia y se cura un 25%." },
+  dugtrio: { n: "Dugtrio", dex: [51], ic: "🕳️", color: "#a9743f", d: "Excavar: una ronda se oculta bajo tierra (invulnerable) y a la siguiente emerge junto a un objetivo y le quita un 20%." },
+  amoonguss: { n: "Amoonguss", dex: [591], ic: "🍄", color: "#e0607a", d: "Efecto Espora: cada ronda quita un 12% de PS a quien esté pegado y se cura." },
+  delibird: { n: "Delibird", dex: [225], ic: "🎁", color: "#ff5555", d: "Presente: cada ronda lanza un regalo a uno de los tuyos. Puede hacerle daño o curarlo." },
+  ninjask: { n: "Ninjask", dex: [291], ic: "💨", color: "#c9c93a", d: "Impulso: cada ronda salta junto a tu Pokémon más débil. Desde la ronda 4 queda potenciado." },
+  absol: { n: "Absol", dex: [359], ic: "🌑", color: "#dfe6f0", d: "Presagio: anuncia un desastre sobre una columna. A la ronda siguiente quita un 35% a quien siga en ella." },
+  castform: { n: "Castform", dex: [351], ic: "🌦️", color: "#8fd0ff", d: "Predicción: cambia el tiempo cada ronda. Sol quema, lluvia cura a los rivales y granizo golpea a quien no sea de Hielo." },
+  spiritomb: { n: "Spiritomb", dex: [442], ic: "🔮", color: "#9a6bd1", d: "108 almas: se cura un 6% cada ronda y desde la ronda 5 entra en furia." },
+  shuckle: { n: "Shuckle", dex: [213], ic: "🐚", color: "#d9534f", d: "Alterna una ronda encerrado en su caparazón (blindado) y otra al descubierto (vulnerable)." },
+  aerodactyl: { n: "Aerodactyl", dex: [142], ic: "🦅", color: "#a9a3c9", d: "Caída libre: cada 2 rondas atrapa a uno de los tuyos, lo suelta lejos y le quita un 15% de PS." },
+  sudowoodo: { n: "Sudowoodo", dex: [185], ic: "🌳", color: "#8a6a3b", d: "Escondite inglés: cuando avise, quien se mueva antes de la ronda siguiente pierde un 25% de PS." },
+  ludicolo: { n: "Ludicolo", dex: [272], ic: "💃", color: "#7bc043", d: "Baile: cada 2 rondas tus Pokémon intercambian sus posiciones entre sí." },
+  hypno: { n: "Hypno", dex: [97], ic: "🌀", color: "#e8c547", d: "Péndulo: cada 2 rondas atrae a tu equipo 2 casillas. Quien quede pegado pierde un 15% de PS." },
+  torkoal: { n: "Torkoal", dex: [324], ic: "🌋", color: "#e8632c", d: "Humareda: cada 2 rondas escupe brasas y deja lava a su alrededor. Atacadlo antes de que se atrinchere." },
+  cofagrigus: { n: "Cofagrigus", dex: [563], ic: "⚰️", color: "#c9a93a", d: "Maldición del sarcófago: marca a uno de los tuyos. Si a la ronda siguiente no tiene a un aliado pegado, pierde un 30% de PS." },
+  palossand: { n: "Palossand", dex: [770], ic: "🏖️", color: "#e0c08a", d: "Arenas movedizas: cuando avise, quien NO se mueva antes de la ronda siguiente pierde un 20% de PS." },
+  golem: { n: "Golem", dex: [76], ic: "🪨", color: "#9a8a6a", d: "Avalancha: cada 3 rondas marca una fila. A la ronda siguiente las rocas quitan un 35% a quien siga en ella." },
+  magnezone: { n: "Magnezone", dex: [462], ic: "🧲", color: "#8fb4d9", d: "Campo magnético: cada 2 rondas junta a dos de los tuyos y les da una descarga." },
+  sableye: { n: "Sableye", dex: [302], ic: "💎", color: "#8a4fd0", d: "Codicia: cada ronda te birla 15 monedas. Al caer las devuelve por duplicado." },
+  altaria: { n: "Altaria", dex: [334], ic: "🎵", color: "#8fd8ff", d: "Canto Mortal: cuenta atrás de 3 rondas. Si sigue en pie al acabar, tu equipo pierde un 35% de PS." },
+  buzzwole: { n: "Buzzwole", dex: [794], ic: "🦟", color: "#e8403f", d: "Chupavidas: muerde a quien esté pegado, se cura y se potencia." },
+  pheromosa: { n: "Pheromosa", dex: [795], ic: "🪳", color: "#f2ead8", d: "Cada 2 rondas huye a la esquina más alejada de tu equipo." },
+  melenaleteo: { n: "Melenaleteo", dex: [987], ic: "👻", color: "#6fc2b0", d: "Ululato: cada ronda lanza lejos a quien se le haya pegado." },
+  ferrosaco: { n: "Ferrosaco", dex: [991], ic: "🧊", color: "#d9546b", d: "Cada 2 rondas marca columnas de hielo sobre tu equipo." },
+  lanturn: { n: "Lanturn", dex: [171], ic: "💡", color: "#ffe45c", d: "Cada 2 rondas electrocuta a quien esté en su fila o columna." },
+  huntail: { n: "Huntail", dex: [367], ic: "🐍", color: "#4aa3a3", d: "Acecha en la oscuridad: es invulnerable si empiezas la ronda a más de 3 casillas." },
+  wochien: { n: "Wo-Chien", dex: [1001], ic: "📜", color: "#6f8f3f", d: "Tablas de la ruina: cada ronda marchita a tu equipo y se cura." },
+  chiyu: { n: "Chi-Yu", dex: [1004], ic: "📿", color: "#ff7a2f", d: "Cada ronda prende en lava el suelo de tu Pokémon más lejano." },
+  rampardos: { n: "Rampardos", dex: [409], ic: "💥", color: "#5f8fc0", d: "Cabezazo: cada 2 rondas embiste a tu Pokémon más lejano, pero sufre retroceso." },
+  bastiodon: { n: "Bastiodon", dex: [411], ic: "🧱", color: "#b0a070", d: "Muralla: cada 3 rondas levanta un escudo y daña a quien esté pegado." },
+  aegislash: { n: "Aegislash", dex: [681], ic: "⚔️", color: "#c9a94a", d: "Cambio táctico: alterna Forma Escudo (blindado) y Forma Filo, con un tajo al más cercano." },
+  paladines: { n: "Armarouge y Ceruledge", dex: [936, 937], par: true, ic: "🔥", color: "#d06ad0", d: "Caballeros gemelos: si cae solo uno, se levanta al cabo de una ronda." },
+  jellicent: { n: "Jellicent", dex: [593], ic: "🪼", color: "#7fb0e8", d: "Cuerpo maldito: cada ronda absorbe PS de tu Pokémon más cercano." },
+  cramorant: { n: "Cramorant", dex: [845], ic: "🐦", color: "#3f7fd0", d: "Tragamisil: cada 2 rondas apunta a una zona y dispara lo que ha pescado." },
+  solroca: { n: "Solrock y Lunatone", dex: [338, 337], par: true, ic: "🌗", color: "#ffb24d", d: "Sol y luna: se turnan para quemar y curarse. Derribadlos casi a la vez." },
+  beheeyem: { n: "Beheeyem", dex: [606], ic: "🛸", color: "#9ad07a", d: "Borrado de memoria: cada 3 rondas anula vuestras subidas de estadísticas y confunde a uno." },
+  toxicroak: { n: "Toxicroak", dex: [454], ic: "🐸", color: "#6a5fd0", d: "Toxiescupitajo: envenena a tu Pokémon más cercano y remata a los envenenados." },
+  accelgor: { n: "Accelgor", dex: [617], ic: "💨", color: "#e8607a", d: "Shuriken: cada ronda golpea a tu Pokémon más lejano y cambia de sitio." },
+  slurpuff: { n: "Slurpuff", dex: [685], ic: "🍭", color: "#ffb0d0", d: "Dulce aroma: cada 3 rondas duerme a uno de los tuyos y merienda para curarse." },
+  vanilluxe: { n: "Vanilluxe", dex: [584], ic: "🍦", color: "#bfe6ff", d: "Ventisca de helado: cada 3 rondas daña a todo tu equipo y se cura." },
+  phione: { n: "Phione", dex: [489], ic: "💧", color: "#6fc8f0", d: "Hidratación: se cura cada ronda y limpia sus estados." },
+  codigocero: { n: "Código Cero", dex: [772], ic: "🎭", color: "#9aa4ad", d: "Máscara de control: está blindado hasta perder media vida. Al romperse, se desata." },
+  tapulele: { n: "Tapu Lele", dex: [786], ic: "🌸", color: "#ff8fc8", d: "Psicocampo: cada 2 rondas golpea la mente de tu Pokémon más sano." },
+  tapubulu: { n: "Tapu Bulu", dex: [787], ic: "🌿", color: "#e05a5a", d: "Su campo de hierba cura a todos. Cada 3 rondas embiste a quien esté pegado." },
+  tapufini: { n: "Tapu Fini", dex: [788], ic: "🌫️", color: "#b07fd8", d: "Campo de niebla: limpia los estados de los suyos y cada 3 rondas confunde a uno." },
+  cosmog: { n: "Cosmog", dex: [789], ic: "🌌", color: "#6a7be8", d: "Se teletransporta cada ronda y cada 3 rondas suelta un estallido estelar." },
+  cosmoem: { n: "Cosmoem", dex: [790], ic: "🌑", color: "#3d4a9a", d: "Núcleo estelar: blindado. Cada 3 rondas libera energía sobre todo tu equipo." },
+  meltan: { n: "Meltan", dex: [808], ic: "🔩", color: "#c2ccd6", d: "Come metal: cada 2 rondas gana un escudo y se cura." },
+  kubfu: { n: "Kubfu", dex: [891], ic: "🥋", color: "#8a9098", d: "Entrenamiento: golpea a quien esté pegado y desde la ronda 4 queda potenciado." },
+  enamorus: { n: "Enamorus", dex: [905], ic: "💘", color: "#ff6fa8", d: "Flechazo: cada 2 rondas atrae a tu Pokémon más lejano y lo confunde." },
+  glastrier: { n: "Glastrier", dex: [896], ic: "🐎", color: "#cfeaff", d: "Relincho Blanco: cada 2 rondas hiela las casillas de tu equipo." },
+  spectrier: { n: "Spectrier", dex: [897], ic: "👻", color: "#6a5a9a", d: "Galope espectral: se desvanece y reaparece junto a tu Pokémon más débil." },
+  okidogi: { n: "Okidogi", dex: [1014], ic: "⛓️", color: "#4a4a70", d: "Cadena tóxica: golpea y envenena a quien se le pegue." },
+  munkidori: { n: "Munkidori", dex: [1015], ic: "🐒", color: "#7a5ab8", d: "Control mental: marca a uno de los tuyos, que daña a sus aliados pegados." },
+  fezandipiti: { n: "Fezandipiti", dex: [1016], ic: "🪶", color: "#e870b0", d: "Perfume tóxico: envenena a distancia y los envenenados pierden más PS." }
 };
 const DP_BATALLAS = {
   supervivencia: { n: "🕰️ Supervivencia", d: "Aguantad 5 rondas. Llegan refuerzos cada 2 rondas.", min: 4 },
@@ -29472,6 +29864,824 @@ const DP_BATALLAS = {
 };
 const dpRogueAnfitrion = () => !(typeof red !== "undefined" && red && red.rol === "invitado");
 const dpRogueHayMas = g => !!(g && g.batalla && g.batalla.oleadas > 0);
+const dpRogueAguanteTotal = t => t.vida + (t.capas || []).reduce((s, c) => s + (c.val || 0), 0);
+function dpRogueMover(t, x, y) {                         // teletransporte a la casilla libre más cercana
+  const p = celdaLibre(t, Math.max(0, Math.min(COLUMNAS - t.anc, x)), Math.max(0, Math.min(FILAS - t.anc, y)), false);
+  if (p) { t.x = p.x; t.y = p.y; fijarAncla(t); }
+}
+const dpRoguePisa = (t, z) => t.x < z.x + z.w && t.x + t.anc > z.x && t.y < z.y + z.h && t.y + t.anc > z.y;
+// Mecánicas de los líderes de Selva, Laboratorio, Jardín y Granja.
+function dpRogueRondaNuevos(game, b, lider, k) {
+  const r = estado.ronda, mios = dpRogueVivos(game, false), rivales = dpRogueVivos(game, true).filter(t => !t.rgObjeto);
+  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const curar = (t, pct, motivo) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
+  const herido = lista => lista.slice().sort((a, c) => a.vida / a.vidaMax - c.vida / c.vidaMax)[0];
+  const escudo = parte => { const max = Math.ceil(lider.vidaMax * parte); lider.capas = (lider.capas || []).filter(c => c.id !== "rogue"); lider.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); };
+  const estalla = (parte, motivo) => { const dentro = mios.filter(t => b.zonas.some(z => dpRoguePisa(t, z))); log(`💥 <b>¡${motivo}!</b>`, true); herir(dentro, parte, motivo); delete b.zonas; return dentro.length; };
+  const apunta = (zonas, texto) => { b.zonas = zonas; log(`⚠️ ${texto}: ¡salid de la zona roja!`, true); };
+  const columna = () => { const t = dpRogueElegir(mios); return [{ x: t.x, y: 0, w: t.anc, h: FILAS }]; };
+  if (!mios.length) return;
+  if (k === "zarude") {
+    if (r % 3 === 0) { rivales.forEach(t => { t.est = {}; curar(t, 15, "Cura Selvática"); }); log("🌿 Zarude usa Cura Selvática.", true); }
+    else { const t = herido(mios); dpRogueMover(lider, t.x + t.anc, t.y); herir([t], 0.15, "Látigo Cepa"); }
+  }
+  if (k === "venusaur") {
+    let v = mios.find(t => t.id === b.semilla);
+    if (!v) { v = mios.find(t => !(t.tipos || []).includes("Planta")); b.semilla = v?.id; if (v) log(`🌱 Drenadoras sobre <b>${esc(v.nombre)}</b>: cambiadlo para libraros.`, true); }
+    if (v) { herir([v], 0.1, "Drenadoras"); curar(lider, 8, "Drenadoras"); }
+    if (b.zonas) estalla(0.4, "Rayo Solar");
+    else if (r % 3 === 2) { const t = dpRogueElegir(mios); apunta([{ x: 0, y: t.y, w: COLUMNAS, h: t.anc }], "Venusaur absorbe luz"); }
+  }
+  if (k === "genesect") {
+    if (b.zonas) estalla(0.35, "Tecnodisparo");
+    else if (r % 3 === 2) { apunta(columna(), `Genesect carga el ${dpRogueElegir(["FuegoROM", "HidroROM", "FulgoROM", "CrioROM"])}`); }
+  }
+  if (k === "regieleki") {
+    let v = mios.find(t => t.id === b.jaula);
+    if (!v || r % 3 === 1) { v = dpRogueElegir(mios); b.jaula = v.id; log(`⚡ Electrojaula atrapa a <b>${esc(v.nombre)}</b>: ¡que nadie se le acerque!`, true); }
+    herir(mios.filter(t => t === v || dpRogueDist(t, v) <= 1), 0.1, "Electrojaula");
+  }
+  if (k === "magearna") {
+    const caidos = estado.tokens.filter(t => t.dpGameId === game.id && !t.rgObjeto && t.vida <= 0).length;
+    if (caidos > (b.almas || 0)) { b.almas = caidos; dpRogueDarEstados(lider, ["potenciado"]); log("💗 Coránima: Magearna se potencia con cada caída.", true); }
+    if (lider.f.sp?.vulnerable) { delete lider.f.sp.vulnerable; recalcular(lider); }
+    if (b.zonas) { estalla(0.4, "Cañón Floral"); dpRogueDarEstados(lider, ["vulnerable"]); }
+    else if (r % 3 === 2) { const t = dpRogueElegir(mios); apunta([{ x: 0, y: t.y, w: COLUMNAS, h: t.anc }], "Magearna carga su Cañón Floral"); }
+  }
+  if (k === "shaymin") {
+    if (!b.cielo && lider.vida <= lider.vidaMax / 2) { b.cielo = true; lider.tipos = ["Planta", "Volador"]; dpRogueDarEstados(lider, ["potenciado"]); log("🕊️ <b>¡Gracídea! Shaymin cambia a Forma Cielo.</b>", true); }
+    if (b.zonas) estalla(b.cielo ? 0.4 : 0.3, "Fogonazo");
+    else if (r % 3 === 2) apunta([{ x: Math.max(0, lider.x - 3), y: Math.max(0, lider.y - 3), w: lider.anc + 6, h: lider.anc + 6 }], "Shaymin acumula luz");
+    else curar(lider, 6, "Aromaterapia");
+  }
+  if (k === "tauros") {
+    if (b.zonas) { const y = b.zonas[0].y; if (estalla(0.35, "Doble Filo")) perderVida(lider, pctPS(lider, 6), "el retroceso"); dpRogueMover(lider, lider.x < COLUMNAS / 2 ? COLUMNAS - lider.anc : 0, y); }
+    else if (r % 2 === 1) { const t = dpRogueElegir(mios); apunta([{ x: 0, y: t.y, w: COLUMNAS, h: t.anc }], "Tauros toma carrerilla"); }
+    if (!b.furia && lider.vida <= lider.vidaMax / 2) { b.furia = true; dpRogueDarEstados(lider, ["furia"]); log("😤 ¡Tauros enfurece!", true); }
+  }
+  if (k === "calyrex") {
+    if (!b.corcel && lider.vida <= lider.vidaMax / 2) { b.corcel = true; lider.tipos = ["Psiquico", "Hielo"]; escudo(0.3); dpRogueDarEstados(lider, ["potenciado"]); log("🐎 <b>¡Unidad ecuestre! Calyrex monta a Glastrier.</b>", true); }
+    if (b.zonas) estalla(0.3, "Lanza Glacial");
+    else if (b.corcel && r % 2 === 1) apunta(mios.map(t => ({ x: t.x, y: t.y, w: t.anc, h: t.anc })), "Calyrex alza lanzas de hielo");
+    else if (!b.corcel) { const t = dpRogueElegir(mios); herir([t], 0.15, "Gigadrenado"); curar(lider, 8, "Gigadrenado"); }
+  }
+  if (k === "rillaboom") {
+    [...rivales, ...mios].forEach(t => curar(t, 6, "el Campo de Hierba"));
+    if (r % 2 === 1) { const t = mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0]; log("🥁 ¡Batería Asalto!", true); herir([t], 0.2, "Batería Asalto"); }
+  }
+  if (k === "tropius") {
+    const fruta = dpRogueVivos(game, true).filter(t => t.rgFruta);
+    fruta.forEach(f => { const t = mios.find(m => dpRogueDist(m, f) <= 1); f.vida = 0; if (t) { curar(t, 20, "la fruta"); log(`🍌 ${esc(t.nombre)} se come la fruta.`, true); } else curar(lider, 20, "Cosecha"); });
+    if (!fruta.length && r % 2 === 1) { dpRogueObjetos(game, 1, "🍌", "Fruta", ["Planta"], 0.3).forEach(f => f.rgFruta = true); log("🍌 Cae una fruta del cuello de Tropius: ¡comedla antes que él!", true); }
+  }
+  if (k === "porygon") {
+    if (r % 2 === 0) { const t = dpRogueElegir(mios); rivales.filter(o => o.rgGemelo).forEach(o => o.tipos = (t.tipos || []).slice()); log(`💾 Conversión: Porygon copia los tipos de ${esc(t.nombre)}.`, true); }
+    if (b.zonas) estalla(0.3, "Hiperrayo");
+    else if (r % 3 === 2) apunta(columna(), "Porygon-Z fija el blanco");
+  }
+  if (k === "golurk") {
+    if (b.zonas) estalla(0.3, "Puño cohete");
+    else if (r % 2 === 1) apunta(columna(), "Golurk apunta su puño");
+  }
+  if (k === "volbeat") {
+    const par = rivales.filter(t => t.rgGemelo);
+    if (par.length === 2 && dpRogueDist(par[0], par[1]) <= 3) par.forEach(t => curar(t, 10, "la danza de luces"));
+    if (r % 3 === 0 && par.length) { par.forEach(t => dpRogueDarEstados(t, ["potenciado"])); log("💡 Ráfaga: las luciérnagas brillan con más fuerza.", true); }
+  }
+  if (k === "florges" && r % 2 === 1) { rivales.forEach(t => { t.est = {}; curar(t, 8, "Aromaterapia"); }); log("🌸 Florges usa Aromaterapia: cura PS y estados.", true); }
+  if (k === "miltank") {
+    const pegados = mios.filter(t => dpRogueDist(lider, t) <= 1);
+    b.rueda = pegados.length ? Math.min(4, (b.rueda || 0) + 1) : 0;
+    herir(pegados, 0.05 * b.rueda, "Desenrollar");
+    if (r % 3 === 0) curar(lider, 20, "Batido");
+  }
+  if (k === "dubwool" && r % 3 === 1) { escudo(0.25); log("🐑 A Dubwool le vuelve a crecer la lana.", true); }
+  if (k === "verdugo") {
+    mios.filter(t => t.est?.dormido).forEach(t => { herir([t], 0.15, "Mal Sueño"); curar(lider, 8, "Mal Sueño"); });
+    if (r % 3 === 2) { const t = dpRogueElegir(mios.filter(m => !m.est?.dormido)); if (t) { log("🌑 Darkrai usa Brecha Negra.", true); log(ponerEstado(t, "dormido", lider), true); } }
+  }
+  const cerca = () => mios.slice().sort((a, c) => dpRogueDist(lider, a) - dpRogueDist(lider, c))[0];
+  const lejos = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
+  const estado1 = (t, e) => { if (t) log(ponerEstado(t, e, lider), true); };
+  const junto = t => dpRogueMover(lider, t.x + t.anc, t.y);
+  const pegados = () => mios.filter(t => dpRogueDist(lider, t) <= 1);
+  const fila = texto => { const t = dpRogueElegir(mios); apunta([{ x: 0, y: t.y, w: COLUMNAS, h: t.anc }], texto); };
+  if (k === "victini") {
+    if (lider.f.sp?.potenciado && r % 3 !== 0) { delete lider.f.sp.potenciado; recalcular(lider); }
+    if (r % 3 === 0) { herir([cerca()], 0.3, "V de Fuego"); dpRogueDarEstados(lider, ["potenciado"]); rivales.forEach(t => curar(t, 10, "la victoria")); }
+  }
+  if (k === "meloetta") {
+    const danza = Math.floor((r - 1) / 2) % 2 === 1; lider.tipos = ["Normal", danza ? "Lucha" : "Psiquico"];
+    if (danza) { const t = herido(mios); junto(t); herir([t], 0.18, "Danza Amiga"); } else if (r % 2 === 1) estado1(cerca(), "dormido");
+  }
+  if (k === "entei") {
+    if (b.zonas) estalla(0.35, "Erupción");
+    else if (r % 3 === 2) apunta([{ x: Math.max(0, lider.x - 2), y: Math.max(0, lider.y - 2), w: lider.anc + 4, h: lider.anc + 4 }], "Entei va a entrar en erupción");
+    else if (r % 2 === 0) { const t = cerca(); herir([t], 0.1, "Fuego Sagrado"); estado1(t, "quemado"); }
+  }
+  if (k === "landorus") { rivales.forEach(t => curar(t, 5, "la tierra fértil")); if (b.zonas) estalla(0.35, "Tierra Viva"); else if (r % 3 === 2) fila("La tierra se abre"); }
+  if (k === "suicune") { rivales.forEach(t => t.est = {}); if (b.zonas) estalla(0.35, "Rayo Aurora"); else if (r % 3 === 2) fila("Suicune concentra la aurora"); }
+  if (k === "milotic") {
+    if (b.zonas) estalla(0.35, "Hidrobomba"); else if (r % 3 === 2) apunta(columna(), "Milotic apunta");
+    if (r % 3 === 0) curar(lider, 15, "Recuperación");
+  }
+  if (k === "raikou") {
+    if (b.zonas) { const dentro = mios.filter(t => b.zonas.some(z => dpRoguePisa(t, z))); estalla(0.25, "Trueno"); dentro.forEach(t => estado1(t, "paralizado")); }
+    else if (r % 2 === 1) { const t = dpRogueElegir(mios); apunta([{ x: t.x, y: t.y, w: t.anc, h: t.anc }], "Raikou carga un rayo"); }
+  }
+  if (k === "thundurus") { if (r % 3 === 1) estado1(dpRogueElegir(mios), "paralizado"); else if (r % 3 === 0) { const t = lejos(); junto(t); herir([t], 0.2, "Ataque Fulgor"); } }
+  if (k === "mrmime") { lider.rgBarrera = r % 2 ? "FIS" : "ESP"; log(`🤡 Muro contra daño ${r % 2 ? "físico" : "especial"}.`, true); }
+  if (k === "drifblim" && r % 2 === 0) { const t = dpRogueElegir(mios); dpRogueMover(t, dpRand(COLUMNAS), dpRand(FILAS)); herir([t], 0.1, "la caída"); }
+  if (k === "kangaskhan") { herir(pegados(), 0.1, "Amor Filial"); herir(pegados().filter(t => t.vida > 0), 0.05, "la cría"); }
+  if (k === "hippowdon") { herir(mios.filter(t => !t.tipos.some(x => ["Roca", "Tierra", "Acero"].includes(x))), 0.05, "la arena"); if (r % 3 === 0) estado1(cerca(), "dormido"); }
+  if (k === "corsola" && r % 2 === 0) curar(lider, 20, "Recuperación");
+  if (k === "toxapex") {
+    if (lider.f.sp?.armadura) { delete lider.f.sp.armadura; recalcular(lider); }
+    if (r % 2 === 0) dpRogueDarEstados(lider, ["armadura"]); else pegados().forEach(t => estado1(t, "envenenado"));
+  }
+  if (k === "pelipper") { rivales.filter(t => (t.tipos || []).includes("Agua")).forEach(t => curar(t, 8, "la lluvia")); herir(mios.filter(t => t.tipos.some(x => x === "Fuego" || x === "Roca")), 0.08, "la lluvia"); }
+  if (k === "jolteon") pegados().forEach(t => { herir([t], 0.1, "la electricidad"); estado1(t, "paralizado"); });
+  if (k === "cresselia") { if (b.zonas) estalla(0.3, "Luz Lunar"); else if (r % 3 === 2) fila("Cresselia concentra la luz"); else if (r % 3 === 0) rivales.forEach(t => curar(t, 15, "Danza Lunar")); }
+  if (k === "marshadow") {
+    const t = mios.slice().sort((a, c) => c.vida - a.vida)[0]; normalizarEtapas(t); normalizarEtapas(lider); (t.f.mej || []).forEach((v, i) => { if (v > 0) { lider.f.mej[i] = limitarEtapa(lider, v); t.f.mej[i] = 0; } }); recalcular(t); recalcular(lider);
+    if (r % 2 === 1) { junto(t); herir([t], 0.2, "Robasombra"); curar(lider, 6, "Robasombra"); }
+  }
+  if (k === "volcanion") {
+    if (b.zonas) { const dentro = mios.filter(t => b.zonas.some(z => dpRoguePisa(t, z))); estalla(0.3, "Chorro de Vapor"); dentro.forEach(t => estado1(t, "quemado")); }
+    else if (r % 3 === 2) apunta(columna(), "Volcanion acumula vapor");
+  }
+  if (k === "cobalion") {
+    if (lider.f.sp?.armadura) { delete lider.f.sp.armadura; recalcular(lider); }
+    if (r % 2 === 0) dpRogueDarEstados(lider, ["armadura"]); else herir([cerca()], 0.25, "Espada Santa");
+  }
+  if (k === "ogerpon") {
+    const m = [["Turquesa", "Planta"], ["Fuente", "Agua"], ["Horno", "Fuego"], ["Cimiento", "Roca"]][Math.floor((r - 1) / 2) % 4];
+    lider.tipos = ["Planta", m[1]]; log(`🎭 Máscara ${m[0]}.`, true);
+    if (r % 2 === 0) { const t = herido(mios); junto(t); herir([t], 0.22, "Garrote Liana"); }
+  }
+  if (k === "tapukoko") { if (r % 4 === 0) { const t = cerca(); perderVida(t, Math.ceil(t.vida / 2), "Ira Natural"); } else herir(mios.filter(t => dpRogueDist(lider, t) <= 3), 0.08, "el Campo Eléctrico"); }
+  if (k === "mesprit" && r % 3 === 0) mios.filter(t => mios.some(o => o !== t && dpRogueDist(t, o) <= 1)).forEach(t => { herir([t], 0.2, "la emoción"); estado1(t, "confuso"); });
+  if (k === "azelf") {
+    if (b.zonas) estalla(0.4, "Premonición");
+    else if (r % 3 === 2) { dpRogueDarEstados(lider, ["potenciado"]); apunta(mios.map(t => ({ x: t.x, y: t.y, w: t.anc, h: t.anc })), "Azelf anuncia una Premonición"); }
+  }
+  if (k === "clefable") {
+    const n = dpRand(3); log("🌟 ¡Metrónomo!", true);
+    if (n === 0) herir(mios, 0.07, "Metrónomo"); else if (n === 1) curar(lider, 15, "Metrónomo"); else estado1(dpRogueElegir(mios), "dormido");
+  }
+  if (k === "umbreon") { if (r % 3 === 0) curar(lider, 20, "Luz Lunar"); pegados().forEach(t => estado1(t, "envenenado")); }
+  if (k === "aggron" && r % 3 === 0) { const t = lejos(); junto(t); herir([t], 0.35, "Testarazo"); perderVida(lider, pctPS(lider, 8), "el retroceso"); }
+  if (k === "magmortar") { if (b.zonas) estalla(0.3, "Lanzallamas"); else if (r % 2 === 1) fila("Magmortar apunta su cañón"); }
+  if (k === "exeggutor") { if (b.zonas) estalla(0.25, "Bomba Huevo"); else if (r % 2 === 1) apunta(mios.map(t => ({ x: t.x, y: t.y, w: t.anc, h: t.anc })), "Exeggutor lanza huevos"); }
+  if (k === "oricorio") lider.tipos = [["Fuego", "Electrico", "Psiquico", "Fantasma"][r % 4], "Volador"];
+  if (k === "quagsire") { if (r % 2 === 0) curar(lider, 15, "Recuperación"); if (r % 3 === 0) estado1(cerca(), "dormido"); }
+  if (k === "swanna" && r % 2 === 1) { mios.forEach(t => dpRogueMover(t, t.x + 3 * (Math.sign(t.x - lider.x) || 1), t.y)); herir(mios, 0.05, "Vendaval"); }
+}
+// Mecánicas de Museo fósil, Castillo, Galeón, Observatorio, Aldea ninja y Pastelería.
+function dpRogueRondaExpansion(game, b, lider, k) {
+  const r = estado.ronda, mios = dpRogueVivos(game, false);
+  if (!mios.length) return;
+  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const curar = (pct, motivo, t = lider) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
+  const cerca = () => mios.slice().sort((a, c) => dpRogueDist(lider, a) - dpRogueDist(lider, c))[0];
+  const lejos = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
+  const herido = () => mios.slice().sort((a, c) => a.vida / a.vidaMax - c.vida / c.vidaMax)[0];
+  const junto = t => dpRogueMover(lider, t.x + t.anc, t.y);
+  const escudo = parte => { const max = Math.ceil(lider.vidaMax * parte); lider.capas = (lider.capas || []).filter(c => c.id !== "rogue"); lider.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); };
+  const quitar = (...claves) => { lider.f.sp = { ...(lider.f.sp || {}) }; claves.forEach(c => delete lider.f.sp[c]); recalcular(lider); };
+  const apunta = (zonas, texto) => { b.zonas = zonas; log(`⚠️ ${texto}: ¡salid de la zona roja!`, true); };
+  const estalla = (parte, motivo) => { log(`💥 <b>¡${motivo}!</b>`, true); herir(mios.filter(t => b.zonas.some(z => dpRoguePisa(t, z))), parte, motivo); delete b.zonas; };
+  const media = lider.vida <= lider.vidaMax / 2;
+  const objetos = marca => dpRogueVivos(game, true).filter(t => t[marca]);
+
+  // Jefes
+  if (k === "tyrantrum") {
+    if (media) dpRogueDarEstados(lider, ["furia"]);
+    if (r % 2 === 1) { const t = herido(); junto(t); herir([t], 0.25, "Mandíbula Tenaz"); }
+  }
+  if (k === "aurorus") {
+    if (b.zonas) { estalla(0.35, "Ventisca antigua"); escudo(0.2); log("🌈 Aurorus levanta un Velo Aurora.", true); }
+    else if (r % 3 === 2) apunta(mios.map(t => ({ x: t.x, y: 0, w: t.anc, h: FILAS })), "Aurorus invoca la ventisca");
+  }
+  if (k === "zacian") {
+    if (media) dpRogueDarEstados(lider, ["potenciado"]);
+    if (b.zonas) estalla(0.4, "Espada Suprema");
+    else if (r % 3 === 2) {
+      const t = dpRogueElegir(mios), dir = dpRand(2) ? 1 : -1, zonas = [];
+      for (let x = 0; x < COLUMNAS; x++) { const y = t.y + dir * (x - t.x); for (let n = 0; n < 2; n++) if (y + n >= 0 && y + n < FILAS) zonas.push({ x, y: y + n, w: 1, h: 1 }); }
+      apunta(zonas, "Zacian alza su espada");
+    }
+  }
+  if (k === "zamazenta") {
+    if (lider.f.sp?.vulnerable) quitar("vulnerable");
+    if (b.guardia) {
+      delete b.guardia;
+      if ((lider.capas || []).some(c => c.id === "rogue" && c.val > 0)) { log("🛡️ <b>¡Embestida Suprema!</b>", true); herir(mios, 0.2, "la embestida"); }
+      else { dpRogueDarEstados(lider, ["vulnerable"]); log("💥 ¡Escudo roto! Zamazenta queda al descubierto.", true); }
+    } else if (r % 3 === 2) { b.guardia = true; escudo(0.2); log("🛡️ Zamazenta se protege: ¡romped el escudo!", true); }
+  }
+  if (k === "dhelmise" && r % 2 === 1) { const t = lejos(); dpRogueMover(t, lider.x - t.anc, lider.y); herir([t], 0.22, "el ancla"); }
+  if (k === "kingdra") {
+    if (!b.danza && media) { b.danza = true; dpRogueDarEstados(lider, ["potenciado"]); log("🐲 Kingdra usa Danza Dragón.", true); }
+    if (b.zonas) estalla(0.35, "Remolino");
+    else if (r % 3 === 2) { const t = dpRogueElegir(mios), x = Math.max(0, t.x - 2), y = Math.max(0, t.y - 2); apunta([{ x, y, w: t.anc + 4, h: t.anc + 4 }], "El agua empieza a girar"); }
+  }
+  if (k === "solgaleo") {
+    if (b.zonas) estalla(0.35, "Meteoimpacto");
+    else if (r % 3 === 2) {
+      const zonas = [];
+      for (let x = 0; x < COLUMNAS; x += 2) for (let y = 0; y < FILAS; y += 2) if ((x + y) / 2 % 2 === 0) zonas.push({ x, y, w: 2, h: 2 });
+      apunta(zonas, "Solgaleo ilumina el suelo");
+    }
+  }
+  if (k === "metagross") {
+    quitar("armadura", "potenciado");
+    dpRogueDarEstados(lider, [r % 2 === 0 ? "armadura" : "potenciado"]);
+    if (r % 3 === 0) { const t = cerca(); junto(t); herir([t], 0.3, "Puño Meteoro"); }
+  }
+  if (k === "greninja") {
+    const clones = objetos("rgClon");
+    const estallan = clones.filter(t => r >= t.rgClon);
+    estallan.forEach(c => { c.vida = 0; herir(mios.filter(t => t.vida > 0), 0.1, "un clon de agua"); });
+    if (r % 3 === 2 && clones.length === estallan.length) {
+      dpRogueObjetos(game, 2, "💧", "Clon", ["Agua"], 0.3).forEach(c => c.rgClon = r + 2);
+      junto(lejos()); log("🥷 Greninja crea clones: ¡destruidlos antes de 2 rondas!", true);
+    } else if (r % 2 === 1) herir([cerca()], 0.15, "Shuriken de Agua");
+  }
+  if (k === "urshifu") {
+    if (b.concentra) {
+      if (b.concentra - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.12) { const t = cerca(); junto(t); herir([t], 0.45, "Puño Certero"); }
+      else log("💫 ¡Habéis roto la concentración de Urshifu!", true);
+      delete b.concentra;
+    } else if (r % 3 === 2) { b.concentra = dpRogueAguanteTotal(lider); log("🥊 Urshifu se concentra: ¡quitadle el 12% de sus PS antes de la próxima ronda!", true); }
+  }
+  if (k === "hydrapple") {
+    const presas = mios.slice();
+    for (let i = presas.length - 1; i > 0; i--) { const j = dpRand(i + 1); [presas[i], presas[j]] = [presas[j], presas[i]]; }
+    herir(media ? presas : presas.slice(0, 2), media ? 0.08 : 0.1, "las cabezas");
+  }
+  if (k === "alcremie") {
+    if (r % 3 === 2 && !objetos("rgPastel").length) { dpRogueObjetos(game, 2, "🧁", "Pastel", ["Hada"], 0.35).forEach(p => p.rgPastel = true); log("🧁 Alcremie hornea pasteles guardianes.", true); }
+    quitar("armadura");
+    if (objetos("rgPastel").length) dpRogueDarEstados(lider, ["armadura"]); else if (r % 2 === 1) herir([cerca()], 0.18, "Nata Pegajosa");
+  }
+
+  // Mini-jefes
+  if (k === "rampardos" && r % 2 === 1) { const t = lejos(); junto(t); herir([t], 0.25, "Cabezazo"); perderVida(lider, pctPS(lider, 6), "el retroceso"); }
+  if (k === "bastiodon") { if (r % 3 === 1) { escudo(0.25); log("🧱 Bastiodon levanta su muralla.", true); } herir(mios.filter(t => dpRogueDist(lider, t) <= 1), 0.08, "la muralla"); }
+  if (k === "aegislash") {
+    quitar("armadura", "potenciado");
+    if (r % 2 === 0) dpRogueDarEstados(lider, ["armadura"]);
+    else { dpRogueDarEstados(lider, ["potenciado"]); const t = cerca(); junto(t); herir([t], 0.2, "Tajo Real"); }
+  }
+  if (k === "paladines" && r % 2 === 1) herir([dpRogueElegir(mios)], 0.12, "las espadas gemelas");
+  if (k === "jellicent") { herir([cerca()], 0.08, "Cuerpo maldito"); curar(6, "Cuerpo maldito"); }
+  if (k === "cramorant") {
+    if (b.zonas) estalla(0.25, "Tragamisil");
+    else if (r % 2 === 1) { const t = dpRogueElegir(mios); apunta([{ x: Math.max(0, t.x - 1), y: Math.max(0, t.y - 1), w: t.anc + 2, h: t.anc + 2 }], "Cramorant toma puntería"); }
+  }
+  if (k === "solroca") {
+    if (r % 2 === 0) herir([lejos()], 0.15, "Rayo Solar");
+    else dpRogueVivos(game, true).filter(t => t.rgGemelo).forEach(t => curar(8, "Luz Lunar", t));
+  }
+  if (k === "beheeyem" && r % 3 === 0) {
+    mios.forEach(t => { if (t.f.mej) { t.f.mej = t.f.mej.map(v => v > 0 ? 0 : v); recalcular(t); } });
+    log("🛸 Borrado de memoria: perdéis las subidas de estadísticas.", true);
+    log(ponerEstado(dpRogueElegir(mios), "confuso", lider), true);
+  }
+  if (k === "toxicroak") {
+    herir(mios.filter(t => t.est?.envenenado), 0.08, "el veneno de Toxicroak");
+    const t = cerca(); if (r % 2 === 1 && !t.est?.envenenado) log(ponerEstado(t, "envenenado", lider), true);
+  }
+  if (k === "accelgor") { herir([lejos()], 0.1, "Shuriken"); dpRogueMover(lider, dpRand(COLUMNAS), dpRand(FILAS)); }
+  if (k === "slurpuff" && r % 3 === 0) { log(ponerEstado(dpRogueElegir(mios), "dormido", lider), true); curar(15, "la merienda"); }
+  if (k === "vanilluxe" && r % 3 === 0) { herir(mios, 0.1, "la ventisca"); curar(10, "el frío"); }
+}
+// Mecánicas del resto de legendarios y singulares.
+function dpRogueRondaLeyendas(game, b, lider, k) {
+  const r = estado.ronda, mios = dpRogueVivos(game, false);
+  if (!mios.length) return;
+  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const curar = (pct, motivo, t = lider) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
+  const cerca = () => mios.slice().sort((a, c) => dpRogueDist(lider, a) - dpRogueDist(lider, c))[0];
+  const lejos = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
+  const sanos = () => mios.slice().sort((a, c) => c.vida / c.vidaMax - a.vida / a.vidaMax);
+  const pegados = () => mios.filter(t => dpRogueDist(lider, t) <= 1);
+  const junto = t => dpRogueMover(lider, t.x + t.anc, t.y);
+  const estado1 = (t, e) => { if (t && t.vida > 0) log(ponerEstado(t, e, lider), true); };
+  const escudo = parte => { const max = Math.ceil(lider.vidaMax * parte); lider.capas = (lider.capas || []).filter(c => c.id !== "rogue"); lider.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); };
+  const quitar = (...claves) => { lider.f.sp = { ...(lider.f.sp || {}) }; claves.forEach(c => delete lider.f.sp[c]); recalcular(lider); };
+  const apunta = (zonas, texto) => { b.zonas = zonas; log(`⚠️ ${texto}: ¡salid de la zona roja!`, true); };
+  const estalla = (parte, motivo) => {
+    const dentro = mios.filter(t => b.zonas.some(z => dpRoguePisa(t, z)));
+    log(`💥 <b>¡${motivo}!</b>`, true); herir(dentro, parte, motivo); delete b.zonas; return dentro;
+  };
+  const media = lider.vida <= lider.vidaMax / 2;
+  const bajoVosotros = () => mios.map(t => ({ x: t.x, y: t.y, w: t.anc, h: t.anc }));
+
+  // Jefes
+  if (k === "articuno") {
+    if (b.zonas) estalla(0.35, "Cero Absoluto").forEach(t => { if (Math.random() < 0.3) estado1(t, "paralizado"); });
+    else if (r % 3 === 2) {
+      const x = dpRand(Math.max(1, COLUMNAS - 4)), y = dpRand(Math.max(1, FILAS - 4));
+      apunta([{ x: 0, y: 0, w: COLUMNAS, h: y }, { x: 0, y: y + 4, w: COLUMNAS, h: FILAS - y - 4 }, { x: 0, y, w: x, h: 4 }, { x: x + 4, y, w: COLUMNAS - x - 4, h: 4 }].filter(z => z.w > 0 && z.h > 0), "Articuno congela el aire");
+    }
+  }
+  if (k === "moltres") {
+    if (b.zonas) estalla(0.3, "Muro de fuego").forEach(t => estado1(t, "quemado"));
+    b.barrido = ((b.barrido ?? -3) + 3) % COLUMNAS;
+    apunta([{ x: b.barrido, y: 0, w: Math.min(3, COLUMNAS - b.barrido), h: FILAS }], "El fuego avanza");
+  }
+  if (k === "regirock") {
+    if (b.zonas) { estalla(0.3, "Desprendimiento"); escudo(0.2); }
+    else if (r % 3 === 2) apunta([...bajoVosotros(), ...Array.from({ length: 6 }, () => ({ x: dpRand(Math.max(1, COLUMNAS - 2)), y: dpRand(Math.max(1, FILAS - 2)), w: 2, h: 2 }))], "Regirock sacude el techo");
+  }
+  if (k === "regice" || k === "glastrier") {
+    if (k === "regice") {
+      if (b.quietos) {
+        herir(mios.filter(t => { const q = b.quietos[t.id]; return q && q[0] === t.x && q[1] === t.y; }), 0.3, "el frío perpetuo"); delete b.quietos;
+      } else if (r % 2 === 0) { b.quietos = Object.fromEntries(mios.map(t => [t.id, [t.x, t.y]])); log("🧊 El aire se congela: ¡moveos todos esta ronda!", true); }
+    } else if (b.zonas) estalla(0.2, "Relincho Blanco");
+    else if (r % 2 === 0) apunta(bajoVosotros(), "Glastrier escarcha el suelo");
+  }
+  if (k === "uxie") {
+    if (b.mirada) {
+      delete b.mirada; const vistos = mios.filter(t => dpRogueDist(lider, t) <= 4);
+      log("👁️ <b>¡Uxie abre los ojos!</b>", true); herir(vistos, 0.15, "la mirada"); vistos.forEach(t => estado1(t, "dormido"));
+    } else if (r % 3 === 2) { b.mirada = true; log("👁️ Uxie va a abrir los ojos: ¡alejaos más de 4 casillas!", true); }
+  }
+  if (k === "terrakion") {
+    if (b.zonas) estalla(0.3, "Espada Santa");
+    else if (r % 2 === 0) {
+      b.franja = b.franja ? 0 : 2;
+      apunta(Array.from({ length: Math.ceil(COLUMNAS / 4) }, (_, i) => ({ x: i * 4 + b.franja, y: 0, w: Math.min(2, COLUMNAS - i * 4 - b.franja), h: FILAS })).filter(z => z.w > 0), "Terrakion va a partir el suelo");
+    }
+  }
+  if (k === "virizion") {
+    quitar("potenciado");
+    if (r % 3 === 0) { dpRogueDarEstados(lider, ["potenciado"]); log("⚔️ Virizion usa Danza Espada.", true); }
+    const t = lejos(); junto(t); herir([t], 0.18, "Hoja Santa");
+  }
+  if (k === "tornadus" && r % 2 === 1) {
+    const [dx, dy] = dpRogueElegir([[1, 0], [-1, 0], [0, 1], [0, -1]]);
+    log("🌪️ <b>¡Vendaval!</b>", true);
+    mios.forEach(t => {
+      dpRogueMover(t, t.x + dx * 4, t.y + dy * 4);
+      const choca = (dx > 0 && t.x + t.anc >= COLUMNAS) || (dx < 0 && t.x <= 0) || (dy > 0 && t.y + t.anc >= FILAS) || (dy < 0 && t.y <= 0);
+      herir([t], choca ? 0.25 : 0.08, choca ? "el golpe contra el borde" : "el vendaval");
+    });
+  }
+  if (k === "keldeo") {
+    if (!b.brio && media) { b.brio = true; dpRogueDarEstados(lider, ["potenciado"]); log("🗡️ <b>¡Keldeo adopta la Forma Brío!</b>", true); }
+    if (r % 2 === 1) { const presas = sanos().slice(0, b.brio ? 2 : 1); junto(presas[0]); herir(presas, 0.25, "Sable Místico"); }
+  }
+  if (k === "silvally") {
+    if (r % 2 === 1) { lider.tipos = [dpRogueElegir(["Fuego", "Agua", "Electrico", "Hielo", "Lucha", "Fantasma", "Acero", "Hada"])]; log(`🧬 Sistema RKS: Silvally ahora es tipo <b>${lider.tipos[0]}</b>.`, true); }
+    else { const t = cerca(); junto(t); herir([t], 0.25, "Multiataque"); }
+  }
+  if (k === "zeraora") {
+    if (b.zonas) estalla(0.3, "Puños Plasma").forEach(t => { if (Math.random() < 0.5) estado1(t, "paralizado"); });
+    else if (r % 2 === 0) { junto(dpRogueElegir(mios)); apunta([{ x: 0, y: lider.y, w: COLUMNAS, h: lider.anc }, { x: lider.x, y: 0, w: lider.anc, h: FILAS }], "Zeraora carga sus puños"); }
+  }
+  if (k === "regidrago") {
+    if (b.zonas) estalla(0.1 + 0.35 * lider.vida / lider.vidaMax, "Energía de dragón");
+    else if (r % 3 === 2) apunta([{ x: Math.max(0, lider.x - 4), y: Math.max(0, lider.y - 4), w: lider.anc + 8, h: lider.anc + 8 }], "Regidrago reúne energía");
+  }
+  if (k === "miraidon") {
+    quitar("potenciado");
+    if (b.zonas) { estalla(0.35, "Electroderrape"); dpRogueDarEstados(lider, ["potenciado"]); }
+    else if (r % 3 === 2) apunta([dpRogueElegir(mios).y, dpRand(Math.max(1, FILAS - 2))].map(y => ({ x: 0, y, w: COLUMNAS, h: 2 })), "Miraidon enciende su motor");
+  }
+  if (k === "terapagos") {
+    if (!b.astral && media) { b.astral = true; dpRogueDarEstados(lider, ["potenciado"]); curar(15, "la Forma Astral"); log("💎 <b>¡Terapagos adopta su Forma Astral!</b>", true); }
+    if (r % 3 === 1) { lider.tipos = [dpRogueElegir(["Fuego", "Agua", "Planta", "Electrico", "Dragon", "Acero"])]; escudo(0.2); log(`💎 Teracristal: ahora es tipo <b>${lider.tipos[0]}</b>.`, true); }
+    else if (r % 3 === 0) herir(mios, b.astral ? 0.15 : 0.08, "Teraclúster");
+  }
+
+  // Mini-jefes
+  if (k === "phione") { lider.est = {}; curar(9, "Hidratación"); }
+  if (k === "codigocero") {
+    if (!b.rota && media) { b.rota = true; quitar("armadura"); dpRogueDarEstados(lider, ["potenciado"]); log("🎭 ¡La máscara se rompe!", true); }
+    else if (!b.rota) dpRogueDarEstados(lider, ["armadura"]);
+    if (b.rota) herir(pegados(), 0.12, "la furia desatada");
+  }
+  if (k === "tapulele" && r % 2 === 1) herir([sanos()[0]], 0.2, "Psicocampo");
+  if (k === "tapubulu") { [...mios, ...dpRogueVivos(game, true).filter(t => !t.rgObjeto)].forEach(t => curar(5, "el campo de hierba", t)); if (r % 3 === 0) herir(pegados(), 0.3, "Mazazo"); }
+  if (k === "tapufini") { dpRogueVivos(game, true).forEach(t => t.est = {}); if (r % 3 === 0) estado1(dpRogueElegir(mios), "confuso"); }
+  if (k === "cosmog") { dpRogueMover(lider, dpRand(COLUMNAS), dpRand(FILAS)); if (r % 3 === 0) herir(mios, 0.12, "el estallido estelar"); }
+  if (k === "cosmoem") { dpRogueDarEstados(lider, ["armadura"]); if (r % 3 === 0) herir(mios, 0.15, "la energía estelar"); }
+  if (k === "meltan" && r % 2 === 1) { escudo(0.12); curar(6, "el metal"); }
+  if (k === "kubfu") { herir(pegados(), 0.12, "el entrenamiento"); if (r >= 4) dpRogueDarEstados(lider, ["potenciado"]); }
+  if (k === "enamorus" && r % 2 === 1) { const t = lejos(); dpRogueMover(t, lider.x - t.anc, lider.y); herir([t], 0.1, "Flechazo"); estado1(t, "confuso"); }
+  if (k === "spectrier") {
+    if (lider.rgInmune) { delete lider.rgInmune; const t = sanos().slice(-1)[0]; junto(t); herir([t], 0.2, "Orbes Espectro"); }
+    else if (r % 2 === 0) { lider.rgInmune = true; log("👻 Spectrier se desvanece.", true); }
+  }
+  if (k === "okidogi") pegados().forEach(t => { herir([t], 0.12, "la cadena"); estado1(t, "envenenado"); });
+  if (k === "munkidori") {
+    let p = b.marca && mios.find(t => t.id === b.marca.id);
+    if (p) herir(mios.filter(o => o !== p && dpRogueDist(o, p) <= 1), 0.18, "el control mental");
+    if (!p || r % 3 === 1) { p = dpRogueElegir(mios); b.marca = { id: p.id, nombre: p.nombre }; log(`🐒 ${esc(p.nombre)} está bajo control mental: ¡alejaos!`, true); }
+  }
+  if (k === "fezandipiti") {
+    herir(mios.filter(t => t.est?.envenenado), 0.08, "el perfume tóxico");
+    if (r % 2 === 1) estado1(dpRogueElegir(mios.filter(t => !t.est?.envenenado)), "envenenado");
+  }
+}
+function dpRogueRondaLegendario(game, b, lider) {       // mecánicas por ronda de los legendarios y singulares
+  const r = estado.ronda, mios = dpRogueVivos(game, false), k = b.jefe || b.mini;
+  dpRogueRondaNuevos(game, b, lider, k);
+  dpRogueRondaExpansion(game, b, lider, k);
+  dpRogueRondaLeyendas(game, b, lider, k);
+  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const lejano = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
+  const golpeZonas = (parte, motivo) => { herir(mios.filter(t => b.zonas.some(z => dpRoguePisa(t, z))), parte, motivo); delete b.zonas; };
+  if (k === "mewtwo" && r % 2 === 1) {
+    lider.rgBarrera = lider.rgBarrera === "FIS" ? "ESP" : "FIS";
+    log(`🧠 La barrera de ${esc(lider.nombre)} bloquea ahora el daño <b>${lider.rgBarrera === "FIS" ? "físico" : "especial"}</b>.`, true);
+  }
+  if (k === "rayquaza") {
+    if (b.zonas) { delete lider.rgInmune; log("☄️ <b>¡Ascenso Draco!</b>", true); golpeZonas(0.4, "Ascenso Draco"); }
+    else if (r % 3 === 2 && mios.length) {
+      const t = dpRogueElegir(mios), x = Math.max(0, t.x - 1), y = Math.max(0, t.y - 1);
+      b.zonas = [{ x, y: 0, w: 3, h: FILAS }, { x: 0, y, w: COLUMNAS, h: 3 }]; lider.rgInmune = true;
+      log("🐉 Rayquaza asciende al cielo: ¡salid de la cruz roja!", true);
+    }
+  }
+  if (k === "kyogre") {
+    if (b.zonas) { log("🌊 <b>¡Maremoto!</b>", true); golpeZonas(0.35, "el maremoto"); }
+    else if (r % 3 === 2 && mios.length) {
+      const t = dpRogueElegir(mios), mc = Math.floor(COLUMNAS / 2), mf = Math.floor(FILAS / 2);
+      b.zonas = [dpRand(2) ? { x: t.x < mc ? 0 : mc, y: 0, w: t.x < mc ? mc : COLUMNAS - mc, h: FILAS } : { x: 0, y: t.y < mf ? 0 : mf, w: COLUMNAS, h: t.y < mf ? mf : FILAS - mf }];
+      log("🌊 El mar se levanta: ¡salid de la zona roja!", true);
+    }
+  }
+  if (k === "giratina" && mios.length) {
+    if (r % 2 === 1) {
+      mios.forEach(t => dpRogueMover(t, dpRand(COLUMNAS), dpRand(FILAS))); lider.rgInmune = true;
+      log("🕳️ El Mundo Distorsión os dispersa y Giratina desaparece.", true);
+    } else if (lider.rgInmune) {
+      delete lider.rgInmune; const t = mios.slice().sort((a, c) => a.vida / a.vidaMax - c.vida / c.vidaMax)[0];
+      dpRogueMover(lider, t.x + t.anc, t.y); perderVida(t, Math.ceil(t.vidaMax * 0.2), "Golpe Umbrío");
+    }
+  }
+  if (k === "dialga") {
+    const h = (b.historial ||= []); h.push(lider.vida);
+    if (r % 3 === 1 && h.length >= 3 && h[h.length - 3] > lider.vida) { curarVida(lider, h[h.length - 3] - lider.vida, "Distorsión temporal"); h.length = 0; }
+  }
+  if (k === "palkia") {
+    if (b.zonas) { log("🫧 <b>¡La grieta estalla!</b>", true); golpeZonas(0.25, "la grieta"); }
+    else if (r % 2 === 1 && mios.length) {
+      const t = lejano(), de = { x: lider.x, y: lider.y };
+      dpRogueMover(lider, t.x, t.y); dpRogueMover(t, de.x, de.y);
+      b.zonas = [{ x: Math.max(0, t.x - 1), y: Math.max(0, t.y - 1), w: t.anc + 2, h: t.anc + 2 }];
+      log(`🫧 Palkia intercambia su sitio con ${esc(t.nombre)} y abre una grieta.`, true);
+    }
+  }
+  if (k === "jirachi") {
+    if (b.deseo) {
+      if (b.deseo - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.15) dpRogueVivos(game, true).forEach(t => curarVida(t, pctPS(t, 30), "el deseo"));
+      else log("💫 ¡Habéis interrumpido el deseo!", true);
+      delete b.deseo;
+    } else if (r % 3 === 2) { b.deseo = dpRogueAguanteTotal(lider); log("🌠 Jirachi pide un deseo: ¡quitadle el 15% de sus PS antes de la próxima ronda!", true); }
+  }
+  if (k === "deoxys" && r % 2 === 1) {
+    b.forma = ((b.forma || 0) + 1) % 3;
+    lider.f.sp = { ...(lider.f.sp || {}) }; delete lider.f.sp.potenciado; delete lider.f.sp.armadura; recalcular(lider);
+    if (b.forma === 0) dpRogueDarEstados(lider, ["potenciado"]);
+    if (b.forma === 1) dpRogueDarEstados(lider, ["armadura"]);
+    if (b.forma === 2 && mios.length) { const t = mios.slice().sort((a, c) => a.vida / a.vidaMax - c.vida / c.vidaMax)[0]; dpRogueMover(lider, t.x, t.y); }
+    log(`🧬 Deoxys adopta su forma <b>${["Ataque", "Defensa", "Velocidad"][b.forma]}</b>.`, true);
+  }
+  if (k === "zygarde") {
+    const celulas = dpRogueVivos(game, true).filter(t => t.rgAbsorbe);
+    celulas.filter(t => r >= t.rgAbsorbe).forEach(c => {
+      c.vida = 0; curarVida(lider, pctPS(lider, 12), "una célula"); dpRogueDarEstados(lider, ["potenciado"]);
+    });
+    if (r % 3 === 2 && !celulas.length) {
+      [0, 1, 2].forEach(i => { const c = dpRogueInvocar(game, b.plantilla, { x: lider.x + [-2, 2, 0][i], y: lider.y + [0, 1, -2][i], icono: "🟢", nombre: "Célula", tipos: ["Dragon"], pv: 0.3 }); if (c) c.rgAbsorbe = r + 2; });
+      log("🟢 Aparecen células de Zygarde: destruidlas antes de 2 rondas.", true);
+    }
+  }
+  if (k === "yveltal" && mios.length) {
+    herir(mios, 0.07, "Ala Mortífera"); curarVida(lider, pctPS(lider, 3 * mios.length), "Ala Mortífera");
+  }
+  if (k === "regigigas" && lider.rgLento && r >= 4) {
+    delete lider.rgLento; dpRogueDarEstados(lider, ["potenciado", "furia"]); log("⛰️ <b>¡Regigigas despierta!</b>", true);
+  }
+  if (k === "lugia" && r % 2 === 1 && mios.length) {
+    mios.forEach(t => dpRogueMover(t, t.x + 3 * (Math.sign(t.x - lider.x) || 1), t.y + Math.sign(t.y - lider.y)));
+    log("🌪️ El Remolino de Lugia empuja a tu equipo.", true);
+  }
+  if (k === "snorlax") {
+    if (lider.f.sp?.vulnerable) { delete lider.f.sp.vulnerable; recalcular(lider); }
+    if (r % 3 === 2) { curarVida(lider, pctPS(lider, 15), "Descanso"); dpRogueDarEstados(lider, ["vulnerable"]); log("💤 Snorlax se duerme: ¡es vulnerable!", true); }
+  }
+  if (k === "necrozma" && !b.ultra && lider.vida <= lider.vidaMax / 2) {
+    b.ultra = true; lider.tipos = ["Psiquico", "Dragon"]; dpRogueDarEstados(lider, ["potenciado"]);
+    log("💠 <b>¡Ultraexplosión!</b>", true); herir(mios, 0.15, "la Ultraexplosión");
+  }
+  if (k === "eternatus") {
+    if (!b.infinito && lider.vida <= lider.vidaMax / 2) {
+      b.infinito = true; const max = Math.ceil(lider.vidaMax * 0.35);
+      (lider.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max, val: max }); log("♾️ Eternatus se vuelve Infinito y levanta un escudo.", true);
+    }
+    if (b.zonas) { log("☄️ <b>¡Cañón Dinamax!</b>", true); golpeZonas(0.45, "el Cañón Dinamax"); }
+    else if (r % 3 === 2 && mios.length) {
+      const t = dpRogueElegir(mios);
+      b.zonas = [{ x: 0, y: Math.max(0, t.y - 1), w: COLUMNAS, h: 3 }];
+      log("☄️ Eternatus apunta: ¡salid de la franja roja!", true);
+    }
+  }
+  if (k === "kyurem") {
+    if (b.zonas) { log("❄️ <b>¡Mundo Gélido!</b>", true); golpeZonas(0.35, "el hielo"); }
+    else if (r % 3 === 2 && mios.length) {
+      b.zonas = mios.map(t => ({ x: Math.max(0, t.x - 1), y: Math.max(0, t.y - 1), w: t.anc + 2, h: t.anc + 2 }));
+      log("❄️ El suelo se congela bajo tu equipo: ¡moveos!", true);
+    }
+  }
+  if (k === "electrode") {
+    if (b.carga) {
+      log("💥 <b>¡Electrode explota!</b>", true); herir(mios.filter(t => dpRogueDist(lider, t) <= b.carga), 0.4, "la explosión");
+      delete b.carga; lider.vida = 0;
+    } else { b.carga = 2; log("💣 Electrode va a explotar: ¡alejaos!", true); }
+  }
+  if (k === "wobbuffet") {
+    const ahora = dpRogueAguanteTotal(lider), dano = (b.antes ?? lider.vidaMax + (lider.capas || []).reduce((s, c) => s + (c.max || 0), 0)) - ahora;
+    const t = mios.slice().sort((a, c) => dpRogueDist(lider, a) - dpRogueDist(lider, c))[0];
+    if (t && dano > 0) perderVida(t, Math.min(Math.ceil(dano / 2), Math.ceil(t.vidaMax * 0.4)), "Contraataque");
+    b.antes = ahora;
+  }
+  if (k === "slaking") {
+    lider.f.sp = { ...(lider.f.sp || {}) }; delete lider.f.sp.vulnerable; recalcular(lider);
+    if (r % 2 === 0) { dpRogueDarEstados(lider, ["vulnerable"]); b.carga = 2; log("🦥 Slaking holgazanea (vulnerable), pero prepara un pisotón.", true); }
+    else if (b.carga) { log("🦶 <b>¡Pisotón!</b>", true); herir(mios.filter(t => dpRogueDist(lider, t) <= b.carga), 0.25, "el pisotón"); delete b.carga; }
+  }
+  if (k === "chansey") {
+    const huevo = dpRogueVivos(game, true).find(t => t.rgHuevo);
+    if (huevo) {
+      const come = mios.find(t => dpRogueDist(t, huevo) <= 1);
+      if (come) curarVida(come, pctPS(come, 25), "el huevo de Chansey"); else curarVida(lider, pctPS(lider, 20), "Amortiguador");
+      huevo.vida = 0;
+    } else {
+      const h = dpRogueInvocar(game, b.plantilla, { x: dpRand(COLUMNAS), y: dpRand(FILAS), icono: "🥚", nombre: "Huevo suerte", tipos: ["Normal"], pv: 0.4 });
+      if (h) { h.rgHuevo = true; log("🥚 Chansey deja un huevo: ¿llegaréis antes que ella?", true); }
+    }
+  }
+  if (k === "tyranitar") { log("🏜️ La tormenta de arena azota.", true); herir(mios.filter(t => !t.tipos.some(x => ["Roca", "Tierra", "Acero"].includes(x))), 0.06, "la tormenta"); }
+  const debil = () => mios.slice().sort((a, c) => a.vida / a.vidaMax - c.vida / c.vidaMax)[0];
+  if (k === "zekrom") {
+    if (b.zonas) { log("⚡ <b>¡Ataque Fulgor!</b>", true); golpeZonas(0.3, "la tormenta"); }
+    else if (r % 3 === 2) {
+      const x = Math.max(0, lider.x - 2), y = Math.max(0, lider.y - 2), x2 = Math.min(COLUMNAS, lider.x + lider.anc + 2), y2 = Math.min(FILAS, lider.y + lider.anc + 2);
+      b.zonas = [{ x: 0, y: 0, w: COLUMNAS, h: y }, { x: 0, y: y2, w: COLUMNAS, h: FILAS - y2 }, { x: 0, y, w: x, h: y2 - y }, { x: x2, y, w: COLUMNAS - x2, h: y2 - y }].filter(z => z.w > 0 && z.h > 0);
+      log("⚡ Se forma una tormenta: ¡acercaos a Zekrom!", true);
+    }
+  }
+  if (k === "xerneas") {
+    if (b.geo) {
+      if (b.geo - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.12) { dpRogueDarEstados(lider, ["potenciado", "armadura"]); log("🦌 ¡Geocontrol completado!", true); }
+      else log("💫 ¡Habéis interrumpido el Geocontrol!", true);
+      delete b.geo;
+    } else if (r % 3 === 2 && !lider.f.sp?.armadura) { b.geo = dpRogueAguanteTotal(lider); log("🦌 Xerneas se concentra: ¡golpeadlo!", true); }
+  }
+  if (k === "lunala" && r % 2 === 1 && mios.length) {
+    const t = mios.slice().sort((a, c) => c.vida - a.vida)[0];
+    perderVida(t, Math.ceil(t.vidaMax * 0.25), "Rayo Umbrío"); curarVida(lider, pctPS(lider, 8), "Rayo Umbrío");
+  }
+  if (k === "celebi" && r % 3 === 2) {
+    dpRogueVivos(game, true).forEach(t => curarVida(t, pctPS(t, 10), "Viaje en el tiempo"));
+    if (dpRogueVivos(game, true).length < dpRogueN(game) + 2) dpRogueRefuerzos(game, 1);
+  }
+  if (k === "kartana") {
+    const caidos = estado.tokens.filter(t => t.dpGameId === game.id && !t.dpCpu && t.vida <= 0).length;
+    if (caidos > (b.caidos || 0)) { dpRogueDarEstados(lider, ["potenciado"]); curarVida(lider, pctPS(lider, 25), "Ultraimpulso"); }
+    b.caidos = caidos;
+  }
+  if (k === "dugtrio" && mios.length) {
+    if (lider.rgInmune) {
+      delete lider.rgInmune; const t = dpRogueElegir(mios); dpRogueMover(lider, t.x + t.anc, t.y);
+      perderVida(t, Math.ceil(t.vidaMax * 0.2), "Excavar");
+    } else { lider.rgInmune = true; log("🕳️ Dugtrio se oculta bajo tierra.", true); }
+  }
+  if (k === "amoonguss") {
+    const cerca = mios.filter(t => dpRogueDist(lider, t) <= 1);
+    herir(cerca, 0.12, "Efecto Espora"); if (cerca.length) curarVida(lider, pctPS(lider, 12), "esporas");
+  }
+  if (k === "delibird" && mios.length) {
+    const t = dpRogueElegir(mios);
+    if (dpRand(3)) perderVida(t, Math.ceil(t.vidaMax * 0.18), "Presente"); else curarVida(t, pctPS(t, 20), "Presente");
+  }
+  if (k === "ninjask" && mios.length) {
+    const t = debil(); dpRogueMover(lider, t.x + t.anc, t.y);
+    if (r >= 4) dpRogueDarEstados(lider, ["potenciado"]);
+  }
+  if (k === "reshiram" && r % 2 === 1 && mios.length) {
+    if (dpRogueLava(game, mios.map(t => [t.x, t.y]))) log("🔥 La Llama Azul prende el suelo bajo tu equipo.", true);
+  }
+  if (k === "koraidon" && r % 2 === 1 && mios.length) {
+    const t = lejano(); dpRogueMover(lider, t.x - lider.anc, t.y);
+    log("🦖 ¡Koraidon embiste!", true); herir(mios.filter(o => dpRogueDist(lider, o) <= 1), 0.25, "la embestida");
+  }
+  if (k === "melmetal") {
+    if (r % 3 === 2) {
+      const max = Math.ceil(lider.vidaMax * 0.2);
+      lider.capas = (lider.capas || []).filter(c => !(c.id === "rogue" && c.k === "escudo"));
+      lider.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); log("🔩 Melmetal se refuerza.", true);
+    }
+    const cerca = mios.filter(t => dpRogueDist(lider, t) <= 1);
+    herir(cerca, 0.08, "Ferropuño Doble"); herir(cerca.filter(t => t.vida > 0), 0.08, "Ferropuño Doble");
+  }
+  if (k === "pecharunt") herir(mios.filter(t => mios.some(o => o !== t && dpRogueDist(t, o) <= 1)), 0.12, "las cadenas de mochi");
+  if (k === "absol") {
+    if (b.zonas) { log("🌑 <b>¡El desastre ocurre!</b>", true); golpeZonas(0.35, "el desastre"); }
+    else if (r % 3 === 2 && mios.length) {
+      const t = dpRogueElegir(mios); b.zonas = [{ x: Math.max(0, t.x - 1), y: 0, w: 3, h: FILAS }];
+      log("🌑 Absol presagia un desastre: ¡salid de la columna roja!", true);
+    }
+  }
+  if (k === "castform") {
+    const i = r % 3; lider.tipos = [["Fuego", "Agua", "Hielo"][i]];
+    log(`🌦️ ${["Sale un sol abrasador", "Empieza a llover", "Cae granizo"][i]}: Castform es tipo <b>${lider.tipos[0]}</b>.`, true);
+    if (i === 0) herir(mios.filter(t => !t.tipos.includes("Fuego")), 0.06, "el sol abrasador");
+    if (i === 1) dpRogueVivos(game, true).forEach(t => curarVida(t, pctPS(t, 8), "la lluvia"));
+    if (i === 2) herir(mios.filter(t => !t.tipos.includes("Hielo")), 0.08, "el granizo");
+  }
+  if (k === "spiritomb") { curarVida(lider, pctPS(lider, 6), "108 almas"); if (r >= 5) dpRogueDarEstados(lider, ["furia"]); }
+  if (k === "shuckle") {
+    lider.f.sp = { ...(lider.f.sp || {}) }; delete lider.f.sp.armadura; delete lider.f.sp.vulnerable; recalcular(lider);
+    dpRogueDarEstados(lider, [r % 2 ? "vulnerable" : "armadura"]);
+    log(r % 2 ? "🐚 Shuckle sale del caparazón: ¡es vulnerable!" : "🐚 Shuckle se encierra: está blindado.", true);
+  }
+  if (k === "aerodactyl" && r % 2 === 1 && mios.length) {
+    const t = dpRogueElegir(mios); dpRogueMover(t, dpRand(COLUMNAS), dpRand(FILAS));
+    perderVida(t, Math.ceil(t.vidaMax * 0.15), "Caída libre");
+  }
+  if (k === "zoroark") {
+    let dobles = dpRogueVivos(game, true).filter(t => t.rgIlusion);
+    if (!dobles.length && r % 3 === 2) {
+      [-3, 3].forEach(d => {
+        const c = dpRogueInvocar(game, b.plantilla, { x: lider.x + d, y: lider.y, nombre: lider.nombre });
+        if (!c) return;
+        c.f.jefeVida = 1; c.f.jefeTam = lider.f.jefeTam; alternarJefe(c, true); c.vida = c.vidaMax;
+        Object.assign(c, { rgObjeto: true, noActua: true, rgIlusion: true, rgColor: lider.rgColor }); delete c.ini; c.capas = JSON.parse(JSON.stringify(lider.capas || [])); dobles.push(c);
+      });
+      log("🎭 Zoroark se multiplica: ¿cuál es el de verdad?", true);
+    }
+    const todos = [lider, ...dobles], pos = todos.map(t => ({ x: t.x, y: t.y }));
+    for (let i = pos.length - 1; i > 0; i--) { const j = dpRand(i + 1); [pos[i], pos[j]] = [pos[j], pos[i]]; }
+    todos.forEach((t, i) => { t.x = pos[i].x; t.y = pos[i].y; fijarAncla(t); });
+  }
+  if (k === "rotom" && r % 2 === 0 && mios.length) {
+    const formas = [["Calor", "Fuego"], ["Lavado", "Agua"], ["Frío", "Hielo"], ["Ventilador", "Volador"], ["Corte", "Planta"]];
+    b.aparato = ((b.aparato ?? -1) + 1) % formas.length;
+    const [nombre, tipo] = formas[b.aparato]; lider.tipos = ["Electrico", tipo];
+    log(`🔌 Rotom entra en un electrodoméstico: <b>Rotom ${nombre}</b>.`, true);
+    const t = dpRogueElegir(mios);
+    if (b.aparato === 0) { dpRogueLava(game, [[t.x, t.y]]); herir([t], 0.15, "Sofoco"); }
+    if (b.aparato === 1) herir([lejano()], 0.2, "Hidrobomba");
+    if (b.aparato === 2) herir(mios, 0.08, "Ventisca");
+    if (b.aparato === 3) { dpRogueMover(t, t.x + 3 * (Math.sign(t.x - lider.x) || 1), t.y); herir([t], 0.12, "Tajo Aéreo"); }
+    if (b.aparato === 4) herir([t], 0.2, "Lluevehojas");
+  }
+  if (k === "gholdengo") {
+    const robo = Math.min(20, game.monedas || 0);
+    if (robo) { game.monedas -= robo; lider.rgTesoro = (lider.rgTesoro || 0) + robo; curarVida(lider, pctPS(lider, 5), "el peaje"); log(`🪙 Gholdengo te cobra ${robo} monedas.`, true); }
+    else herir(mios, 0.08, "la deuda");
+  }
+  if (k === "hatterene") herir(mios.filter(t => dpRogueDist(lider, t) <= 3), 0.1, "su aversión al ruido");
+  if (k === "wailord" && mios.length) {
+    const p = b.tragado && mios.find(t => t.id === b.tragado.id);
+    if (p && b.tragado.pv - dpRogueAguanteTotal(lider) < lider.vidaMax * 0.15) {
+      dpRogueMover(p, lider.x - p.anc, lider.y); perderVida(p, Math.ceil(p.vidaMax * 0.15), "la digestión"); curarVida(lider, pctPS(lider, 5), "la digestión");
+      b.tragado.pv = dpRogueAguanteTotal(lider);
+    } else if (p) { log(`🐳 Wailord escupe a ${esc(p.nombre)}.`, true); delete b.tragado; delete b.marca; }
+    else if (r % 3 === 2) {
+      const t = dpRogueElegir(mios); dpRogueMover(t, lider.x - t.anc, lider.y);
+      b.tragado = { id: t.id, pv: dpRogueAguanteTotal(lider) }; b.marca = { id: t.id, nombre: t.nombre };
+      log(`🐳 ¡Wailord se traga a ${esc(t.nombre)}!`, true);
+    }
+  }
+  if (k === "sudowoodo") {
+    if (b.quietos) {
+      herir(mios.filter(t => { const q = b.quietos[t.id]; return q && (q[0] !== t.x || q[1] !== t.y); }), 0.25, "el escondite inglés"); delete b.quietos;
+    } else if (r % 2 === 0) { b.quietos = Object.fromEntries(mios.map(t => [t.id, [t.x, t.y]])); log("🌳 Un, dos, tres… ¡que nadie se mueva esta ronda!", true); }
+  }
+  if (k === "ludicolo" && r % 2 === 1 && mios.length > 1) {
+    const pos = mios.map(t => ({ x: t.x, y: t.y }));
+    mios.forEach((t, i) => { const d = pos[(i + 1) % pos.length]; t.x = d.x; t.y = d.y; fijarAncla(t); });
+    log("💃 Ludicolo os hace cambiar de pareja.", true);
+  }
+  if (k === "hypno" && r % 2 === 1) {
+    mios.forEach(t => dpRogueMover(t, t.x + 2 * Math.sign(lider.x - t.x), t.y + 2 * Math.sign(lider.y - t.y)));
+    log("🌀 El péndulo os atrae.", true); herir(mios.filter(t => dpRogueDist(lider, t) <= 1), 0.15, "el péndulo");
+  }
+  if (k === "torkoal" && r % 2 === 1) {
+    const n = lider.anc;
+    if (dpRogueLava(game, [[lider.x - 1, lider.y - 1], [lider.x + n, lider.y - 1], [lider.x - 1, lider.y + n], [lider.x + n, lider.y + n]])) log("🌋 Torkoal escupe brasas.", true);
+  }
+  if (k === "cofagrigus") {
+    const p = b.marca && mios.find(t => t.id === b.marca.id);
+    if (p) {
+      if (!mios.some(o => o !== p && dpRogueDist(o, p) <= 1)) perderVida(p, Math.ceil(p.vidaMax * 0.3), "la maldición");
+      else log("⚰️ La maldición se rompe.", true);
+      delete b.marca;
+    } else if (mios.length > 1) { const t = dpRogueElegir(mios); b.marca = { id: t.id, nombre: t.nombre }; log(`⚰️ ${esc(t.nombre)} está maldito: ¡que un aliado se pegue!`, true); }
+  }
+  if (k === "palossand") {
+    if (b.quietos) {
+      herir(mios.filter(t => { const q = b.quietos[t.id]; return q && q[0] === t.x && q[1] === t.y; }), 0.2, "las arenas movedizas"); delete b.quietos;
+    } else if (r % 2 === 0) { b.quietos = Object.fromEntries(mios.map(t => [t.id, [t.x, t.y]])); log("🏖️ La arena se hunde: ¡moveos todos esta ronda!", true); }
+  }
+  if (k === "golem") {
+    if (b.zonas) { log("🪨 <b>¡Avalancha!</b>", true); golpeZonas(0.35, "la avalancha"); }
+    else if (r % 3 === 2 && mios.length) { const t = dpRogueElegir(mios); b.zonas = [{ x: 0, y: t.y, w: COLUMNAS, h: t.anc }]; log("🪨 Caen piedras: ¡salid de la fila roja!", true); }
+  }
+  if (k === "magnezone" && r % 2 === 1 && mios.length > 1) {
+    const a = dpRogueElegir(mios), o = mios.filter(t => t !== a).sort((x, y) => dpRogueDist(a, y) - dpRogueDist(a, x))[0];
+    dpRogueMover(o, a.x + a.anc, a.y); log("🧲 El campo magnético os junta.", true); herir([a, o], 0.15, "la descarga");
+  }
+  if (k === "sableye") {
+    const robo = Math.min(15, game.monedas || 0);
+    if (robo) { game.monedas -= robo; lider.rgTesoro = (lider.rgTesoro || 0) + robo; log(`💎 Sableye te birla ${robo} monedas.`, true); }
+  }
+  if (k === "altaria") {
+    b.canto = (b.canto ?? 3) - 1;
+    if (b.canto <= 0) { log("🎵 <b>¡Canto Mortal!</b>", true); herir(mios, 0.35, "el Canto Mortal"); b.canto = 3; }
+    else log(`🎵 Canto Mortal: quedan ${b.canto} rondas.`, true);
+  }
+  if (k === "nihilego" && mios.length) {
+    let p = b.parasito && mios.find(t => t.id === b.parasito);
+    if (p) { const v = mios.filter(o => o !== p && dpRogueDist(o, p) <= 1); herir(v, 0.15, "el parásito"); if (v.length) curarVida(lider, pctPS(lider, 8), "el parásito"); }
+    if (!p || r % 3 === 1) { p = dpRogueElegir(mios); b.parasito = p.id; b.marca = { id: p.id, nombre: p.nombre }; log(`🪼 El parásito controla a ${esc(p.nombre)}: ¡alejaos de él!`, true); }
+  }
+  if (k === "guzzlord" && mios.length) {
+    mios.forEach(t => dpRogueMover(t, t.x + Math.sign(lider.x - t.x), t.y + Math.sign(lider.y - t.y)));
+    const v = mios.filter(t => dpRogueDist(lider, t) <= 1); herir(v, 0.12, "el mordisco"); b.bocados = (b.bocados || 0) + v.length;
+    if (b.bocados >= 3) dpRogueDarEstados(lider, ["potenciado"]);
+  }
+  if (k === "bramaluna" && mios.length) {
+    if (lider.vida <= lider.vidaMax / 2) dpRogueDarEstados(lider, ["furia", "potenciado"]);
+    if (r % 2 === 1) { const t = mios.slice().sort((a, c) => c.vida - a.vida)[0]; dpRogueMover(lider, t.x + t.anc, t.y); perderVida(t, Math.ceil(t.vidaMax * 0.25), "el salto"); }
+  }
+  if (k === "ferropaladin") {
+    if (b.filo != null) { herir(mios.filter(t => (dpRogueDist(lider, t) <= 3) === b.filo), 0.25, b.filo ? "el filo" : "el disparo"); delete b.filo; }
+    else { b.filo = dpRand(2) === 0; log(b.filo ? "⚔️ Ferropaladín desenvaina: ¡alejaos más de 3 casillas!" : "⚔️ Ferropaladín apunta: ¡acercaos a 3 casillas o menos!", true); }
+  }
+  if (k === "dondozo") {
+    let jefe = dpRogueVivos(game, true).find(t => t.rgComandante);
+    if (!jefe && !b.comandante) {
+      jefe = dpRogueInvocar(game, b.plantilla, { x: lider.x + 3, y: lider.y, icono: "🍣", nombre: "Tatsugiri", tipos: ["Dragon"], pv: 0.5 });
+      if (jefe) { jefe.rgComandante = true; b.comandante = true; }
+    }
+    lider.f.sp = { ...(lider.f.sp || {}) }; delete lider.f.sp.potenciado; delete lider.f.sp.armadura; recalcular(lider);
+    if (jefe) dpRogueDarEstados(lider, ["potenciado", "armadura"]);
+  }
+  if (k === "gyarados") {
+    if (lider.f.sp?.vulnerable) { delete lider.f.sp.vulnerable; recalcular(lider); }
+    if (b.zonas) { log("🐉 <b>¡Hiperrayo!</b>", true); golpeZonas(0.45, "el Hiperrayo"); dpRogueDarEstados(lider, ["vulnerable"]); }
+    else if (r % 3 === 2 && mios.length) { const t = dpRogueElegir(mios); b.zonas = [{ x: 0, y: t.y, w: COLUMNAS, h: t.anc }]; log("🐉 Gyarados apunta: ¡salid de la fila!", true); }
+  }
+  if (k === "chienpao" && r % 2 === 1 && mios.length) {
+    const suelo = Math.min(...mios.map(t => t.vida / t.vidaMax));
+    mios.forEach(t => { const d = Math.min(t.vida - Math.ceil(t.vidaMax * suelo), Math.ceil(t.vidaMax * 0.2)); if (d > 0) perderVida(t, d, "la Espada de la ruina"); else if (mios.length === 1) perderVida(t, Math.ceil(t.vidaMax * 0.1), "la Espada de la ruina"); });
+  }
+  if (k === "tinglu") {
+    if (b.zonas) { log("🏺 <b>¡Onda sísmica!</b>", true); herir(mios.filter(t => { const d = dpRogueDist(lider, t); return d >= 2 && d <= 4; }), 0.35, "el seísmo"); delete b.zonas; }
+    else if (r % 3 === 2) {
+      b.zonas = [];
+      for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) { const d = dpRogueDist(lider, { x, y, anc: 1 }); if (d >= 2 && d <= 4) b.zonas.push({ x, y, w: 1, h: 1 }); }
+      log("🏺 La tierra tiembla en anillo: ¡pegaos a Ting-Lu o huid!", true);
+    }
+  }
+  if (k === "buzzwole") { const v = mios.filter(t => dpRogueDist(lider, t) <= 1); if (v.length) { herir(v, 0.15, "Chupavidas"); curarVida(lider, pctPS(lider, 10), "Chupavidas"); dpRogueDarEstados(lider, ["potenciado"]); } }
+  if (k === "pheromosa" && r % 2 === 1 && mios.length) {
+    const esquinas = [[0, 0], [COLUMNAS - 1, 0], [0, FILAS - 1], [COLUMNAS - 1, FILAS - 1]], lejos = ([x, y]) => Math.min(...mios.map(t => Math.max(Math.abs(t.x - x), Math.abs(t.y - y))));
+    const [x, y] = esquinas.sort((a, c) => lejos(c) - lejos(a))[0]; dpRogueMover(lider, x, y); log("💨 Pheromosa escapa.", true);
+  }
+  if (k === "melenaleteo") mios.filter(t => dpRogueDist(lider, t) <= 1).forEach(t => { dpRogueMover(t, t.x + 4 * (Math.sign(t.x - lider.x) || -1), t.y); perderVida(t, Math.ceil(t.vidaMax * 0.1), "Ululato"); });
+  if (k === "ferrosaco") {
+    if (b.zonas) golpeZonas(0.25, "el hielo");
+    else if (r % 2 === 0) { b.zonas = mios.map(t => ({ x: t.x, y: 0, w: t.anc, h: FILAS })); log("🧊 Se forman columnas de hielo: ¡apartaos!", true); }
+  }
+  if (k === "lanturn" && r % 2 === 1) herir(mios.filter(t => t.x === lider.x || t.y === lider.y), 0.2, "la descarga");
+  if (k === "huntail") { const oculto = !mios.some(t => dpRogueDist(lider, t) <= 3); if (oculto) lider.rgInmune = true; else delete lider.rgInmune; }
+  if (k === "wochien") { herir(mios, 0.05, "las Tablas de la ruina"); curarVida(lider, pctPS(lider, 5), "la ruina"); }
+  if (k === "chiyu" && mios.length) { const t = lejano(); if (dpRogueLava(game, [[t.x, t.y]])) log("📿 El suelo arde.", true); }
+  if (k === "zapdos" && r % 2 === 1) { log("⚡ Zapdos suelta una descarga.", true); herir(mios.filter(t => dpRogueDist(lider, t) <= 1), 0.18, "la descarga"); }
+  if (k === "registeel") {
+    if ((lider.capas || []).some(c => c.id === "rogue" && c.k === "escudo" && c.val > 0) && r > 2) { log("🛡️ ¡El código Braille se activa!", true); herir(mios, 0.1, "el código Braille"); }
+    const max = Math.ceil(lider.vidaMax * 0.2);
+    lider.capas = (lider.capas || []).filter(c => !(c.id === "rogue" && c.k === "escudo"));
+    lider.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); log("🛡️ Registeel levanta un escudo.", true);
+  }
+  if (k === "mew" && mios.length) { lider.tipos = dpRogueElegir(mios).tipos.slice(); log(`✨ Mew ahora es de tipo <b>${lider.tipos.join(" / ")}</b>.`, true); }
+  if (k === "hoopa" && r % 2 === 1 && mios.length) { const t = lejano(); dpRogueMover(t, lider.x - t.anc, lider.y); log(`🌀 Hoopa arrastra a ${esc(t.nombre)}.`, true); }
+  if (k === "manaphy" && r % 3 === 1 && mios.length) {
+    const t = mios.slice().sort((a, c) => c.vida / c.vidaMax - a.vida / a.vidaMax)[0], mia = lider.vida / lider.vidaMax, suya = t.vida / t.vidaMax;
+    if (suya > mia) { lider.vida = Math.ceil(lider.vidaMax * suya); t.vida = Math.max(1, Math.ceil(t.vidaMax * mia)); log(`💧 Cambio de Corazón: Manaphy intercambia su vida con ${esc(t.nombre)}.`, true); }
+  }
+}
 const dpRogueVivos = (g, cpu) => estado.tokens.filter(t => t.dpGameId === g.id && !!t.dpCpu === cpu && t.vida > 0);
 const dpRogueDist = (a, b) => Math.max(0, a.x - (b.x + b.anc - 1), b.x - (a.x + a.anc - 1), a.y - (b.y + b.anc - 1), b.y - (a.y + a.anc - 1));
 
@@ -29481,17 +30691,71 @@ function dpRogueElegirBatalla(game, floor) {             // tipo de combate espe
   if (k) game.batallaPrevia = k;
   return k || null;
 }
-function dpRogueElegirJefe(game) {                       // no se repiten hasta haberlos visto todos
-  let libres = Object.keys(DP_JEFES_UNICOS).filter(k => !(game.jefesVistos || []).includes(k));
-  if (!libres.length) { game.jefesVistos = []; libres = Object.keys(DP_JEFES_UNICOS); }
+const DP_ZONA_LIDERES = {                              // jefes y mini-jefes propios de cada zona
+  luna: { j: ["cresselia", "marshadow"], m: ["clefable", "umbreon", "cosmoem"] },
+  fundicion: { j: ["volcanion", "cobalion"], m: ["aggron", "magmortar", "meltan"] },
+  isla: { j: ["ogerpon", "tapukoko"], m: ["exeggutor", "oricorio"] },
+  lago: { j: ["mesprit", "azelf"], m: ["quagsire", "swanna"] },
+  feria: { j: ["victini", "meloetta"], m: ["mrmime", "drifblim", "tapulele"] },
+  sabana: { j: ["entei", "landorus"], m: ["kangaskhan", "hippowdon"] },
+  arrecife: { j: ["suicune", "milotic"], m: ["corsola", "toxapex", "tapufini"] },
+  tormenta: { j: ["raikou", "thundurus", "tornadus"], m: ["pelipper", "jolteon"] },
+  jungla: { j: ["zarude", "venusaur"], m: ["rillaboom", "tropius", "okidogi"] },
+  laboratorio: { j: ["genesect", "regieleki", "silvally"], m: ["porygon", "golurk", "codigocero"] },
+  jardin: { j: ["magearna", "shaymin"], m: ["volbeat", "florges", "enamorus"] },
+  granja: { j: ["tauros", "calyrex"], m: ["miltank", "dubwool", "tapubulu"] },
+  pradera: { j: ["xerneas", "jirachi"], m: ["chansey", "gemelos", "glastrier"] },
+  rio: { j: ["zekrom", "wailord", "keldeo"], m: ["ludicolo", "zapdos"] },
+  cueva: { j: ["zygarde", "necrozma", "regirock"], m: ["shuckle", "wobbuffet"] },
+  volcan: { j: ["magma", "fenix", "moltres"], m: ["castform", "torkoal"] },
+  nevado: { j: ["kyurem", "regigigas", "articuno"], m: ["cazador", "delibird"] },
+  pantano: { j: ["reina", "pecharunt"], m: ["amoonguss", "ninjask", "munkidori"] },
+  desierto: { j: ["coloso", "reshiram"], m: ["tyranitar", "hoopa"] },
+  ruinas: { j: ["gholdengo", "verdugo", "regidrago"], m: ["registeel", "cofagrigus"] },
+  bosque: { j: ["celebi", "hatterene", "virizion"], m: ["chaman", "sudowoodo"] },
+  playa: { j: ["kyogre", "lugia"], m: ["manaphy", "palossand", "phione"] },
+  montana: { j: ["palkia", "dialga", "terrakion"], m: ["aerodactyl", "golem"] },
+  central: { j: ["rotom", "eternatus", "zeraora"], m: ["electrode", "magnezone"] },
+  cementerio: { j: ["giratina", "yveltal"], m: ["gengar", "spiritomb", "spectrier"] },
+  dojo: { j: ["snorlax", "koraidon"], m: ["slaking", "kartana", "kubfu"] },
+  templo: { j: ["avatar", "lunala", "uxie"], m: ["mew", "hypno"] },
+  ciudad: { j: ["mewtwo", "zoroark"], m: ["capitan", "absol"] },
+  mina: { j: ["prisma", "melmetal", "terapagos"], m: ["dugtrio", "sableye"] },
+  cielo: { j: ["rayquaza", "deoxys"], m: ["lati", "altaria"] },
+  ultraespacio: { j: ["nihilego", "guzzlord"], m: ["buzzwole", "pheromosa"] },
+  areacero: { j: ["bramaluna", "ferropaladin", "miraidon"], m: ["melenaleteo", "ferrosaco"] },
+  abismo: { j: ["dondozo", "gyarados"], m: ["lanturn", "huntail"] },
+  funesto: { j: ["chienpao", "tinglu"], m: ["wochien", "chiyu", "fezandipiti"] },
+  museo: { j: ["tyrantrum", "aurorus", "regice"], m: ["rampardos", "bastiodon"] },
+  castillo: { j: ["zacian", "zamazenta"], m: ["aegislash", "paladines"] },
+  galeon: { j: ["dhelmise", "kingdra"], m: ["jellicent", "cramorant"] },
+  observatorio: { j: ["solgaleo", "metagross"], m: ["solroca", "beheeyem", "cosmog"] },
+  ninja: { j: ["greninja", "urshifu"], m: ["toxicroak", "accelgor"] },
+  pasteleria: { j: ["hydrapple", "alcremie"], m: ["slurpuff", "vanilluxe"] }
+};
+// Cada legendario vive en una sola zona: la que lidera o, si no lidera ninguna, la primera que lo incluye.
+DP_ROGUE_LEGENDARIOS.forEach(d => {
+  const zonas = Object.keys(DP_ZONA_TEMAS), lidera = k => (DP_ZONA_LIDERES[k]?.j || []).some(j => DP_JEFES_UNICOS[j]?.dex === d) || (DP_ZONA_LIDERES[k]?.m || []).some(m => DP_MINIJEFES[m]?.dex.includes(d)),
+    casa = zonas.find(lidera) || zonas.find(k => DP_ZONA_TEMAS[k].dex.includes(d));
+  zonas.forEach(k => DP_ZONA_TEMAS[k].dex = DP_ZONA_TEMAS[k].dex.filter(x => x !== d));
+  if (casa) DP_ZONA_TEMAS[casa].dex.push(d);
+});
+function dpRogueElegirJefe(game) {                       // el de la zona; no se repite hasta haber visto los de esa zona
+  const todos = Object.keys(DP_JEFES_UNICOS), zona = DP_ZONA_LIDERES[game.zona?.tema]?.j || todos, vistos = game.jefesVistos || [];
+  let libres = zona.filter(k => !vistos.includes(k));
+  if (!libres.length) { game.jefesVistos = vistos.filter(k => !zona.includes(k)); libres = zona; }
   const k = dpRogueElegir(libres);
   (game.jefesVistos ||= []).push(k);
   return k;
 }
+function dpRogueElegirMini(game) {                       // el de la zona, sin repetir el anterior si hay otro
+  const zona = DP_ZONA_LIDERES[game.zona?.tema]?.m || Object.keys(DP_MINIJEFES), otros = zona.filter(k => k !== game.miniPrevio);
+  return dpRogueElegir(otros.length ? otros : zona);
+}
 function dpRogueMonFijo(dex, floor, nivel, tope) {      // Pokémon concreto, con sus estadísticas base limitadas según lo avanzada que va la aventura
   const especie = dpSpeciesByDex.get(dex);
   if (!especie) return null;
-  const mon = dpRogueMon(especie.i, nivel, false, 6, floor, Math.max(0, Math.min(1, (floor - 3) / 20)));
+  const mon = dpRogueMon(especie.i, nivel, false, 6, floor, Math.max(0, Math.min(1, (floor - 3) / 20)), DP_ROGUE_LEGENDARIOS.has(dex));
   if (mon) mon.tope = tope;
   return mon;
 }
@@ -29544,6 +30808,9 @@ function dpRogueBatallaMontar(game, cpu) {
     const j = DP_JEFES_UNICOS[b.jefe];
     dpRogueLiderar(lider, j);
     if (b.jefe === "avatar") lider.tipos = [DP_AVATAR_TIPOS[0]];
+    if (b.jefe === "mewtwo") lider.rgBarrera = "FIS";
+    if (b.jefe === "deoxys") { b.forma = 0; dpRogueDarEstados(lider, ["potenciado"]); }
+    if (b.jefe === "regigigas") lider.rgLento = true;
     if (j.sp.length) dpRogueDarEstados(lider, j.sp);
     if (game.floor >= 30) dpRogueDarEstados(lider, ["potenciado"]);
     if (b.jefe === "fenix") { lider.rgVidas = 1; lider.f.jefeVida = (lider.f.jefeVida || 3) * 0.65; recalcular(lider); lider.vida = lider.vidaMax; }
@@ -29554,7 +30821,8 @@ function dpRogueBatallaMontar(game, cpu) {
     dpRogueLiderar(lider, m);
     const v = Math.ceil(lider.vidaMax * 0.3); (lider.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v });
     dpRogueDarEstados(lider, ["aguante"]);
-    if (b.mini === "gemelos" && cpu[1]) { dpRogueLiderar(cpu[1], m); lider.rgGemelo = cpu[1].rgGemelo = true; }
+    if (m.par && cpu[1]) { dpRogueLiderar(cpu[1], m); lider.rgGemelo = cpu[1].rgGemelo = true; }
+    if (b.mini === "gengar") lider.rgDestino = true;
     if (b.mini === "capitan") cpu.slice(1).forEach(t => { t.rgEscolta = true; dpRogueDarEstados(t, ["potenciado"]); });
     log(`⚔️ <b>Mini-jefe ${m.ic} ${m.n}</b>: ${m.d}`, true);
   } else if (b.tipo) {
@@ -29611,6 +30879,7 @@ function dpRogueSentencia(game, b, lider, parte) {
 function dpRogueRondaBatalla(game, b) {                  // r = ronda que empieza
   const r = estado.ronda, lider = dpRogueVivos(game, true).find(t => t.rgLider), objetos = dpRogueVivos(game, true).filter(t => t.rgObjeto),
     normales = () => dpRogueVivos(game, true).filter(t => !t.rgObjeto), tope = dpRogueN(game) + 2;
+  if (lider) dpRogueRondaLegendario(game, b, lider);
   if (b.jefe === "coloso" && lider) {
     const radio = lider.vida <= lider.vidaMax / 2 ? 4 : 3;
     if (b.carga) {
@@ -29629,20 +30898,21 @@ function dpRogueRondaBatalla(game, b) {                  // r = ronda que empiez
       log("🥚 Vespiquen pone huevos: destruidlos antes de 2 rondas.", true);
     }
   }
-  if (b.jefe === "verdugo" && lider) dpRogueSentencia(game, b, lider, 0.45);
   if (b.mini === "cazador" && lider) dpRogueSentencia(game, b, lider, 0.3);
   if (b.jefe === "magma" && lider) {
     const cerca = dpRogueVivos(game, false).flatMap(t => [[t.x + 1, t.y], [t.x - 1, t.y], [t.x, t.y + 1], [t.x, t.y - 1], [t.x, t.y]]);
     for (let i = cerca.length - 1; i > 0; i--) { const j = dpRand(i + 1); [cerca[i], cerca[j]] = [cerca[j], cerca[i]]; }
     if (dpRogueLava(game, cerca.slice(0, 2 + dpRogueN(game)))) log("🌋 El suelo se abre en lava junto a tu equipo.", true);
   }
-  if (b.jefe === "avatar" && lider && r % 2 === 1) {
+  if (b.jefe === "avatar" && lider && b.zonas) { log("⚖️ <b>¡Juicio!</b>", true); dpRogueVivos(game, false).filter(t => b.zonas.some(z => dpRoguePisa(t, z))).forEach(t => perderVida(t, Math.ceil(t.vidaMax * 0.25), "el Juicio")); delete b.zonas; }
+  else if (b.jefe === "avatar" && lider && r % 2 === 1) {
     b.elemento = ((b.elemento || 0) + 1) % DP_AVATAR_TIPOS.length;
     lider.tipos = [DP_AVATAR_TIPOS[b.elemento]];
     log(`🌀 Arceus cambia de tabla: ahora es tipo <b>${lider.tipos[0]}</b>.`, true);
+    b.zonas = dpRogueVivos(game, false).map(t => ({ x: t.x, y: 0, w: t.anc, h: FILAS }));
   }
   if (b.mini === "chaman" && objetos.length) normales().forEach(t => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, 12), "Tótem sanador"); });
-  if (b.mini === "gemelos") {
+  if (DP_MINIJEFES[b.mini]?.par) {
     const par = estado.tokens.filter(t => t.dpGameId === game.id && t.rgGemelo);
     if (par.some(t => t.vida > 0)) par.filter(t => t.vida <= 0).forEach(t => {
       if (t.rgCaido) { delete t.rgCaido; t.vida = Math.ceil(t.vidaMax * 0.4); log(`♊ <b>${esc(t.nombre)}</b> se levanta gracias al vínculo.`, true); }
@@ -29681,8 +30951,10 @@ function dpRogueDirector() {
   let cambio = false;
   rivales.forEach(t => { if (t.rgObjeto) { t.noActua = true; if (t.ini != null && estado.turnoId !== t.id) delete t.ini; } });
   const lider = rivales.find(t => t.rgLider && t.vida > 0), objetos = rivales.filter(t => t.rgObjeto && t.vida > 0);
-  if (b.jefe && !lider && objetos.length) { objetos.forEach(t => t.vida = 0); delete b.carga; delete b.marca; cambio = true; dpComprobarResultado(); }
+  if (b.jefe && !lider && b.zonas) { delete b.zonas; cambio = true; }
+  if (b.jefe && !lider && objetos.length) { objetos.forEach(t => t.vida = 0); delete b.carga; delete b.marca; delete b.zonas; cambio = true; dpComprobarResultado(); }
   if (b.mini && !lider) {
+    if (b.zonas || b.carga) { delete b.zonas; delete b.carga; cambio = true; }
     if (b.marca) { delete b.marca; cambio = true; }
     objetos.forEach(t => { t.vida = 0; cambio = true; });
     if (b.mini === "capitan") rivales.filter(t => t.rgEscolta && t.f.sp?.potenciado).forEach(t => { delete t.f.sp.potenciado; recalcular(t); cambio = true; });
@@ -29714,9 +30986,9 @@ function dpRogueDirector() {
 }
 setInterval(() => { try { dpRogueDirector(); } catch (e) { console.warn("Director roguelike", e); } }, 500);
 function dpRogueNuevaFase(t) {                           // el jefe con varias vidas renace
-  t.rgVidas--; t.vida = t.vidaMax; t.tipos = ["Siniestro", "Fuego"]; t.est = {}; t.nombre = "Ho-oh Renacido"; t.rgColor = "#b01bff";
+  t.rgVidas--; t.vida = t.vidaMax; t.tipos = ["Fuego", "Volador"]; t.est = {}; t.nombre = "Ho-oh Renacido"; t.rgColor = "#b01bff";
   dpRogueDarEstados(t, ["furia", "potenciado"]); t.vida = t.vidaMax;
-  log("🔥 <b>¡Ho-oh renace de sus cenizas!</b> Ahora es Siniestro/Fuego y ataca con más fuerza.", true);
+  log("🔥 <b>¡Ho-oh renace de sus cenizas!</b> Vuelve con más fuerza.", true);
 }
 function dpRogueInfoBatalla(game) {                      // nombre, explicación y progreso del combate
   const b = game && game.batalla;
@@ -29750,6 +31022,7 @@ function dpRogueInfoBatalla(game) {                      // nombre, explicación
     });
     const zona = (clase, x, y, w, h) => { const d = document.createElement("div"); d.className = "rg-zona " + clase;
       d.style.cssText = `left:${x * CASILLA}px;top:${y * CASILLA}px;width:${w * CASILLA}px;height:${h * CASILLA}px`; tab.appendChild(d); };
+    (b.zonas || []).forEach(z => zona("peligro", z.x, z.y, Math.min(z.w, COLUMNAS - z.x), Math.min(z.h, FILAS - z.y)));
     if (b.zona) zona("colina", b.zona.x, b.zona.y, b.zona.w, b.zona.w);
     const l = b.carga && estado.tokens.find(t => t.dpGameId === g.id && t.rgLider && t.vida > 0);
     if (l) { const x = Math.max(0, l.x - b.carga), y = Math.max(0, l.y - b.carga);
@@ -29797,7 +31070,7 @@ function dpRogueStartWave(game) {
   if (game.contrato) { game.mod = { ...game.mod, nivel: (game.mod?.nivel || 0) + 3, botin: (game.mod?.botin || 0) + 150, premio: true }; delete game.contrato; }
   game.mutador = game.mutadorPrevio = mutId; game.botin = game.mod?.botin || 0;
   const enemies = dpRogueWaveTeam(floor, dpRogueSpeciesAtLevel(game, dpRogueCombatLevel(floor)), {
-    ...game.mod, extra: (game.mod && game.mod.extra || 0) + (mut.extra || 0), formato: dpRogueN(game), nivel: (dpRogueModo("reforzados") ? 3 : 0) + (game.mod && game.mod.nivel || 0) + (game.zona ? game.zona.nivel : 0) + (mut.nivel || 0), tipos: game.zona && game.zona.tipos });
+    ...game.mod, extra: (game.mod && game.mod.extra || 0) + (mut.extra || 0), formato: dpRogueN(game), nivel: (dpRogueModo("reforzados") ? 3 : 0) + (game.mod && game.mod.nivel || 0) + (game.zona ? game.zona.nivel : 0) + (mut.nivel || 0), tipos: game.zona && game.zona.tipos, tema: game.zona && game.zona.tema });
   if (!enemies.length) {
     game.rogueOver = true; game.awaitingReward = false; game.result = "No se pudo generar el siguiente equipo rival.";
     guardar(); return dpRogueShowEnd();
@@ -29809,7 +31082,7 @@ function dpRogueStartWave(game) {
     if (copias.length) enemies.splice(0, enemies.length, ...copias);
   }
   let jefe = floor % 10 === 0 ? dpRogueElegirJefe(game) : null;
-  const mini = !jefe && floor % 5 === 0 ? dpRogueElegir(Object.keys(DP_MINIJEFES).filter(k => k !== game.miniPrevio)) : null;
+  const mini = !jefe && floor % 5 === 0 ? dpRogueElegirMini(game) : null;
   if (mini) game.miniPrevio = mini;
   if (jefe) { const m = dpRogueMonFijo(DP_JEFES_UNICOS[jefe].dex, floor, enemies[0].level, floor < 20 ? 530 : floor < 30 ? 580 : 700); if (m) enemies[0] = m; }
   if (mini) DP_MINIJEFES[mini].dex.forEach((dex, i) => { const m = dpRogueMonFijo(dex, floor, enemies[0].level, Math.min(600, 360 + floor * 8)); if (m) enemies[i] = m; });
@@ -31144,6 +32417,158 @@ if (estado.dpGame) {
 }
 dpProgramarTurnoCPU();
 //#endregion
+//#endregion
+
+//#region Guía del roguelike: jefes vistos, zonas, objetos, mejoras, reliquias y retos
+const DP_ROGUE_GUIA_KEY = "dueloPokemonRogueGuiaV1";
+function dpRogueGuiaDatos() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(DP_ROGUE_GUIA_KEY) || "null"); } catch (e) {}
+  return { jefes: [], minis: [], zonas: [], ...(d && typeof d === "object" ? d : {}) };
+}
+function dpRogueGuiaAnotar() {                             // apunta lo que aparece en la aventura en curso (también en cargadas y en coop)
+  const g = estado && estado.dpGame;
+  if (!g || g.mode !== "rogue") return;
+  const d = dpRogueGuiaDatos(), b = g.batalla;
+  let cambio = false;
+  const anotar = (lista, k) => { if (k && !lista.includes(k)) { lista.push(k); cambio = true; } };
+  if (b) { anotar(d.jefes, b.jefe); anotar(d.minis, b.mini); }
+  (g.jefesVistos || []).forEach(k => anotar(d.jefes, k));
+  (g.zonasVisitadas || []).forEach(k => anotar(d.zonas, k));
+  anotar(d.zonas, g.zona && g.zona.tema);
+  if (cambio) try { localStorage.setItem(DP_ROGUE_GUIA_KEY, JSON.stringify(d)); } catch (e) { console.warn("No se pudo guardar la guía del roguelike.", e); }
+}
+setInterval(() => { try { dpRogueGuiaAnotar(); } catch (e) { console.warn("Guía roguelike", e); } }, 1000);
+
+let dpRogueGuiaPestana = 0;
+function dpRogueGuia() {
+  dpRogueGuiaAnotar();
+  let dlg = $("rgGuia");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "rgGuia";
+    dlg.setAttribute("aria-label", "Guía del roguelike");
+    document.body.appendChild(dlg);
+  }
+  const vistos = dpRogueGuiaDatos(), game = estado.dpGame && estado.dpGame.mode === "rogue" ? estado.dpGame : null;
+  const zonaNombre = z => MAPA_TEMAS[z].nombre;
+  const dondeSale = (tipo, k) => Object.keys(DP_ZONA_LIDERES).filter(z => DP_ZONA_LIDERES[z][tipo].includes(k)).map(zonaNombre).join(", ");
+  const partir = texto => { const [ic, ...n] = texto.split(" "); return [ic, n.join(" ")]; };
+  const carta = (icono, titulo, texto, { extra = "", color = "", apagada = false } = {}) =>
+    `<article class="rgg-carta${apagada ? " apagada" : ""}"${color ? ` style="--c:${color}"` : ""}><span class="rgg-ic" aria-hidden="true">${icono}</span><div><b>${titulo}</b>${texto ? `<p>${texto}</p>` : ""}${extra}</div></article>`;
+  const bloque = (titulo, cartas) => `<section class="rgg-bloque"><h3>${titulo}</h3><div class="rgg-rejilla">${cartas.join("")}</div></section>`;
+
+  const lideres = (datos, lista, tipo) => {
+    const claves = Object.keys(datos), ya = claves.filter(k => lista.includes(k));
+    const orden = [...ya, ...claves.filter(k => !lista.includes(k))];
+    return bloque(`Vistos: ${ya.length} de ${claves.length}`, orden.map(k => {
+      const x = datos[k], donde = dondeSale(tipo, k);
+      if (!lista.includes(k)) return carta("❔", "???", `Aún no lo has visto. Vive en: ${donde}.`, { apagada: true });
+      const especies = [].concat(x.dex).map(d => dpSpeciesByDex.get(d)).filter(Boolean);
+      const imagen = especies.map(s => dpRogueSprite(s.i)).join("") || x.ic;
+      const tipos = especies.length ? `<span class="rgg-tipos">${dpTiposChips([...new Set(especies.flatMap(s => CRIT[s.i].t).filter(Boolean))])}</span>` : "";
+      return carta(imagen, `${x.ic} ${esc(x.n)}`, esc(x.d), { color: x.color, extra: `${tipos}<small>Zona: ${donde}</small>` });
+    }));
+  };
+  const zonas = () => bloque(`Visitadas: ${vistos.zonas.filter(z => DP_ROGUE_ZONAS[z]).length} de ${Object.keys(DP_ROGUE_ZONAS).length}`, Object.keys(DP_ROGUE_ZONAS).map(z => {
+    const [ic, nombre] = partir(zonaNombre(z)), l = DP_ZONA_LIDERES[z] || { j: [], m: [] };
+    const nombres = (claves, datos, lista) => claves.map(k => lista.includes(k) ? esc(datos[k].n) : "???").join(", ");
+    return carta(ic, nombre + (vistos.zonas.includes(z) ? " ✔" : ""), esc(DP_ZONA_TEMAS[z]?.lema || ""), { color: COLOR[DP_ROGUE_ZONAS[z][0]] || "",
+      extra: `<span class="rgg-tipos">${dpTiposChips(DP_ROGUE_ZONAS[z])}</span><small><b>Jefes:</b> ${nombres(l.j, DP_JEFES_UNICOS, vistos.jefes)}</small><small><b>Mini-jefes:</b> ${nombres(l.m, DP_MINIJEFES, vistos.minis)}</small>` });
+  }));
+  const objeto = n => carta(dpRogueIconoObj(n), esc(n), esc(OBJ.get(n.toLowerCase()) || "Objeto equipable."));
+  const objetos = () =>
+    bloque("Objetos equipables", DP_ROGUE_OBJETOS.map(objeto)) +
+    bloque("Objetos raros", DP_ROGUE_OBJETOS_RAROS.map(objeto)) +
+    bloque("Potenciadores de tipo", Object.values(DP_ROGUE_OBJETOS_TIPO).map(objeto)) +
+    bloque("Objetos de cambio de forma", Object.entries(DP_ROGUE_OBJ_FORMA).map(([especie, n]) => carta(dpRogueIconoObj(n), esc(n), `Cambia la forma de ${esc(especie)}.`))) +
+    bloque("Consumibles", OBJ_COMBATE.map(o => carta(o.ic, esc(o.n), esc(o.d))));
+  const mejoras = () => {
+    const meta = dpRogueMeta();
+    return bloque("Recompensas al ganar un combate", [
+      ["💊", "Vitaminas", "Hasta 32 EV en la estadística que elijas."], ["🥈", "Chapa plateada", "Hasta 5 IV en la estadística que elijas."],
+      ["🥇", "Chapa dorada", "Sube al máximo los IV de una estadística."], ["💪", "Potenciador", "Sube hasta 4 una estadística base."],
+      ["🍬", "Caramelo raro", "Un Pokémon sube 1 nivel."], ["🏋️", "Entrenamiento en equipo", "Todos ganan 24 EV en el ataque o defensa que elijas y en Velocidad."],
+      ["🐣", "Crianza selectiva", "Todos ganan 3 IV."], ["🌿", "Menta", "Cambia la naturaleza de un Pokémon."], ["🧬", "Cápsula de habilidad", "Cambia a otra habilidad de su especie."],
+      ["💠", "Teralito", "Cambia el teratipo."], ["🧠", "Tutor de recuerdos", "Recupera un movimiento de su nivel."], ["💿", "Máquina técnica", "Aprende un movimiento compatible."],
+      ["🤝", "Recluta", "Un nuevo Pokémon se une al equipo."], ["✨", "Megaevolución", "Un Pokémon megaevoluciona para siempre."], ["🏥", "Centro Pokémon", "Cura a todo el equipo, también a los debilitados."],
+      ["💖", "Revivir", "Un debilitado vuelve con la mitad de sus PS."]].map(([i, n, d]) => carta(i, n, d))) +
+    bloque("Recompensas y ofertas especiales", Object.values(DP_ROGUE_EXTRA).map(x => carta(x.ic, esc(x.n), esc(x.d)))) +
+    bloque("Tienda", DP_ROGUE_TIENDA.map(t => { const [ic, n] = partir(t.nombre);
+      return carta(ic, esc(n), esc(DP_ROGUE_TIENDA_INFO[t.type] || OBJ_COMBATE.find(o => o.n === t.obj)?.d || ""), { extra: `<small>Precio base: ${t.precio} 💰</small>` }); })) +
+    bloque("Mejoras de la aventura", Object.values(DP_ROGUE_MEJORAS_GEN).map(x => { const [ic, n] = partir(x.n); return carta(ic, n, x.d); })) +
+    bloque(`Mejoras permanentes (tienes ${meta.puntos} puntos)`, Object.entries(DP_ROGUE_PERM_GEN).map(([k, x]) =>
+      carta(x.ic, x.n, x.d, { extra: `<small>Nivel ${meta.gen[k] || 0} de ${x.max} · coste base ${x.coste}</small>` }))) +
+    bloque("Mejoras permanentes por Pokémon", Object.values(DP_ROGUE_PERM_MON).map(x => carta(x.ic, x.n, x.d, { extra: `<small>Hasta nivel ${x.max} · coste base ${x.coste}</small>` })));
+  };
+  const reliquias = () => bloque("Reliquias (se ganan venciendo jefes, en el santuario o en la tienda)", Object.entries(DP_ROGUE_RELIQUIAS).map(([k, r]) => {
+    const [ic, n] = partir(r.n), tengo = game && (game.reliquias || []).includes(k);
+    return carta(ic, n + (tengo ? " ✔ La tienes" : ""), esc(r.d));
+  }));
+  const retos = () =>
+    bloque("Combates especiales", Object.values(DP_BATALLAS).map(x => { const [ic, n] = partir(x.n); return carta(ic, n, x.d, { extra: `<small>Desde el nivel ${x.min}</small>` }); })) +
+    bloque("Condiciones de combate", Object.values(DP_ROGUE_MUTADORES).map(x => { const [ic, n] = partir(x.n); return carta(ic, n, x.d); })) +
+    bloque("Eventos", Object.values(DP_ROGUE_EVENTOS).map(x => carta(x.icono, x.titulo, x.texto,
+      { extra: x.opciones.map(([o, d]) => `<small><b>${o}:</b> ${d}</small>`).join("") }))) +
+    bloque("Modalidades de reto", DP_ROGUE_RETOS.map(([, n, d]) => carta("⚙️", n, d)));
+
+  const pestanas = [["👑 Jefes", () => lideres(DP_JEFES_UNICOS, vistos.jefes, "j")], ["⚔️ Mini-jefes", () => lideres(DP_MINIJEFES, vistos.minis, "m")],
+    ["🗺️ Zonas", zonas], ["🎒 Objetos", objetos], ["⏫ Mejoras", mejoras], ["🏺 Reliquias", reliquias], ["🎲 Retos", retos]];
+  dlg.innerHTML = `<header><h2>📖 Guía del roguelike</h2><button type="button" data-cerrar aria-label="Cerrar la guía">✕</button></header>
+    <nav>${pestanas.map(([n], i) => `<button type="button" data-pest="${i}">${n}</button>`).join("")}</nav>
+    <input type="search" placeholder="Buscar en esta pestaña…" aria-label="Buscar en la guía">
+    <div class="rgg-cuerpo"></div>`;
+  const cuerpo = dlg.querySelector(".rgg-cuerpo"), buscar = dlg.querySelector("input");
+  const limpio = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const filtrar = () => {
+    const q = limpio(buscar.value.trim());
+    cuerpo.querySelectorAll(".rgg-bloque").forEach(s => {
+      let hay = false;
+      s.querySelectorAll(".rgg-carta").forEach(c => { c.hidden = !!q && !limpio(c.textContent).includes(q); if (!c.hidden) hay = true; });
+      s.hidden = !hay;
+    });
+  };
+  const ver = i => {
+    dpRogueGuiaPestana = i;
+    cuerpo.innerHTML = pestanas[i][1](); cuerpo.scrollTop = 0;
+    dlg.querySelectorAll("[data-pest]").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+    filtrar();
+  };
+  dlg.querySelectorAll("[data-pest]").forEach(b => b.onclick = () => ver(Number(b.dataset.pest)));
+  dlg.querySelector("[data-cerrar]").onclick = () => dlg.close();
+  buscar.oninput = filtrar;
+  ver(dpRogueGuiaPestana);
+  if (!dlg.open) dlg.showModal();
+}
+$("btnGuiaRogue").onclick = $("btnRogueGuia").onclick = () => dpRogueGuia();
+document.addEventListener("click", e => { if (e.target.closest("[data-rg-guia]")) dpRogueGuia(); });
+(() => {
+  const css = document.createElement("style");
+  css.textContent = `#btnRogueGuia{display:none}body.modo-rogue #btnRogueGuia{display:inline-block}
+  #rgGuia{width:min(980px,calc(100vw - 16px));height:min(860px,calc(100dvh - 24px));max-width:none;max-height:none;padding:0;border:1px solid #c6a96073;border-radius:16px;background:#191d24;color:#e8eaf0}
+  #rgGuia[open]{display:flex;flex-direction:column}
+  #rgGuia::backdrop{background:#07090dd0}
+  #rgGuia header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px}
+  #rgGuia h2{margin:0;font-size:1.25rem}
+  #rgGuia nav{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px}
+  #rgGuia nav button{min-height:36px;padding:6px 12px;border-radius:20px}
+  #rgGuia nav button[aria-pressed=true]{background:#8b5cf6;border-color:#8b5cf6;color:#fff;font-weight:700}
+  #rgGuia input{flex:none;margin:10px 14px 0;min-height:36px}
+  #rgGuia .rgg-cuerpo{flex:1;min-height:0;overflow:auto;padding:4px 14px 16px}
+  #rgGuia [hidden]{display:none!important}
+  #rgGuia h3{margin:14px 0 8px;font-size:1rem;color:#f0d57a}
+  #rgGuia .rgg-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:8px}
+  #rgGuia .rgg-carta{display:flex;gap:10px;padding:10px;border-radius:12px;border-left:4px solid var(--c,#4a5366);background:#232831}
+  #rgGuia .rgg-carta.apagada{opacity:.55}
+  #rgGuia .rgg-ic{flex:none;width:44px;text-align:center;font-size:26px}
+  #rgGuia .rgg-ic img{max-width:44px;max-height:44px}
+  #rgGuia .rgg-carta div{min-width:0}
+  #rgGuia .rgg-carta p{margin:4px 0;font-size:13px;line-height:1.35}
+  #rgGuia .rgg-carta small{display:block;margin-top:3px;color:#aab2c2}
+  #rgGuia .rgg-tipos{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .dp-dialog .rg [data-rg-guia]{width:100%;min-height:42px;margin:6px 0}`;
+  document.head.appendChild(css);
+})();
 //#endregion
 
 dibujar();   // primer dibujado, ya con todo declarado
