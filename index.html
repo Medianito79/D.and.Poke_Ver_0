@@ -12674,7 +12674,7 @@ function caidaLibre() { return { sinTirada: true, pre: (att, m, objetivos) => {
     log(`🪽 ${esc(att.nombre)} suelta a ${esc(t.nombre)} con <b>${esc(m.n)}</b>: ambos caen y el ataque se resuelve ahora.`, true);
     return null;
   }
-  const t = objetivos.find(x => x.id !== att.id && x.vida > 0 && !mismoBando(x, att));
+  const t = objetivos.find(x => x.id !== att.id && x.vida > 0 && !mismoBando(x, att) && !noAlcanza(x));
   if (!t) { log(`🪽 <b>${esc(m.n)}</b> necesita un objetivo enemigo para agarrarlo.`, true); return "fin"; }
   att.est ||= {}; att.est.cargando = { mov: m.n, obj: t.id }; att.est.desaparecido = { de: att.id, mov: m.n }; recalcular(att);
   t.est ||= {}; t.est.desaparecido = { de: att.id, mov: m.n }; recalcular(t);
@@ -12801,7 +12801,7 @@ function rgFocosSvg() {
 function danoZonas(t) {
   estado.zonas = (estado.zonas || []).filter(z => (estado.ronda || 1) <= z.hasta);
   estado.zonas.forEach(z => {
-    if (t.vida > 0 && celdasToken(t).some(c => z.celdas.includes(c.x + "," + c.y))) perderVida(t, pctPS(t, z.pct), `${z.n} (${z.tipo === "sombria" ? "zona sombría" : "zona en llamas"}, ${z.pct}% de sus PS)`);
+    if (t.vida > 0 && !noAlcanza(t) && celdasToken(t).some(c => z.celdas.includes(c.x + "," + c.y))) perderVida(t, pctPS(t, z.pct), `${z.n} (${z.tipo === "sombria" ? "zona sombría" : "zona en llamas"}, ${z.pct}% de sus PS)`);
   });
 }
 function zonasFuego() {
@@ -14677,7 +14677,21 @@ function inicioTurnoEsp(t) {                           // al empezar el turno de
   return false;
 }
 
+// Semiinvulnerabilidad (Buceo, Excavar, Vuelo, Bote, Caida libre, Golpe fantasma/umbrío): devuelve por qué no se le alcanza, o null.
+function noAlcanza(t, E = {}) {
+  if (tiene(t, "sumergido") && !E.alcanzaSumergido) return "está sumergido";
+  if (tiene(t, "excavando") && !E.alcanzaExcavando) return "está bajo tierra";
+  if (tiene(t, "desaparecido") && !(E.ignoraDesaparecido && MOVS_AEREOS.has(t.est.desaparecido.mov))) return "está fuera de alcance";
+  return null;
+}
+
 function filtrarObjetivos(att, m, obj, E) {            // protecciones, Buceo y centro de atención
+  obj = obj.filter(t => {                        // a los aliados escondidos solo les llegan las ayudas, nunca el daño
+    if (t.id === att.id || t.vida <= 0 || mismoBando(t, att) && !HACEN_DANO.includes(m.c)) return true;
+    const no = noAlcanza(t, E);
+    if (no) log(`💨 ${esc(t.nombre)} ${no}: <b>${esc(m.n)}</b> no le alcanza.`, true);
+    return !no;
+  });
   if (!formaDe(m) || m.o === "Usu") return obj;
   if (!E.ignoraDistr && habAct(att) !== "acerrimo" && obj.length === 1 && obj[0] && obj[0].vida > 0
       && /^1 (Objetivo|Enemigo)$/.test(m.ar || "") && !mismoBando(obj[0], att)) {
@@ -14698,9 +14712,6 @@ function filtrarObjetivos(att, m, obj, E) {            // protecciones, Buceo y 
     if (invisible && /^1 (Objetivo|Enemigo)$/.test(m.ar || "") && distPies(att, t) > 15) {
       log(`🌫️ ${esc(t.nombre)} es invisible a más de 15 pies por ${esc(habNombre(t))}.`, true); return false;
     }
-    if (tiene(t, "sumergido") && !E.alcanzaSumergido) { log(`🌊 ${esc(t.nombre)} está sumergido: <b>${esc(m.n)}</b> no le alcanza.`, true); return false; }
-    if (tiene(t, "excavando") && !E.alcanzaExcavando) { log(`⛏️ ${esc(t.nombre)} está bajo tierra: <b>${esc(m.n)}</b> no le alcanza.`, true); return false; }
-    if (tiene(t, "desaparecido") && !(E.ignoraDesaparecido && MOVS_AEREOS.has(t.est.desaparecido.mov))) { log(`👻 ${esc(t.nombre)} ha desaparecido: <b>${esc(m.n)}</b> no le alcanza.`, true); return false; }
     if (E.rompe || E.rompeProteccion || habAct(att) === "antibarrera") {
       const rotas = [];
       if (tiene(t, "protegido")) { rotas.push(t.est.protegido.n); delete t.est.protegido; }
@@ -15545,6 +15556,12 @@ function resolverAtaque(att, m, objetivos, nota) {           // envoltorio: efec
   if (!retrasado && tiene(att, "excavando") && m.n !== "Excavar") {
     delete att.est.excavando; recalcular(att);
     log(`⛏️ ${esc(att.nombre)} sale de debajo de tierra antes de usar <b>${esc(m.n)}</b>.`, true);
+  }
+  if (!retrasado && tiene(att, "sumergido") && m.n !== "Buceo") {
+    delete att.est.sumergido; log(`🌊 ${esc(att.nombre)} sale del agua antes de usar <b>${esc(m.n)}</b>.`, true);
+  }
+  if (!retrasado && tiene(att, "desaparecido") && !att.est.desaparecido.de && att.est.desaparecido.mov !== m.n) {
+    delete att.est.desaparecido; log(`👻 ${esc(att.nombre)} reaparece antes de usar <b>${esc(m.n)}</b>.`, true);
   }
   if (!retrasado && tiene(att, "insultado") && vigente(att, "insultado") && !HACEN_DANO.includes(m.c)) {
     log(`🗯️ ${esc(att.nombre)} está insultado: no puede usar movimientos de estado durante la duración de Cháchara.`, true);
@@ -16519,6 +16536,7 @@ function resolverBase(att, m, objetivos, nota) {
       if (m.ar === "X") forzar = true;                  // la + pega otro crítico, también a quien ya recibió la X
       else extra = extra.filter(t => !objetivos.some(o => o.id === t.id));
       if (m.ar !== "Linea") extra = filtrarObjetivos(att, m, extra, E).filter(t => !barreraBloqueaAtaque(att, t));   // la línea lo atraviesa todo
+      else extra = extra.filter(t => !noAlcanza(t, E));                                       // salvo a quien está escondido
       log(`🌈 El área del hipercrítico alcanza a ${extra.length} criatura(s) más.`, true);
       extra.forEach(golpear);
       forzar = false;
@@ -18497,7 +18515,7 @@ function procesarRutaTerreno(t, ruta) {
         estado.puertas[id] = !estado.puertas[id];
         log(`🔘 ${esc(t.nombre)} pisa el interruptor ${id}: sus puertas se ${estado.puertas[id] ? "abren" : "cierran"}.`, true);
       }
-      if (tipo === "trampaOculta" && enSuelo(t) && !objTiene(t, "botas gruesas")) {
+      if (tipo === "trampaOculta" && !noAlcanza(t) && enSuelo(t) && !objTiene(t, "botas gruesas")) {
         activadas.add(clave);
         estado.trampasTerreno ||= {};
         estado.trampasTerreno[clave] = true;
@@ -30193,7 +30211,7 @@ const dpRoguePisa = (t, z) => t.x < z.x + z.w && t.x + t.anc > z.x && t.y < z.y 
 // Mecánicas de los líderes de Selva, Laboratorio, Jardín y Granja.
 function dpRogueRondaNuevos(game, b, lider, k) {
   const r = estado.ronda, mios = dpRogueVivos(game, false), rivales = dpRogueVivos(game, true).filter(t => !t.rgObjeto);
-  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
   const curar = (t, pct, motivo) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
   const herido = lista => lista.slice().sort((a, c) => a.vida / a.vidaMax - c.vida / c.vidaMax)[0];
   const escudo = parte => { const max = Math.ceil(lider.vidaMax * parte); lider.capas = (lider.capas || []).filter(c => c.id !== "rogue"); lider.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); };
@@ -30361,7 +30379,7 @@ function dpRogueRondaNuevos(game, b, lider, k) {
 function dpRogueRondaExpansion(game, b, lider, k) {
   const r = estado.ronda, mios = dpRogueVivos(game, false);
   if (!mios.length) return;
-  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
   const curar = (pct, motivo, t = lider) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
   const cerca = () => mios.slice().sort((a, c) => dpRogueDist(lider, a) - dpRogueDist(lider, c))[0];
   const lejos = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
@@ -30481,7 +30499,7 @@ function dpRogueRondaExpansion(game, b, lider, k) {
 function dpRogueRondaLeyendas(game, b, lider, k) {
   const r = estado.ronda, mios = dpRogueVivos(game, false);
   if (!mios.length) return;
-  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
   const curar = (pct, motivo, t = lider) => { if (t.vida < t.vidaMax) curarVida(t, pctPS(t, pct), motivo); };
   const cerca = () => mios.slice().sort((a, c) => dpRogueDist(lider, a) - dpRogueDist(lider, c))[0];
   const lejos = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
@@ -30613,7 +30631,7 @@ function dpRogueRondaLegendario(game, b, lider) {       // mecánicas por ronda 
   dpRogueRondaNuevos(game, b, lider, k);
   dpRogueRondaExpansion(game, b, lider, k);
   dpRogueRondaLeyendas(game, b, lider, k);
-  const herir = (lista, parte, motivo) => lista.forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
+  const herir = (lista, parte, motivo) => lista.filter(t => !noAlcanza(t)).forEach(t => perderVida(t, Math.ceil(t.vidaMax * parte), motivo));
   const lejano = () => mios.slice().sort((a, c) => dpRogueDist(lider, c) - dpRogueDist(lider, a))[0];
   const golpeZonas = (parte, motivo) => { herir(mios.filter(t => b.zonas.some(z => dpRoguePisa(t, z))), parte, motivo); delete b.zonas; };
   if (k === "mewtwo" && r % 2 === 1) {
