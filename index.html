@@ -16356,7 +16356,7 @@ function resolverDanoFijo(att, m, objetivos, E) {
 function dpRogueDineroAtaque(att, t, m, dano) {
   const game = estado.dpGame;
   if (!game || game.mode !== "rogue" || att.dpCpu || !t.dpCpu || !(dano > 0) || !["Día de pago", "Fiebre dorada"].includes(m.n)) return;
-  const n = Math.max(1, Math.round(dano * 0.2 * (dpRogueTiene("moneda") ? 1.5 : 1)));
+  const n = Math.max(1, Math.round(dano * 0.1 * (dpRogueTiene("moneda") ? 1.5 : 1)));
   game.monedas = (game.monedas || 0) + n;
   log(`🪙 <b>${esc(m.n)}</b>: ${esc(att.nombre)} consigue ${n} monedas.`, true);
   dpRogueContador();
@@ -19754,7 +19754,7 @@ const DP_ROGUE_RELIQUIAS = {                              // botín de los jefes
   cupon: { n: "🎟️ Cupón", d: "La tienda cuesta un 30% menos." },
   fenix: { n: "🪶 Pluma fénix", d: "Los debilitados vuelven en el siguiente combate con algo de PS." },
   escudo: { n: "🛡️ Escudo guardián", d: "Tus Pokémon iniciales de cada combate llevan un escudo." },
-  huevo: { n: "🥚 Huevo suerte", d: "Ganas un 50% más de experiencia." },
+  huevo: { n: "🥚 Huevo suerte", d: "Ganas un 20% más de experiencia." },
   hucha: { n: "🐷 Hucha", d: "Cada victoria da un 10% de interés de tus monedas (máx. 100)." },
   botiquin: { n: "⛑️ Botiquín", d: "Al ganar, un debilitado se levanta con el 25% de sus PS." },
   dado: { n: "🎲 Dado trucado", d: "Un cambio de recompensas gratis en cada nivel." },
@@ -27914,6 +27914,17 @@ function dpRogueApplyMapSize(floor, jefe = 0, vertical = false) {
   aplicarGeometria();
   return size;
 }
+// Dos arenas por jefe: trazado según su mecánica y terreno propio.
+const DP_TRAZADOS_JEFE = {f:[["Calles de escape","3:d<1&&a<1;0:a==2&&d%3==1;1:a%4==0&&d>1;2:a%4==2&&d<2"],["Refugios alternos","0:d%3==2&&a%3==1;3:d==1&&a==3;1:d%3==0&&a>1;2:a==h"]],c:[["Pasillos cruzados","3:d<1&&a<1;0:d==2&&a%3==1;1:d%4==0&&a>1;2:d==3&&a%2==0"],["Escalera lateral","3:d==1&&a==h-1;0:(d+a)%5==3&&d>0;1:d==2;2:a>=h"]],x:[["Fuera de la diagonal","3:d<1&&a<1;0:d==a&&d>1&&d%2==0;1:d==a;2:Math.abs(d-a)==3"],["Cuadrantes","3:d==3&&a==3;0:(d==2&&a==0)||(d==0&&a==3);1:d<1||a<1;2:d==2&&a==2"]],r:[["Anillo de distancia","0:d+a==3&&d%2==1;3:d+a==5&&a%3==0;1:d+a<3;2:d+a==6"],["Bastiones lejanos","0:d==3&&a%3!=0;3:d==4&&a%3==0;1:d<2&&a<2;2:a>=h"]],j:[["Islas separadas","3:d%3==1&&a%4==0;1:d%3==1&&a%4==2;2:d%3==2&&a%4==1;0:d==0&&a%4==2"],["Rincones","3:d==3&&a>=h-1;0:(d==2&&a==2)||a==0&&d<2;1:d>1&&a>=h-1;2:(d+a)%4==0"]],s:[["Retaguardia protegida","3:d==3&&a<1;0:d==2&&a<3&&a>0;0:d==4&&a==2;1:d<2&&a%3==0;2:a==h"],["Cobertura en zigzag","3:d==1&&a==0;0:(d*2+a)%6==4;1:d==0&&a>1;2:d==3&&a%4==1"]],h:[["Asalto directo","3:d==1&&a<2;0:a==3&&d>1;1:a==2&&d<4;2:d==3&&a<2"],["Trampolín al centro","3:d==3&&a%4==0;3:d<1&&a<1;0:d==1&&a==2;1:a<2&&d>1;2:a>=h-1"]],e:[["Contrafuertes","0:d%2==1&&a%3==1;3:d==2&&a==0;1:d<1&&a>1;2:a==h"],["Muralla rompeviento","0:d==2&&a%4<2;0:d==4&&a%4>1;3:d==1&&a==0;1:d==3&&a%3==0;2:d<1"]],i:[["Caza de esbirros","3:d==1&&a%4==0;0:d==3&&a%4==2;1:a%4==1&&d<2;2:d==4&&a%3==0"],["Nidos abiertos","3:d==2&&a==0;0:(d==1||d==3)&&a==h-2;1:d*d+a*a>=10&&d*d+a*a<=16;2:d<1&&a<2"]],z:[["Damero libre","3:d%4==1&&a%4==1;0:d%4==3&&a%4==3;1:(d+a)%4==0&&d>0;2:a==h"],["Huellas seguras","3:d%3==0&&a%3==0&&d+a>0;1:d%3==1&&a%3==1;2:d%3==2&&a%3==2;0:d==2&&a==h-1"]],t:[["Altares gemelos","3:d==1&&a==2;3:d==3&&a==0;0:d==2&&a%4==0;1:d<2&&a<2;2:d>2&&a>1&&a%2==0"],["Círculo de runas","3:d+a==3&&a%2==0;0:d+a==5&&a%2==1;1:d+a==4;2:d+a<2"]]};
+const DP_ARENAS_JEFE = {cresselia:"fXNSM",marshadow:"sXNBD",volcanion:"cXRWM",cobalion:"rXRGD",ogerpon:"tZGWA",tapukoko:"rOEGV",mesprit:"jXNGS",azelf:"zXNRV",victini:"rXRGA",meloetta:"sXGNS",entei:"rXLRM",landorus:"fXRBM",suicune:"fXWHS",milotic:"cXWRM",raikou:"jOEGV",thundurus:"sOEWV",zarude:"sZGBM",venusaur:"fZGPS",genesect:"cXEtD",regieleki:"jXEGV",magearna:"fXGRA",shaymin:"rZGGS",tauros:"fXRGD",calyrex:"hXHGS",coloso:"zXRLV",reina:"iZGBA",prisma:"iXHRA",fenix:"hXLRM",verdugo:"sXNPS",magma:"zXLRV",avatar:"zXNSA",mewtwo:"tXNGD",rayquaza:"xORNV",kyogre:"cXWWM",giratina:"sONPS",dialga:"hXNRT",palkia:"sONWV",jirachi:"hXNST",deoxys:"tXERD",zygarde:"iXRGV",yveltal:"hXPNM",regigigas:"rXRBD",lugia:"eXWNV",snorlax:"hXGBA",necrozma:"tXNES",eternatus:"fOPNS",kyurem:"zXHNV",zekrom:"rXEWA",xerneas:"hZGNT",lunala:"sXNPM",celebi:"iZGWS",reshiram:"zXLRM",koraidon:"sXRGD",melmetal:"rXRED",pecharunt:"jZPBM",zoroark:"iXNGV",rotom:"tXEWD",gholdengo:"hXRBA",hatterene:"rZNPV",wailord:"hOWWT",nihilego:"jONPM",guzzlord:"rOBPS",bramaluna:"sXNRD",ferropaladin:"rXRED",dondozo:"iXWBA",gyarados:"fXWRD",chienpao:"jXHNM",tinglu:"rOBRD",tyrantrum:"sXRRD",aurorus:"cXHNS",zacian:"xXGRA",zamazenta:"hXRGD",dhelmise:"sOWNS",kingdra:"zXWWA",solgaleo:"zXRGS",metagross:"tXERA",greninja:"iXWNV",urshifu:"hXRGA",hydrapple:"jZGPM",alcremie:"iXBNM",articuno:"zXHHS",moltres:"cOLRV",regirock:"zXRRD",regice:"zXHWV",uxie:"rXNGV",terrakion:"xORBD",virizion:"sZGGV",tornadus:"eORGT",keldeo:"sXWRA",silvally:"tXRGA",zeraora:"xXERV",regidrago:"hOLRA",miraidon:"fXEEV",terapagos:"tXHNS"};
+function dpRogueArenaJefe(game) {                      // alterna entre las dos arenas del jefe
+  const id = game.batalla?.jefe, cod = DP_ARENAS_JEFE[id];
+  if (!cod) return null;
+  const turnos = game.arenasJefe ||= {}, n = turnos[id] = ((turnos[id] ?? dpRand(2)) + 1) % 2;
+  const [nombre, plan] = DP_TRAZADOS_JEFE[cod[0]][n];
+  return { n: `jefe:${id}:${n}`, nombre: `${nombre} · ${DP_JEFES_UNICOS[id].n}`, propio: true,
+    reglas: plan.split(";").map(r => [cod[+r[0] + 1], new Function("d", "a", "e", "v", "h", "A", "return " + r.slice(2))]) };
+}
 function dpGenerarMapaCPU(game) {
   const T = estado.terrenos ||= {};
   (game.mapaProcedural || []).forEach(k => { delete T[k]; if (estado.trampasTerreno) delete estado.trampasTerreno[k]; });
@@ -27936,11 +27947,13 @@ function dpGenerarMapaCPU(game) {
       !!estado.altitudes[`${x},${y}`] || ocupadaPorCriatura(x, y)
   });
   marcarZona(game.zona ? game.zona.tema : "pradera");
-  if (!jefe) Object.assign(mapa, { terrenos: {}, paredes: [], altitudes: {} });
+  const arena = dpRogueArenaJefe(game);
+  if (!jefe || arena) Object.assign(mapa, { terrenos: {}, paredes: [], altitudes: {} });
   game.mapaNombre = jefe ? "Arena del jefe" : ""; game.mapaId = "";
   rgTrazado(game, mapa, vertical);
+  if (arena) dpRogueDisenar(game, mapa, vertical, arena);
   if (jefe) dpRogueAbrirPaso(jefe, mapa, vertical);
-  else { dpRogueDisenar(game, mapa, vertical); dpRogueDesatascar(game, mapa, vertical); }
+  else { if (!arena) dpRogueDisenar(game, mapa, vertical); dpRogueDesatascar(game, mapa, vertical); }
   Object.assign(T, mapa.terrenos);
   Object.assign(estado.altitudes, mapa.altitudes);
   estado.paredes.push(...mapa.paredes);
@@ -28024,14 +28037,14 @@ function dpRogueDiseno(tema, n) {
   return { nombre: plano ? plano[0] : "Corazón de la zona", propio: !!propio,
     reglas: texto.split(";").map(r => [r[0], new Function("d", "a", "e", "v", "h", "A", "return " + r.slice(2))]) };
 }
-function dpRogueDisenar(game, mapa, vertical) {
+function dpRogueDisenar(game, mapa, vertical, arena) {
   const tema = game.zona ? game.zona.tema : "pradera", linea = DP_FIRMAS.split("\n").find(l => l.startsWith(tema + "|"));
   if (!linea) return;
   // Diez diseños por zona (la firma y nueve planos): no se repite ninguno hasta haber salido todos.
   const bolsas = game.bolsas ||= {};
-  if (!bolsas[tema]?.length) bolsas[tema] = Array.from({ length: 10 }, (_, i) => i).sort(() => Math.random() - .5);
-  const n = bolsas[tema].pop(), { nombre, propio, reglas } = dpRogueDiseno(tema, n);
-  game.mapaNombre = nombre; game.mapaId = `${tema}:${n}`;
+  if (!arena && !bolsas[tema]?.length) bolsas[tema] = Array.from({ length: 10 }, (_, i) => i).sort(() => Math.random() - .5);
+  const n = arena ? 0 : bolsas[tema].pop(), { nombre, propio, reglas } = arena || dpRogueDiseno(tema, n);
+  game.mapaNombre = nombre; game.mapaId = arena ? arena.n : `${tema}:${n}`;
   log(`🗺️ Diseño del mapa: <b>${nombre}</b>.`, true);
   const L = vertical ? FILAS : COLUMNAS, A = vertical ? COLUMNAS : FILAS, h = Math.floor((A - 1) / 2), suave = game.floor <= 3;
   const giro = Math.random() < .5 ? 1 : -1;   // a veces sale reflejado a lo ancho
@@ -28695,12 +28708,15 @@ function dpRogueNivelSiguiente(f) { return Math.min(100, Math.floor(Math.cbrt(dp
 function dpRogueDarXp(game) {                             // todo el equipo (también debilitados y reservas) gana la misma experiencia
   const equipo = dpRogueMembers(game), lineas = [];
   const nvMedio = Math.round(equipo.reduce((n, m) => n + (Number(m.f.nivel) || 5), 0) / (equipo.length || 1));
-  const xp = Math.round(((nvMedio + 1) ** 3 - nvMedio ** 3) * (dpRogueTiene("huevo") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("xp")) * (1 + 0.05 * dpRoguePermGen("xp")));
+  const xp = Math.round(((nvMedio + 1) ** 3 - nvMedio ** 3) * (dpRogueTiene("huevo") ? 1.2 : 1) * (1 + 0.05 * dpRogueGen("xp")) * (1 + 0.02 * dpRoguePermGen("xp")));
+  const esperado = 5 + Math.max(1, Number(game.floor) || 1);   // nivel previsto al ganar este piso
   equipo.forEach(m => {
     const f = m.f, nv = Number(f.nivel) || 5;
-    f.xp = Math.min(1e6, dpRogueXp(f) + xp);
+    const antes = dpRogueXp(f), ventaja = nv - esperado, freno = ventaja >= 5 ? 0.2 : ventaja >= 2 ? 0.6 : 1;
+    const techo = (Math.min(100, esperado + 6) + 1) ** 3 - 1;   // la victoria nunca deja a nadie más de 6 niveles por delante
+    f.xp = Math.max(antes, Math.min(1e6, techo, antes + Math.round(xp * freno)));
     const sube = dpRogueNivelSiguiente(f);
-    lineas.push(`${esc(m.name)}: +${xp} exp.${sube > nv ? ` · sube al nivel <b>${sube}</b>` : ""}`);
+    lineas.push(`${esc(m.name)}: +${f.xp - antes} exp.${sube > nv ? ` · sube al nivel <b>${sube}</b>` : ""}`);
   });
   delete game.rivales;
   if (lineas.length) log("✨ Experiencia ganada:" + det(lineas), true);
@@ -29224,10 +29240,10 @@ function dpRogueShowRewards() {
   $("dpBody").querySelectorAll("[data-dp-reward]").forEach(button =>
     button.addEventListener("click", () => dpRogueChooseReward(Number(button.dataset.dpReward))));
   const usados = game.rerolls && game.rerolls.piso === game.floor ? game.rerolls.n : 0;   // cada cambio duplica el precio hasta el siguiente nivel
-  const gratis = dpRogueTiene("dado") && game.dadoPiso !== game.floor, coste = gratis ? 0 : 40 * 2 ** usados * (dpRogueTiene("vip") ? 0.5 : 1);
-  $("dpBody").firstElementChild.insertAdjacentHTML("beforeend", `<div class="rg-tienda rg-reroll"><b>💰 ${game.monedas || 0}</b><button type="button" data-dp-reroll${(game.monedas || 0) < coste ? " disabled" : ""}>🎲 Cambiar recompensas (${gratis ? "gratis" : coste})</button></div>`);
+  const gratis = dpRogueTiene("dado") && game.dadoPiso !== game.floor, agotado = !gratis && usados >= 3, coste = gratis ? 0 : ([100, 200, 350][usados] || 350) * (dpRogueTiene("vip") ? 0.5 : 1);
+  $("dpBody").firstElementChild.insertAdjacentHTML("beforeend", `<div class="rg-tienda rg-reroll"><b>💰 ${game.monedas || 0}</b><button type="button" data-dp-reroll${agotado || (game.monedas || 0) < coste ? " disabled" : ""}>🎲 ${agotado ? "Sin cambios" : `Cambiar recompensas (${gratis ? "gratis" : coste})`}</button></div>`);
   $("dpBody").querySelector("[data-dp-reroll]").addEventListener("click", () => {
-    if ((game.monedas || 0) < coste) return;
+    if (agotado || (game.monedas || 0) < coste) return;
     if (gratis) game.dadoPiso = game.floor;
     else { game.monedas -= coste; game.rerolls = { piso: game.floor, n: usados + 1 }; }
     game.rewardChoices = dpRogueRewards(game);
@@ -29764,7 +29780,7 @@ const DP_ROGUE_MEJORAS_GEN = {
   vel: { n: "💨 Agilidad", d: "+5% Velocidad.", i: [5] },
   esc: { n: "🔰 Barrera", d: "Escudo de 1 al empezar.", i: [] },
   cura: { n: "🩹 Recuperación", d: "+5% PS entre combates.", i: [] },
-  xp: { n: "📚 Estudio", d: "+10% experiencia.", i: [] },
+  xp: { n: "📚 Estudio", d: "+5% experiencia.", i: [] },
   oro: { n: "💰 Botín", d: "+10% monedas.", i: [] }
 };
 const dpRogueGen = k => (estado.dpGame && estado.dpGame.mejorasGen || {})[k] || 0;
@@ -29775,7 +29791,7 @@ const DP_ROGUE_PERM_GEN = {
   atk: { ic: "⚔️", n: "Fuerza", d: "+3% Ataque y At. especial.", max: 5, coste: 40, i: [1, 3] },
   def: { ic: "🛡️", n: "Aguante", d: "+3% Defensa y Def. especial.", max: 5, coste: 40, i: [2, 4] },
   vel: { ic: "💨", n: "Agilidad", d: "+3% Velocidad.", max: 5, coste: 40, i: [5] },
-  xp: { ic: "📚", n: "Estudio", d: "+5% experiencia.", max: 5, coste: 30 },
+  xp: { ic: "📚", n: "Estudio", d: "+2% experiencia.", max: 5, coste: 30 },
   oro: { ic: "💰", n: "Botín", d: "+8% monedas al ganar.", max: 5, coste: 30 },
   monedas: { ic: "👛", n: "Ahorros", d: "Empiezas con 60 monedas más.", max: 5, coste: 30 },
   mochila: { ic: "🎒", n: "Provisiones", d: "Empiezas con 1 Superpoción más.", max: 3, coste: 50 },
@@ -29994,20 +30010,20 @@ function dpRogueTienda(game) {                             // escaparate de DP_R
   const s = game.surtido && game.surtido.piso === game.floor ? game.surtido : (game.surtido = { piso: game.floor, ofertas: dpRogueSurtidoTienda(game), vendidas: [], cambios: 0 });
   s.rebaja ??= dpRogueElegir(s.ofertas);                     // una oferta de cada escaparate sale rebajada
   if (dpRogueTiene("llave")) s.rebaja2 ??= dpRogueElegir(s.ofertas.filter(o => o !== s.rebaja));
-  const cat = s.ofertas.map(dpRogueOferta), precio = a => dpRoguePrecio({ precio: a.p * (a.id === s.rebaja || a.id === s.rebaja2 ? 0.7 : 1) }), oro = () => game.monedas || 0;
+  const cat = s.ofertas.map(dpRogueOferta), precio = a => dpRoguePrecio({ precio: Math.max(110, a.p * 1.8) * (a.id === s.rebaja || a.id === s.rebaja2 ? 0.7 : 1) }), oro = () => game.monedas || 0;
   const sirve = a => !s.vendidas.includes(a.id) && (a.extra ? dpRogueExtraVale(a.extra, game, equipo) : a.rel ? !(game.reliquias || []).includes(a.rel) : a.id.startsWith("evo:") ? !!a.evo : a.gen ? dpRogueGen(a.gen) < 5 : a.id === "revive" ? !!caido : a.id === "centro" ? equipo.some(m => m.hp < m.maxHp)
     : a.uso && a.uso.endsWith(" Ball") ? true
     : a.id === "reliquia" ? (game.reliquias || []).length < Object.keys(DP_ROGUE_RELIQUIAS).length : true);
-  const renovar = dpRoguePrecio({ precio: (40 + 30 * s.cambios) * (dpRogueTiene("vip") ? 0.5 : 1) });
+  const quedan = Math.max(0, 3 - s.cambios), renovar = dpRoguePrecio({ precio: ([150, 275, 450][s.cambios] || 450) * (dpRogueTiene("vip") ? 0.5 : 1) });
   const sec = $("dpBody").firstElementChild;
-  sec.insertAdjacentHTML("beforeend", `<div class="rg-tienda rg-mercado"><p><b>💰 ${oro()}</b><span>Los objetos equipados no se gastan.</span><button type="button" class="rg-renovar" data-renovar${oro() < renovar ? " disabled" : ""}>🔄 Renovar escaparate · ${renovar} 💰</button></p>
+  sec.insertAdjacentHTML("beforeend", `<div class="rg-tienda rg-mercado"><p><b>💰 ${oro()}</b><span>Los objetos equipados no se gastan.</span><button type="button" class="rg-renovar" data-renovar${!quedan || oro() < renovar ? " disabled" : ""}>🔄 ${quedan ? `Renovar escaparate (${quedan}/3) · ${renovar} 💰` : "Sin renovaciones"}</button></p>
     <div class="rg-puestos">${cat.map((a, i) => { const vendida = s.vendidas.includes(a.id); return `<button type="button" class="rg-puesto ${a.clase}" data-c="${i}"${!sirve(a) || oro() < precio(a) ? " disabled" : ""}><span class="rg-ic" aria-hidden="true">${a.ic}</span><b>${esc(a.n)}</b><small>${esc(a.d)}</small><i>${a.id === s.rebaja || a.id === s.rebaja2 ? "🔥 Rebajado · " : ""}${a.chip}</i><em>${vendida ? "Vendido" : precio(a) + " 💰"}</em></button>`; }).join("")}</div>
     <div data-quien></div></div>`);
   const tienda = sec.lastElementChild;
   const pagar = a => { game.monedas -= precio(a); s.vendidas.push(a.id); };
   const fin = () => { guardar(); pintarCaja(); dibujar(); dpRogueShowRewards(); };
   tienda.querySelector("[data-renovar]").onclick = () => {
-    if (oro() < renovar) return;
+    if (!quedan || oro() < renovar) return;
     game.monedas -= renovar;
     game.surtido = { piso: game.floor, ofertas: dpRogueSurtidoTienda(game), vendidas: [], cambios: s.cambios + 1 };
     fin();
@@ -31941,8 +31957,8 @@ function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
     const t = dpRogueFindMember(game, caidos[0]);
     if (t) { t.vida = Math.ceil(caidos[0].maxHp / 4); log(`⛑️ El botiquín levanta a ${esc(caidos[0].name)}.`, true); }
   }
-  const bonus = Math.min(100, game.racha * 20) * (dpRogueTiene("cuaderno") ? 2 : 1), interes = dpRogueTiene("hucha") ? Math.min(100, Math.floor((game.monedas || 0) / 10)) : 0;
-  const paga = Math.round((50 + game.floor * 10) * (dpRogueTiene("moneda") ? 1.5 : 1) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro")) * (dpRogueTiene("medalla") && game.floor % 5 === 0 ? 2 : 1)) + bonus + interes;
+  const bonus = Math.min(40, game.racha * 8) * (dpRogueTiene("cuaderno") ? 2 : 1), interes = dpRogueTiene("hucha") ? Math.min(100, Math.floor((game.monedas || 0) / 10)) : 0;
+  const paga = Math.round((30 + game.floor * 5) * (dpRogueTiene("moneda") ? 1.5 : 1) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro")) * (dpRogueTiene("medalla") && game.floor % 5 === 0 ? 2 : 1)) + bonus + interes;
   if (bonus) log(`${quien}🔥 Racha sin bajas x${game.racha}: +${bonus} monedas.`, true);
   const extraOro = rapido + botin + (dpRogueTiene("cofrecito") ? 40 : 0);
   if (extraOro) { game.monedas = (game.monedas || 0) + extraOro; log(`${quien}💎 Botín extra: +${extraOro} monedas.`, true); }
@@ -31964,7 +31980,7 @@ function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
     log(`${quien}🧺 Recogida: +${mas} monedas.`, true);
   }
   if (esp) {                                              // extra por cada estado especial vencido
-    const extra = esp * (40 + game.floor * 3);
+    const extra = esp * (15 + game.floor);
     game.monedas += extra;
     log(`${quien}⭐ Botín por estados especiales (${esp}): +${extra} monedas.`, true);
     for (let i = 0; i < esp && !dpRogueModo("sinObjetos"); i++) {
