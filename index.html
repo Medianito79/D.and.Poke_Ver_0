@@ -27837,22 +27837,49 @@ function dpRogueMoveset(ci, level, maxMoves = 6, floor = 1) {
   while (elegidos.length < limite && elegir(moves, puntuacionAtaque)) {}
   return elegidos.slice(0, limite).map(m => m.n);
 }
-function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, fuerza = null, fijo = false) {
+// --- Entrenamiento de los rivales: habilidad, naturaleza, IV, EV y objeto. Para afinarlo, solo hay que tocar esto ---
+const DP_ROGUE_RIVAL_TOPE = 30;                            // nivel de la aventura en el que llegan al máximo de IV y EV
+function dpRogueNaturalezaRival(c) {                       // nunca neutra: sube algo útil y baja el ataque que menos usa
+  const fis = c.s[1] >= c.s[3], baja = fis ? 2 : 0;
+  // índices de NAT: 0 Ataque, 1 Defensa, 2 At. Esp., 3 Def. Esp., 4 Velocidad. Ataque y Velocidad salen el doble.
+  const sube = dpRogueElegir([fis ? 0 : 2, fis ? 0 : 2, 4, 4, 1, 3]);
+  return NAT_AZAR.find(n => NAT[n][sube] > 1 && NAT[n][baja] < 1) || "Fuerte";
+}
+function dpRogueObjetoRival(c, floor, jefe = false) {
+  // Sin objetos de «elección» ni Chaleco asalto: atan o prohíben movimientos.
+  const sobra = c.s[1] >= c.s[3] ? "Gafas especiales" : "Cinta fuerte";
+  let lista = DP_ROGUE_OBJETOS.filter(o => o !== sobra);
+  c.t.forEach(t => { const o = DP_ROGUE_OBJETOS_TIPO[t]; if (o) lista.push(o, o, o); });
+  if (jefe || floor >= 12) {
+    const raros = ["Vidasfera", "Banda aguante", "Cinta experto", "Seguro debilidad", "Cinta aguante"];
+    lista.push(...raros);
+    if (jefe) lista.push(...raros, ...raros);
+  }
+  if (jefe) lista = lista.filter(o => o !== "Restos" && o !== "Cascabel concha" && !o.startsWith("Baya"));   // con la barra del jefe curarían demasiado
+  return dpRogueElegir(lista);
+}
+function dpRogueEntrenarRival(mon, c, floor) {
+  const avance = Math.max(0, Math.min(1, (floor - 1) / (DP_ROGUE_RIVAL_TOPE - 1)));
+  mon.nat = dpRogueNaturalezaRival(c);
+  // IV y EV crecen en las seis estadísticas hasta 31 y 252; antes del tope los IV varían un poco
+  const baseIv = Math.round(6 + 25 * avance);
+  mon.iv = Array.from({ length: 6 }, () => avance === 1 ? 31 : Math.max(0, Math.min(31, baseIv + dpRand(5) - 2)));
+  mon.ev = Array(6).fill(Math.floor(252 * avance / 4) * 4);
+  mon.hab = dpRogueElegir(dpRogueHabs(mon.ci)) || "";        // cualquiera de las suyas, oculta incluida
+  mon.obj = Math.random() < Math.min(1, 0.2 + (floor - 1) * 0.04) ? dpRogueObjetoRival(c, floor) : "Nada";
+}
+function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, rival = false, fijo = false) {
   if (!fijo) ci = dpRogueEvolvedSpecies(ci, level);   // fijo: el Pokémon exacto, sin evolucionar
   const c = CRIT[ci], disponibles = dpMoveList(ci);
   if (!c || disponibles.length < (fijo ? 1 : 6)) return null;   // Cosmog y compañía tienen muy pocos movimientos
   const learned = dpRogueMoveset(ci, level, maxMoves, floor);
   const mon = { ...dpDefaultMon(), ci, level, nat: debil ? "Fuerte" : NAT_AZAR[dpRand(NAT_AZAR.length)],
-    iv: Array(6).fill(debil ? 5 : 0), ev: Array(6).fill(0), mv: [...learned, ...Array(Math.max(0, 6 - learned.length)).fill("")].slice(0, 6), tipos: c.t.filter(Boolean) };
-  if (fuerza == null) mon.iv = Array(6).fill(0);              // iniciales y reclutas: sin IV ni EV
-  else if (!debil) { mon.iv = dpRandomIv(); mon.ev = dpRandomEv(); }
-  if (fuerza != null) {                                        // rivales: el entrenamiento crece poco a poco (0 = sin entrenar, 1 = completo)
-    mon.iv = mon.iv.map(v => Math.round(5 + (v - 5) * fuerza));
-    mon.ev = mon.ev.map(v => Math.floor(v * fuerza / 4) * 4);
-  }
+    iv: Array(6).fill(0), ev: Array(6).fill(0), mv: [...learned, ...Array(Math.max(0, 6 - learned.length)).fill("")].slice(0, 6), tipos: c.t.filter(Boolean) };
+  if (rival) dpRogueEntrenarRival(mon, c, floor);             // iniciales y reclutas: sin IV ni EV
   const f = fichaBase(c);
   f.nivel = level; f.iv = mon.iv.slice(); f.ev = mon.ev.slice(); f.nat = mon.nat; f.mv = mon.mv.slice();
   f.tera = DP_TERA_TYPES[dpRand(DP_TERA_TYPES.length)];
+  if (rival) { f.hab = mon.hab; f.obj = mon.obj; }
   mon.ficha = f;
   return mon;
 }
@@ -27869,8 +27896,18 @@ function dpRogueEncajar() {
   const v = $("visor"), z = Math.min(v.clientWidth / (COLUMNAS * 40), v.clientHeight / (FILAS * 40));
   if (z > 0) setZoom(Math.max(0.6, Math.min(2, Math.floor(z * 100) / 100)), null, null);
 }
-function dpRogueApplyMapSize(floor) {
+// Casillas por lado que tendrá `mon` cuando entre como Jefe (se calcula antes de crear la ficha).
+function dpRogueAncJefe(mon) {
+  const f = dpBoardPlan(mon).f, anc = Math.max(1, Math.round((CRIT[mon.ci].anc || 1) * (TAM[f.tam] || 1)));
+  return ancJefeDe({ f }, anc);
+}
+function dpRogueApplyMapSize(floor, jefe = 0, vertical = false) {
   const size = dpRogueMapSize(floor);
+  if (jefe) {   // sitio para el jefe: a lo largo, dos veces su lado más 10; a lo ancho, su lado más 8
+    const largo = 2 * jefe + 10, ancho = jefe + 8;
+    size.cols = Math.max(size.cols, vertical ? ancho : largo);
+    size.filas = Math.max(size.filas, vertical ? largo : ancho);
+  }
   estado.mc = size.cols; estado.mf = size.filas;
   aplicarGeometria();
   return size;
@@ -27890,13 +27927,15 @@ function dpGenerarMapaCPU(game) {
   // Escenario según el nivel; las columnas de salida y lo pintado a mano no se tocan.
   const floor = Math.max(1, Math.floor(Number(game.floor) || 1));
   const vertical = dpLadoVertical(game), largo = vertical ? FILAS : COLUMNAS, margen = dpFondoSalida(largo);
+  const jefe = estado.tokens.find(t => t.dpGameId === game.id && t.dpCpu && t.jefe && t.vida > 0), grande = !!jefe && jefe.anc >= 3;
   const mapa = dpPlanificarSegunLado(game, {
-    tema: game.zona ? game.zona.tema : "pradera", densidad: Math.min(.8, 0.3 + floor * 0.04 + (game.zona?.peligro === 2 ? .2 : 0)), simetria: "h", suave: floor <= 3, relieve: floor > 3,
+    tema: game.zona ? game.zona.tema : "pradera", densidad: Math.min(.8, 0.3 + floor * 0.04 + (game.zona?.peligro === 2 ? .2 : 0)), simetria: "h", suave: floor <= 3, relieve: floor > 3 && !grande,   // un jefe grande no puede pisar dos alturas a la vez
     ocupada: (x, y) => (vertical ? y : x) < margen || (vertical ? y : x) >= largo - margen || !!T[`${x},${y}`] || estado.paredes.includes(`${x},${y}`) ||
       !!estado.altitudes[`${x},${y}`] || ocupadaPorCriatura(x, y)
   });
   marcarZona(game.zona ? game.zona.tema : "pradera");
   rgTrazado(game, mapa, vertical);
+  if (jefe) dpRogueAbrirPaso(jefe, mapa, vertical);
   Object.assign(T, mapa.terrenos);
   Object.assign(estado.altitudes, mapa.altitudes);
   estado.paredes.push(...mapa.paredes);
@@ -27906,6 +27945,12 @@ function dpGenerarMapaCPU(game) {
   return { celdas: game.mapaProcedural.length, paredes: mapa.paredes.length, tipos: [...new Set(Object.values(mapa.terrenos))] };
 }
 // Números de Pokédex de legendarios, singulares, ultraentes y paradoja
+// Calle despejada, tan ancha como el jefe, desde su salida hasta el otro extremo: sin muros ni huecos que lo encierren.
+function dpRogueAbrirPaso(jefe, mapa, vertical) {
+  const enCalle = k => { const [x, y] = k.split(",").map(Number), v = vertical ? x : y, v0 = vertical ? jefe.x : jefe.y; return v >= v0 && v < v0 + jefe.anc; };
+  mapa.paredes = mapa.paredes.filter(k => !enCalle(k));
+  Object.keys(mapa.terrenos).forEach(k => { if (mapa.terrenos[k] === "hueco" && enCalle(k)) delete mapa.terrenos[k]; });
+}
 const DP_LEGENDARIOS = new Set([144,145,146,150,151,243,244,245,249,250,251,377,378,379,380,381,382,383,384,385,386,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,
     638,639,640,641,642,643,644,645,646,647,648,649,716,717,718,719,720,721,772,773,785,786,787,788,789,790,791,792,793,794,795,796,797,798,799,800,801,802,803,804,805,806,807,808,809,
     888,889,890,891,892,893,894,895,896,897,898,905,984,985,986,987,988,989,990,991,992,993,994,995,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010,1014,1015,1016,1017,1020,1021,1022,1023,1024,1025]);
@@ -28175,7 +28220,7 @@ function dpRogueWaveTeam(floor, exclude = [], mod = {}) {
     base = dpRogueStatRange(floor), maxBst = Math.min(base.max, 320 + (floor - 1) * 8),
     statRange = { min: Math.max(250, maxBst - 180), max: maxBst },
     movimientos = Math.min(6, 3 + Math.floor((floor - 1) / 3)),
-    fuerza = Math.max(0, Math.min(1, (floor - 3) / 20)), excluidos = new Set(exclude), vistos = new Set(), pool = dpSpecies.filter(({ i }) => {
+    excluidos = new Set(exclude), vistos = new Set(), pool = dpSpecies.filter(({ i }) => {
       const evolucionado = dpSpeciesByDex.get(CRIT[dpRogueEvolvedSpecies(i, nivel)].dex),
         dex = evolucionado && evolucionado.c.dex, bst = evolucionado && evolucionado.c.s.reduce((a, b) => a + b, 0);
       if (!evolucionado || excluidos.has(dex) || vistos.has(dex) || (DP_ROGUE_LEGENDARIOS.has(dex) && !tematicos.has(dex)) ||
@@ -28190,7 +28235,7 @@ function dpRogueWaveTeam(floor, exclude = [], mod = {}) {
       return tematicos.has(c.dex) ? 2 : c.t.some(t => (mod.tipos || []).includes(t)) ? 1 : 0; };
     pool.sort((a, b) => peso(b) - peso(a));
   }
-  return pool.slice(0, cantidad).map(x => dpRogueMon(x.i, nivel, floor <= 4, movimientos, floor, fuerza)).filter(Boolean);
+  return pool.slice(0, cantidad).map(x => dpRogueMon(x.i, nivel, floor <= 4, movimientos, floor, true)).filter(Boolean);
 }
 function dpRogueMembers(game) {
   const tokens = estado.tokens.filter(t => t.dpGameId === game.id && !t.dpCpu),
@@ -31109,8 +31154,8 @@ function dpRogueElegirMini(game) {                       // el de la zona, sin r
 function dpRogueMonFijo(dex, floor, nivel, tope) {      // Pokémon concreto, con sus estadísticas base limitadas según lo avanzada que va la aventura
   const especie = dpSpeciesByDex.get(dex);
   if (!especie) return null;
-  const mon = dpRogueMon(especie.i, nivel, false, 6, floor, Math.max(0, Math.min(1, (floor - 3) / 20)), DP_ROGUE_LEGENDARIOS.has(dex));
-  if (mon) mon.tope = tope;
+  const mon = dpRogueMon(especie.i, nivel, false, 6, floor, true, DP_ROGUE_LEGENDARIOS.has(dex));
+  if (mon) { mon.tope = tope; mon.ficha.obj = dpRogueObjetoRival(CRIT[mon.ci], floor, true); }
   return mon;
 }
 // Añade un rival (o un objeto destructible) en mitad del combate.
@@ -31124,7 +31169,7 @@ function dpRogueInvocar(game, mon, { x, y, icono, nombre, tipos, pv = 1 } = {}) 
   if (tipos) t.tipos = tipos.slice();
   if (icono) {                                             // objeto: ni actúa ni tiene turno
     Object.assign(t, { rgIcono: icono, rgObjeto: true, noActua: true });
-    t.f.hab = ""; t.f.rgMul = [pv, 1, 1, 1, 1, 1]; recalcular(t); t.vida = t.vidaMax; delete t.ini;
+    t.f.hab = ""; t.f.obj = "Nada"; t.f.rgMul = [pv, 1, 1, 1, 1, 1]; recalcular(t); t.vida = t.vidaMax; delete t.ini;
   } else {
     t.rgInvocado = true;
     const ref = estado.tokens.find(o => o.dpGameId === game.id && o.dpCpu && o !== t && o.ini != null);
@@ -31432,7 +31477,7 @@ function dpRogueStartWave(game) {
   const solo = mut.titan ? 1 : floor % 10 === 0 ? floor / 10 : 0;   // el jefe va solo en el 10 y suma un escolta cada 10 niveles
   if (mut.espejo || mut.enjambre) {
     const base = enemies[0], n = Math.min(6, mut.espejo ? members.length : enemies.length + 2);
-    const copias = Array.from({ length: n }, (_, i) => dpRogueMon(mut.espejo ? members[i].ci : base.ci, mut.espejo ? base.level : Math.max(1, base.level - 3), floor <= 4, Math.min(6, 3 + Math.floor((floor - 1) / 3)), floor)).filter(Boolean);
+    const copias = Array.from({ length: n }, (_, i) => dpRogueMon(mut.espejo ? members[i].ci : base.ci, mut.espejo ? base.level : Math.max(1, base.level - 3), floor <= 4, Math.min(6, 3 + Math.floor((floor - 1) / 3)), floor, true)).filter(Boolean);
     if (copias.length) enemies.splice(0, enemies.length, ...copias);
   }
   let jefe = floor % 10 === 0 ? dpRogueElegirJefe(game) : null;
@@ -31441,17 +31486,20 @@ function dpRogueStartWave(game) {
   if (jefe) { const m = dpRogueMonFijo(DP_JEFES_UNICOS[jefe].dex, floor, enemies[0].level, dpRogueCurva(floor).jefeTope); if (m) enemies[0] = m; }
   if (mini) DP_MINIJEFES[mini].dex.forEach((dex, i) => { const m = dpRogueMonFijo(dex, floor, enemies[0].level, Math.min(600, 360 + floor * 8)); if (m) enemies[i] = m; });
   const plantilla = dpClone(enemies[0]), nivelRival = enemies[0].level;
-  dpRogueApplyMapSize(floor);
   estado.tokens = estado.tokens.filter(t => !(t.dpGameId === game.id && t.dpCpu));
   game.premioExtra = !!(game.mod && game.mod.premio || floor % 3 === 0 && game.zona && game.zona.peligro === 2); delete game.mod;
   dpRogueAplicarMejoras(game);
   estado.teraUsadas = {}; estado.teraUsuarios = {}; estado.megaUsadas = {}; estado.megaUsuarios = {};   // cada combate empieza de cero
   [...estado.tokens, ...estado.caja].filter(x => x.dpGameId === game.id && x.f).forEach(x => { x.f.teraOn = false; delete x.f.teraPorFase; });
   dpRogueSortearLado(game);
+  // Vida extra del que entra como Jefe (0 = este nivel no tiene ninguno).
+  const vidaJefe = mut.titan ? 2 : floor % 10 === 0 ? dpRogueCurva(floor).jefeVida : especial === "cabecilla" ? 1.8 : 0;
+  dpRogueApplyMapSize(floor, vidaJefe ? dpRogueAncJefe(enemies[0]) : 0, dpLadoVertical(game));
   const cpu = enemies.slice(0, Math.min(solo || dpRogueN(game), dpRogueN(game))).map((mon, i) => {
     const t = crearToken(mon.ci, game.rival, dpBoardPlan(mon));
     if (!t) return null;
     t.dpGameId = game.id; t.dpCpu = true;
+    if (i === 0 && vidaJefe) { t.f.jefeVida = vidaJefe; alternarJefe(t, true); t.vida = t.vidaMax; }   // crece antes de buscarle sitio
     const p = dpRogueSalida(t, true);
     if (p) { t.x = p.x; t.y = p.y; fijarAncla(t); }
     return t;
@@ -31527,7 +31575,7 @@ function dpRogueSalida(t, rival) {
   // Se prueban todas las casillas de su franja en orden al azar; solo si está llena se busca fuera.
   const sitios = [];
   for (let u = alFinal ? largo - fondo : 0, fin = u + fondo - a; u <= fin; u++)
-    for (let v = 0; v <= ancho - a; v++) sitios.push({ x: vertical ? v : u, y: vertical ? u : v, orden: Math.random() });
+    for (let v = 0; v <= ancho - a; v++) sitios.push({ x: vertical ? v : u, y: vertical ? u : v, orden: t.jefe ? Math.abs(v - (ancho - a) / 2) + Math.random() * .1 : Math.random() });   // el jefe, centrado
   sitios.sort((p, q) => p.orden - q.orden);
   const libre = sitios.find(s => !solapa(t, s.x, s.y));
   if (libre) return { x: libre.x, y: libre.y };
