@@ -15904,6 +15904,12 @@ const NOM_CAPA = { escudo: "Escudo", 1: "Barra 2 (cian)", 2: "Barra 3 (naranja)"
 const claseCapa = c => c.k === "escudo" ? "capa-escudo" : c.n === 2 ? "capa-naranja" : "capa-cian";
 const nomCapa = c => c.k === "escudo" ? NOM_CAPA.escudo : NOM_CAPA[c.n === 2 ? 2 : 1];
 function capasDe(t) {                                       // de arriba abajo: escudos, barra 3 (naranja), barra 2 (cian). Es también el orden en que absorben el daño.
+  const escudos = Array.isArray(t && t.capas) ? t.capas.filter(c => c && c.k === "escudo" && c.max > 0) : [];
+  if (escudos.length) {                                     // el escudo es siempre uno solo y de 1 de vida
+    const e = [...escudos].reverse().find(c => c.val > 0) || escudos[escudos.length - 1];
+    e.max = 1; e.val = Number(e.val) > 0 ? 1 : 0;
+    if (escudos.length > 1) t.capas = t.capas.filter(c => c === e || !c || c.k !== "escudo");
+  }
   const l = Array.isArray(t && t.capas) ? t.capas.filter(c => c && c.max > 0) : [];
   l.forEach(c => { if (c.k !== "escudo" && c.n !== 1 && c.n !== 2) c.n = l.some(o => o !== c && o.k !== "escudo" && o.n === 1) ? 2 : 1; });   // partidas anteriores: se numeran
   const peso = c => c.k === "escudo" ? 0 : c.n === 2 ? 1 : 2;
@@ -16253,7 +16259,7 @@ function accionCapa(acc, id, capaId, valor) {              // devuelve true si h
   t.capas = Array.isArray(t.capas) ? t.capas : [];
   const c = capasDe(t).find(x => x.id === +capaId);
   if (acc === "capaAdd") {
-    const max = num(valor.max, 1, 99999), k = valor.k === "vida" ? "vida" : "escudo"; if (max == null) return false;
+    const k = valor.k === "vida" ? "vida" : "escudo", max = k === "escudo" ? 1 : num(valor.max, 1, 99999); if (max == null) return false;
     let n = 0;
     if (k === "vida") {
       const usados = capasDe(t).filter(x => x.k !== "escudo").map(x => x.n);
@@ -29294,9 +29300,9 @@ function dpRogueEventosPosibles(piso, previo) {
   };
   const vivos = (g, cpu) => estado.tokens.filter(t => t.dpGameId === g.id && !!t.dpCpu === cpu && t.vida > 0);
   const TACTICAS = {
-    aliento: ["💚 Aliento", 50, "Tu equipo recupera un 25% de PS", g => vivos(g, false).forEach(t => { t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.25)); })],
-    muralla: ["🛡️ Muralla", 40, "Escudo del 15% a tu equipo", g => vivos(g, false).forEach(t => { const v = Math.ceil(t.vidaMax * 0.15); (t.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v }); })],
-    bombardeo: ["💥 Bombardeo", 90, "Los rivales pierden un 20% de PS (jefes 10%); no debilita", g => vivos(g, true).filter(t => !t.rgInmune).forEach(t => { t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * (t.jefe ? 0.1 : 0.2))); })]
+    aliento: ["💚 Aliento", 100, "Tu equipo recupera un 25% de PS", g => vivos(g, false).forEach(t => { t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.25)); })],
+    muralla: ["🛡️ Muralla", 100, "Escudo de 1 de vida a tu equipo", g => vivos(g, false).forEach(t => { (t.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: 1, val: 1 }); })],
+    bombardeo: ["💥 Bombardeo", 100, "Los rivales pierden un 20% de PS (jefes 10%); no debilita", g => vivos(g, true).filter(t => !t.rgInmune).forEach(t => { t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * (t.jefe ? 0.1 : 0.2))); })]
   };
   const aventura = g => {
     const ruta = [1, 2, 3, 4, 5, 6].map(i => g.floor + i).map(n => `<li>Nivel ${n}: ${n % 10 === 0 ? "👑 Jefe" : n % 5 === 0 ? "⚔️ Mini-jefe" : "Combate"}${n % 3 === 0 ? " · ❓ Evento" : ""}</li>`).join("");
@@ -29351,9 +29357,9 @@ function dpRogueEventosPosibles(piso, previo) {
     if (bar && nueva === firma) return;
     firma = nueva;
     if (!bar) { bar = document.createElement("div"); bar.id = "rgMando"; dpRogueColocar(bar); }
-    bar.title = "La barra carga +20 por ronda, +15 por rival debilitado y +20 cuando cae uno de los tuyos.";
+    bar.title = "La barra carga +20 por ronda, +15 por rival debilitado y +20 cuando cae uno de los tuyos. Las tácticas solo se activan al 100% y gastan la barra entera.";
     bar.innerHTML = `<span>Ronda ${g.rondas} · Mando ${g.mando}</span><meter max="100" value="${g.mando}"></meter>` +
-      Object.entries(TACTICAS).map(([k, [n, c, d]]) => `<button type="button" data-t="${k}" title="${d}"${g.mando < c ? " disabled" : ""}>${n} (${c})</button>`).join("") +
+      Object.entries(TACTICAS).map(([k, [n, c, d]]) => `<button type="button" data-t="${k}" title="${d}"${g.mando < c ? " disabled" : ""}>${n}</button>`).join("") +
       `<button type="button" data-t="info">📖</button>`;
     bar.querySelectorAll("button").forEach(b => b.onclick = () => {
       if (b.dataset.t === "info") return aventura(g);
@@ -29581,7 +29587,7 @@ const DP_ROGUE_MEJORAS_GEN = {
   atk: { n: "⚔️ Fuerza", d: "+5% Ataque y Ataque especial.", i: [1, 3] },
   def: { n: "🛡️ Aguante", d: "+5% Defensa y Defensa especial.", i: [2, 4] },
   vel: { n: "💨 Agilidad", d: "+5% Velocidad.", i: [5] },
-  esc: { n: "🔰 Barrera", d: "+5% de escudo al empezar.", i: [] },
+  esc: { n: "🔰 Barrera", d: "Escudo de 1 al empezar.", i: [] },
   cura: { n: "🩹 Recuperación", d: "+5% PS entre combates.", i: [] },
   xp: { n: "📚 Estudio", d: "+10% experiencia.", i: [] },
   oro: { n: "💰 Botín", d: "+10% monedas.", i: [] }
@@ -35920,8 +35926,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const n = aTablero(att, hoja);
     t.capas = Array.isArray(t.capas) ? t.capas : [];
     t.sigCapa = Math.max(Number(t.sigCapa) || 0, 0, ...t.capas.map(c => Number(c.id) || 0)) + 1;
-    t.capas.push({ id: t.sigCapa, k: "escudo", n: 0, max: n, val: n });
-    log(`🛡 ${esc(t.nombre)} recibe un escudo de ${n}.`, true);
+    t.capas.push({ id: t.sigCapa, k: "escudo", n: 0, max: 1, val: 1 });
+    log(`🛡 ${esc(t.nombre)} recibe un escudo de 1.`, true);
   }
   const danoCarta = (att, lista, dado, motivo) => lista.forEach(t => perderVida(t, aTablero(att, tirarDado(dado).total), motivo, att.id));
   const enemigosDe = att => vivos().filter(t => !mismoBando(t, att));
@@ -35940,7 +35946,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     ["The High Priestess", "un rayo de luz cae sobre el enemigo con más vida (1d12)", a => danoCarta(a, enemigosDe(a).sort((x, y) => y.vida - x.vida).slice(0, 1), "1d12", "The High Priestess")],
     ["The Empress", "+5 al ataque y +4 de velocidad", (a, m) => { cambia(m, [a], [6], 2, 4); cambia(m, [a], [5], 2, 2); }],
     ["The Emperor", "teletransporta a un enemigo junto al usuario", (a, m) => juntar(a, enemigosDe(a).slice().sort((x, y) => distPies(a, x) - distPies(a, y)).slice(0, 1))],
-    ["The Hierophant", "20 de escudo", a => escudo(a, a, 20)],
+    ["The Hierophant", "escudo de 1", a => escudo(a, a, 20)],
     ["The Lovers", "+40 de vida", a => curarVida(a, aTablero(a, 40), "The Lovers")],
     ["The Chariot", "invencibilidad y daño por contacto 1d6", a => { proteger(a, { n: "The Chariot" }, [a]); log("Quien lo toque recibe 1d6 (lo aplica el máster).", true); }],
     ["Justice", "un enemigo recibe el mismo daño que el usuario durante 1 turno", manual("el máster elige el enemigo y le copia el daño.")],
@@ -35954,7 +35960,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     ["The Tower", "explosiones aleatorias de 2d6", a => { const v = vivos(); for (let i = 0; i < 3 && v.length; i++) danoCarta(a, v.splice(Math.floor(Math.random() * v.length), 1), "2d6", "The Tower"); }],
     ["The Stars", "teletransporta a todos los enemigos al mismo sitio", a => juntar(a, enemigosDe(a))],
     ["The Moon", "confunde a todos los enemigos", a => estadoA(a, enemigosDe(a), "confuso")],
-    ["The Sun", "regenera 20 de vida, 10 de escudo y confunde a los enemigos", a => { curarVida(a, aTablero(a, 20), "The Sun"); escudo(a, a, 10); estadoA(a, enemigosDe(a), "confuso"); }],
+    ["The Sun", "regenera 20 de vida, escudo de 1 y confunde a los enemigos", a => { curarVida(a, aTablero(a, 20), "The Sun"); escudo(a, a, 10); estadoA(a, enemigosDe(a), "confuso"); }],
     ["Judgement", "invoca un pobre (da recompensas al donarle)", manual("aparece un pobre.")],
     ["The World", "para el tiempo 12 segundos (2 turnos)", a => { a.zawardoTurnoExtra = true; log(`⏱️ ${esc(a.nombre)} gana un turno adicional (el segundo lo concede el máster).`, true); }]
   ];
