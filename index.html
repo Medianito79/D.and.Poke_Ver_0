@@ -11058,7 +11058,7 @@ function limitarFps(animaciones) {
 // Se agrupan en una sola pasada por fotograma: consultar ficha a ficha daba tirones al redibujar (p. ej. al atacar).
 let fpsPendiente = 0;
 ["animationstart", "transitionrun"].forEach(tipo => document.addEventListener(tipo, () => {
-  if (fps30()) fpsPendiente ||= requestAnimationFrame(() => { fpsPendiente = 0; limitarFps(document.getAnimations()); });
+  if (fps30() && !document.body.classList.contains("tactil")) fpsPendiente ||= requestAnimationFrame(() => { fpsPendiente = 0; limitarFps(document.getAnimations()); });
 }, true));
 const ligero = () => document.body.classList.contains("ligero") || document.body.classList.contains("tactil");   // el equipo no llega a 30 FPS (ver el medidor del final)
 // Los ajustes visuales locales no deben alterar la apariencia compartida.
@@ -19979,6 +19979,7 @@ const pintarTerrenos = () => {
 // A 60 habría que repintar el mapa en cada fotograma.
 const VEL_TERRENO = 0.22;
 const latirTerreno = () => {
+  if (document.body.classList.contains("tactil")) return;   // en tablet el terreno está quieto, y getAnimations obliga a recalcular toda la página
   const ahora = performance.now();
   document.getAnimations().forEach(a => { const n = a.effect && a.effect.target; if (n && n.classList.contains("ta")) a.currentTime = ahora * VEL_TERRENO; });
 };
@@ -21431,9 +21432,10 @@ const faltaApuntar = a => !a.apuntado && (a.modo === "tramo" || a.tipo === "line
 function pintarBarraApuntar() {                              // nombre, objetivos y «Aplicar / Cancelar» sin salir del mapa
   let barra = $("barraApuntar");
   const z = estado.areas[0], c = z || estado.confUsr, att = c && buscar(c.att);
-  const visor = $("visor"), r = visor && visor.getBoundingClientRect();
+  const visor = $("visor"), sinBarra = !att || enExploracion() || preparandoAtaque || (z ? !controlaZona(z) : !puedeActuar(att) || ataqueDeOtro(att)) || !(esSuTurno(att) || magiaLibre(att, MOV[c.mi]));
+  const r = !sinBarra && visor && visor.getBoundingClientRect();   // medir obliga a recolocar la página entera
   const altoVista = innerHeight / (parseFloat(document.body.style.zoom) || 1);   // en píxeles del diseño, como r
-  if (!att || enExploracion() || preparandoAtaque || (z ? !controlaZona(z) : !puedeActuar(att) || ataqueDeOtro(att)) || !(esSuTurno(att) || magiaLibre(att, MOV[c.mi])) || !r || !r.width || r.bottom < 80 || r.top > altoVista - 80) { if (barra) barra.hidden = true; return; }
+  if (sinBarra || !r || !r.width || r.bottom < 80 || r.top > altoVista - 80) { if (barra) barra.hidden = true; return; }
   if (!barra) {
     barra = document.createElement("div"); barra.id = "barraApuntar"; barra.setAttribute("role", "toolbar"); barra.setAttribute("aria-label", "Ataque apuntado");
     barra.innerHTML = `<div class="ba-txt"><b></b><small></small></div><button type="button" class="ba-no">✕ Cancelar</button><button type="button" class="ba-si">Aplicar</button>`;
