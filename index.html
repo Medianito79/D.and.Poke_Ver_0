@@ -21267,7 +21267,7 @@ function mostrarReloj() {
 }
 
 // Vestigio de Xiara: la casilla en la que empezó su turno anterior
-const vestigioDe = t => t && habAct(t) === "vestigio" && t.vestigio && t.vestigio.tab === estado.tabAct ? { x: t.vestigio.x, y: t.vestigio.y, anc: t.anc } : null;
+const vestigioDe = t => t && habAct(t) === "vestigio" && t.vestigio && t.vestigio.tab === estado.tabAct ? { x: t.vestigio.x, y: t.vestigio.y, anc: 1 } : null;
 function volverAlVestigio(t) {
   const v = vestigioDe(t); if (!v || (v.x === t.x && v.y === t.y)) return;
   if (solapa(t, v.x, v.y)) return log(`⏳ El vestigio de ${esc(t.nombre)} está ocupado: no puede volver.`, true);
@@ -37382,7 +37382,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       ["m1", "+3 Reflejos", "Incluido en Reflejos"], ["m2", "Resistencia a siniestro y veneno", "Sus tipos los marca la ficha; el resto, el máster"], ["m3", "+3 ataque con un tipo de arma", "Incluido en las armas"], ["m4", "+3 Voluntad", "Incluido en Voluntad"], ["m5", "Proficiencia percepción, volar y usar objeto mágico", "+6 incluido"]];
     return p;
   }
-  const TRES = [["Jovanni Jost", fichaJovanni, ["Siniestro"], "Francotirador"], ["Polo (PF)", fichaPoloPF, ["Psiquico", "Hada"], "Insonorizar"], ["Corilar (PF)", fichaCorilarPF, ["Agua", "Acero"], "Muro especial"], ["Xiara", fichaXiara, ["Fantasma", "Tiempo"], "Vestigio"]];
+  const TRES = [["Jovanni Jost", fichaJovanni, ["Siniestro"], "Francotirador"], ["Polo (PF)", fichaPoloPF, ["Psiquico", "Hada"], "Insonorizar"], ["Corilar (PF)", fichaCorilarPF, ["Agua", "Acero"], "Muro especial"], ["Xiara", fichaXiara, ["Tiempo"], "Vestigio"]];
   // Reparación (una sola vez) de partidas en las que las fichas quedaron cruzadas
   let reparar = false; try { reparar = !localStorage.getItem("pfReparadoV1"); } catch (e) {}
   if (reparar) try { localStorage.setItem("copiaAntesDeReparar", JSON.stringify({ partida: localStorage.getItem("tableroCoso"), creaciones: localStorage.getItem("tableroCreaciones") })); } catch (e) {}
@@ -37426,36 +37426,36 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     log(`🧠 ${esc(a.nombre)} controlará a ${esc(t.nombre)} en su próximo turno.`, true); }, { pc: 90, o: "Magi" });
   // Xiara rebobina el tiempo: se guarda cómo estaba cada uno al empezar esta ronda y la anterior (t.eco)
   Object.assign(CONJUROS, {
-    "rebobinar": E("Tiempo", "1 Aliado", 30, "Un aliado (o Xiara) recupera los PS perdidos y se quita los estados sufridos desde que empezó la ronda anterior. Si es Xiara, vuelve a su vestigio.", (a, m, o) => {
+    "rebobinar": E("Tiempo", "1 Aliado", 30, "Las agujas retroceden y las heridas se cierran solas. El objetivo recupera los PS perdidos y se quita los estados sufridos desde que empezó la ronda anterior. Sobre Xiara, además la devuelve a su vestigio.", (a, m, o) => {
       const t = amigo(a, o) || a, antes = t.eco && t.eco[0]; if (!antes) return log("Aún no hay nada que rebobinar.", true);
       Object.keys(t.est || {}).forEach(k => { if (!antes.est[k] && k !== "protegido" && k !== "invisible") delete t.est[k]; });
       if (antes.vida > t.vida) curarVida(t, antes.vida - t.vida, m.n);
       recalcular(t); relojAtras(); log(`⏪ ${esc(t.nombre)} vuelve a como estaba hace un momento.`, true);
       if (t === a) volverAlVestigio(a); }),
-    "eco del pasado": D("Tiempo", "ESP", 80, "1 Enemigo", 30, "Repite de golpe las heridas que el enemigo ya sufrió.", { o: "Magi" }),
-    "erosion temporal": D("Tiempo", "ESP", 65, "Area", 30, "Envejece todo lo que hay en el área.", { a2: 5, o: "Magi" }),
-    "bucle temporal": E("Tiempo", "1 Enemigo", 30, "Atrapa al enemigo en un bucle: pierde su turno.", (a, m, o) => estadoA(a, [rival(a, o)], "amedrentado"), { pc: 70, o: "Magi" }),
-    "revertir mejoras": E("Tiempo", "1 Enemigo", 30, "Devuelve al enemigo a como era antes de mejorarse.", (a, m, o) => {
+    "eco del pasado": D("Tiempo", "ESP", 80, "1 Enemigo", 30, "Las heridas que el enemigo ya había cerrado vuelven a abrirse todas a la vez.", { o: "Magi" }),
+    "erosion temporal": D("Tiempo", "ESP", 65, "Area", 30, "Siglos enteros pasan en un instante dentro del área: la piedra se deshace y el metal se oxida.", { a2: 5, o: "Magi" }),
+    "bucle temporal": E("Tiempo", "1 Enemigo", 30, "El enemigo repite el mismo segundo una y otra vez, sin llegar a actuar. Pierde su turno.", (a, m, o) => estadoA(a, [rival(a, o)], "amedrentado"), { pc: 70, o: "Magi" }),
+    "revertir mejoras": E("Tiempo", "1 Enemigo", 30, "Rebobina al enemigo hasta antes de hacerse más fuerte. Elimina sus mejoras de estadísticas.", (a, m, o) => {
       const t = rival(a, o); if (!t) return;
       t.f.mej = t.f.mej.map((v, i) => i && v > 0 ? 0 : v);
       t.temporales = (t.temporales || []).filter(x => !Object.values(x.dif).some(d => d > 0));
       recalcular(t); relojAtras(); log(`⏪ ${esc(t.nombre)} pierde sus mejoras.`, true); }),
-    "momento robado": E("Tiempo", "Usuario", 0, "Rebobina su propio turno: gana uno adicional (1 vez por ronda).", a => {
+    "momento robado": E("Tiempo", "Usuario", 0, "Xiara arranca unos segundos al destino y los usa para ella: gana un turno adicional (1 vez por ronda).", a => {
       if (a.momentoR === (estado.ronda || 1)) return log("Momento robado ya se ha usado esta ronda.", true);
       a.momentoR = estado.ronda || 1; a.zawardoTurnoExtra = true; relojAtras(); log(`⏱️ ${esc(a.nombre)} gana un turno adicional.`, true); })
   });
   Object.assign(CONJUROS, {
-    "aguja del reloj": D("Tiempo", "FIS", 60, "1 Enemigo", 5, "Alto índice de golpe crítico.", { o: "CA", cp: 15, cd: 2 }),
-    "oxido de eras": D("Tiempo", "ESP", 70, "1 Enemigo", 30, "Baja la Defensa del objetivo (3 turnos).", { o: "Magi" }),
-    "arena del tiempo": D("Tiempo", "ESP", 55, "Area", 30, "Daña en área y baja la Velocidad (3 turnos).", { a2: 5, o: "Magi" }),
-    "paradoja": D("Tiempo", "ESP", 120, "1 Enemigo", 30, "Golpe brutal: cuesta un 10% de PS, salvo que su vestigio lo absorba.", { pc: 80, o: "Magi" }),
-    "camara lenta": E("Tiempo", "Contringantes", 30, "Enemigos a 30 pies: -Velocidad (3 turnos).", (a, m, o) => cambia(m, o.filter(t => distPies(a, t) <= m.a1 || (vestigioDe(a) && distPies(vestigioDe(a), t) <= m.a1)), [5], -1)),
-    "parar el reloj": E("Tiempo", "Contringantes", 30, "Hasta 3 enemigos a 30 pies pierden su turno (1 vez por combate).", (a, m, o) => {
+    "aguja del reloj": D("Tiempo", "FIS", 60, "1 Enemigo", 5, "Xiara empuña la aguja de un reloj roto y la clava justo en el segundo en que el rival baja la guardia. Alto índice de golpe crítico.", { o: "CA", cp: 15, cd: 2 }),
+    "oxido de eras": D("Tiempo", "ESP", 70, "1 Enemigo", 30, "Cubre al objetivo con la herrumbre de mil años, que carcome su armadura. Baja la Defensa (3 turnos).", { o: "Magi" }),
+    "arena del tiempo": D("Tiempo", "ESP", 55, "Area", 30, "Una tormenta de arena de reloj sepulta la zona y entorpece cada paso. Daña en área y baja la Velocidad (3 turnos).", { a2: 5, o: "Magi" }),
+    "paradoja": D("Tiempo", "ESP", 120, "1 Enemigo", 30, "Golpea a la vez desde el presente y desde un futuro que no debería existir. Cuesta a Xiara un 10% de sus PS, salvo que su vestigio absorba la paradoja.", { pc: 80, o: "Magi" }),
+    "camara lenta": E("Tiempo", "Contringantes", 30, "El aire se espesa y los segundos se arrastran. Baja la Velocidad (3 turnos) a los enemigos a 30 pies de Xiara o de su vestigio.", (a, m, o) => cambia(m, o.filter(t => distPies(a, t) <= m.a1 || (vestigioDe(a) && distPies(vestigioDe(a), t) <= m.a1)), [5], -1)),
+    "parar el reloj": E("Tiempo", "Contringantes", 30, "Xiara detiene las agujas y solo ella sigue moviéndose. Hasta 3 enemigos a 30 pies de ella o de su vestigio pierden su turno (1 vez por combate).", (a, m, o) => {
       if (a.relojParado) return log("Parar el reloj ya se ha usado en este combate.", true);
       a.relojParado = true; estadoA(a, o.filter(t => t.vida > 0 && (distPies(a, t) <= m.a1 || (vestigioDe(a) && distPies(vestigioDe(a), t) <= m.a1))).slice(0, 3), "amedrentado"); }),
-    "salto temporal": E("Tiempo", "Usuario", 0, "Vuelve a la casilla de su vestigio.", a => volverAlVestigio(a))
+    "salto temporal": E("Tiempo", "Usuario", 0, "Xiara se desvanece y reaparece donde estaba antes, en la casilla de su vestigio.", a => volverAlVestigio(a))
   });
-  CONJUROS["reinicio temporal"] = E("Tiempo", "Usuario", 0, "Todo el combate vuelve a como estaba al empezar el turno anterior: PS, estados, mejoras, escudos y posiciones (1 vez por combate).", a => {
+  CONJUROS["reinicio temporal"] = E("Tiempo", "Usuario", 0, "El reloj del combate entero gira hacia atrás. Todas las criaturas vuelven a como estaban al empezar el turno anterior: PS, estados, mejoras, escudos y posiciones (1 vez por combate).", a => {
     if (a.reinicioUsado) return log("Reinicio temporal ya se ha usado en este combate.", true);
     const foto = estado.fotoTurnos && estado.fotoTurnos[0]; if (!foto) return log("Aún no hay un turno al que volver.", true);
     a.reinicioUsado = true;
@@ -37959,8 +37959,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }
   if (reparar) repararFichas();
   { const ci = CRIT.findIndex(c => c.propia && !c.borrado && c.n === "Xiara");   // la Xiara sin ficha pasa a usar la suya
-    if (ci >= 0) recorrerFichas(estado, t => { if (t.nombre === "Xiara" && CRIT[t.ci] && CRIT[t.ci].g === "Genérico") { t.ci = ci; t.tipos = ["Fantasma", "Tiempo"]; t.f.base = CRIT[ci].s.slice(); delete t.f.pf; delete t.f.baseHoja; } }); }
-  { const ci = CRIT.findIndex(c => c.propia && !c.borrado && c.n === "Xiara"), tipos = ["Fantasma", "Tiempo"];
+    if (ci >= 0) recorrerFichas(estado, t => { if (t.nombre === "Xiara" && CRIT[t.ci] && CRIT[t.ci].g === "Genérico") { t.ci = ci; t.tipos = ["Tiempo"]; t.f.base = CRIT[ci].s.slice(); delete t.f.pf; delete t.f.baseHoja; } }); }
+  { const ci = CRIT.findIndex(c => c.propia && !c.borrado && c.n === "Xiara"), tipos = ["Tiempo"];
     if (ci >= 0) { CRIT[ci].t = tipos.slice(); const e = CREA && CREA.ent[CRIT[ci].cid]; if (e) e.t = tipos.slice();
       recorrerFichas(estado, t => { if (t.ci === ci) t.tipos = tipos.slice(); }); if (e) guardarCreaciones(); } }
   (estado.tokens || []).concat(estado.caja || []).forEach(preparar);
