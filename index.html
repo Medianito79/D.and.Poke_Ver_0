@@ -11393,6 +11393,7 @@ function infoMov(att, m, objetivo) {        // dado y bono fijo, con +50% por ca
   return { da: (m.d > 0 || E && E.danoFijo) && HACEN_DANO.includes(m.c), stab: m.d > 0 ? M / m.d : 1, M, golpes, caras, fijo };
 }
 // Mínimo y máximo de daño (sin crítico) con los mismos multiplicadores que resolverBase. Sin objetivo solo cuenta lo propio y el campo.
+const apretarDano = (v, max) => max - Math.floor((max - v) / 2);   // la mitad de variación: sube el mínimo, el máximo no cambia
 function rangoDano(att, m, obj) {
   const E = reglaMov(att, m) || {}; if (E.categoria) m = { ...m, ...E.categoria(att, m) };
   const i = infoMov(att, m, obj); if (!i.da) return null;
@@ -11430,11 +11431,11 @@ function rangoDano(att, m, obj) {
     let ataque = Math.max(1, fis ? att.bF : att.bE); if (quemaduraResta(att, m)) ataque = Math.floor(ataque / 2);
     const nivel = Math.max(1, Number(att.f.nivel) || 50), stab = att.tipos.includes(m.el) ? (att.f.teraOn && att.f.tera === m.el ? 2 : 1.5) : 1;
     const dentro = Math.floor((2 * nivel / 5 + 2) * m.d * ataque / Math.max(1, fis ? t.bF : t.bE));
-    bases = [0.85, 1].map(azar => Math.max(1, Math.floor((Math.floor(dentro / 50) + 2) * stab * azar)));
+    bases = [0.925, 1].map(azar => Math.max(1, Math.floor((Math.floor(dentro / 50) + 2) * stab * azar)));
   } else {
     let peso = 0; for (let k = 0; k < golpes; k++) peso += (E.pesos && E.pesos[k]) || 1;
     const fijo = E.bonoObjetivo && obj ? danoDados(att, i.M, bonoDe(att, m, t)).fijo : i.fijo;
-    bases = [peso + fijo, peso * i.caras + fijo].map(v => quemaduraResta(att, m) ? Math.floor(v / 2) : v);
+    bases = [apretarDano(peso + fijo, peso * i.caras + fijo), peso * i.caras + fijo].map(v => quemaduraResta(att, m) ? Math.floor(v / 2) : v);
   }
   return bases.map(b => topar(Math.max(0, Math.floor(Math.floor(Math.floor(b * mt * fe) * (1 - red)) * pantalla))));
 }
@@ -16946,11 +16947,14 @@ function resolverBase(att, m, objetivos, nota) {
       const level = Math.max(1, Number(att.f.nivel) || 50);
       const stab = att.tipos.includes(m.el) ? (att.f.teraOn && att.f.tera === m.el ? 2 : 1.5) : 1;
       const inner = Math.floor((2 * level / 5 + 2) * m.d * attack / defense);
-      baseT = Math.max(1, Math.floor((Math.floor(inner / 50) + 2) * stab * (0.85 + Math.random() * 0.15)));
-    } else baseT = quemaFis ? Math.floor((rd.total + fijoT) / 2) : rd.total + fijoT;
+      baseT = Math.max(1, Math.floor((Math.floor(inner / 50) + 2) * stab * (0.925 + Math.random() * 0.075)));
+    } else {
+      const maxDados = rd.tiradas.reduce((a, _, k) => a + ((E.pesos && E.pesos[k]) || 1), 0) * i.caras, bruto = apretarDano(rd.total + fijoT, maxDados + fijoT);
+      baseT = quemaFis ? Math.floor(bruto / 2) : bruto;
+    }
     const tirada = pokemonModo() ? `Precisión: ${d20}/${precisionPokemon}%` : `Tirada: 1d20 [${d20}] + precisión ${precT} = <b>${total}</b> contra ${nomDef} ${defensa}`;
     const rAtq = pokemonModo() ? `🎯 precisión ${precisionPokemon}% [<b>${d20}</b>]` : `🎯 ataque 1d20 [<b>${d20}</b>] + ${precT} = <b>${total}</b> contra ${nomDef} ${defensa}`;
-    const rDan = pokemonModo() ? `Daño Pokémon · potencia ${m.d} = <b>${baseT}</b>` : `🎲 daño ${i.golpes}d${i.caras} [${rd.tiradas.join(", ")}] + ${fijoT} = <b>${baseT}</b>`;
+    const rDan = pokemonModo() ? `Daño Pokémon · potencia ${m.d} = <b>${baseT}</b>` : `🎲 daño ${i.golpes}d${i.caras} [${rd.tiradas.join(", ")}] + ${fijoT} → <b>${baseT}</b>`;
     if (!acierta) return fallar(t.id), log(`${objetivoAviso(t)} ${insignia("falla", "✖ falla")}${pokemonModo() || nat1 || pielMilagro ? "" : ` <small class="gp-dato">sacó ${total} · necesitaba ${defensa}</small>`}` + det([
       pielMilagro ? `Piel milagro: 50% de acierto; salió ${pielD100}` : pokemonModo() ? `Salió ${d20} y la precisión es ${precisionPokemon}%` : nat1 ? "Un 1 en el dado siempre falla" : `Dado ${d20} ${sg(precT)} de precisión = ${total} · ${nomDef} ${defensa}`,
       bonoCobertura ? `La hierba alta le da +${bonoCobertura} de FA` : ""]), true);
@@ -16988,7 +16992,7 @@ function resolverBase(att, m, objetivos, nota) {
       (mt === 0 ? " " + insignia("nada", "no le afecta") : mt > 1 ? " " + insignia("bien", "muy eficaz") : mt < 1 ? " " + insignia("mal", "poco eficaz") : "") +
       ` ${vidaAviso(t, antes, despues)}${reducciones.length ? ` <small class="gp-dato">(${reducciones.join(", ")})</small>` : ""}` + det([
       auto ? "Siempre acierta" : pokemonModo() ? `Acierta: salió ${d20} con ${precisionPokemon}% de precisión` : `Acierta: dado ${d20} ${sg(precT)} de precisión = ${total} · ${nomDef} ${defensa}`,
-      pokemonModo() ? `Daño base ${baseT} (potencia ${m.d})` : `Daño: ${i.golpes}d${i.caras} [${rd.tiradas.join(", ")}] ${sg(fijoT)} = ${baseT}`,
+      pokemonModo() ? `Daño base ${baseT} (potencia ${m.d})` : `Daño: ${i.golpes}d${i.caras} [${rd.tiradas.join(", ")}] ${sg(fijoT)} → ${baseT}`,
       mt !== 1 || ftxt || crit ? `Multiplicadores: tipo ×${+mt.toFixed(2)}${ftxt}${crit ? ` · crítico ×${mc}` : ""}` : "",
       !crit && red > 0 ? `Su defensa reduce un ${Math.round(red * 100)}%` : "",
       pantalla < 1 ? `${pantallaNombre} reduce un 25%` : ""]), true);
@@ -19629,7 +19633,7 @@ function estimarGolpe(a, t) {
       const def = Math.max(1, Math.floor((fis ? t.bF : t.bE) * etapaStat(crit ? Math.min(0, eD) : eD, t.f.sinLimite) / etapaStat(t.f.mej[fis ? 1 : 3], t.f.sinLimite)));
       if (quemaduraResta(att, m)) atq = Math.floor(atq / 2);
       const dentro = Math.floor((2 * nivel / 5 + 2) * m.d * atq / def);
-      return Array.from({ length: 151 }, (_, k) => [Math.max(1, Math.floor((Math.floor(dentro / 50) + 2) * stab * (0.85 + 0.15 * k / 150))), 1 / 151]);
+      return Array.from({ length: 151 }, (_, k) => [Math.max(1, Math.floor((Math.floor(dentro / 50) + 2) * stab * (0.925 + 0.075 * k / 150))), 1 / 151]);
     };
   } else {
     const gOv = E.golpes ? E.golpes(att, m, objetivos) : null;
@@ -19643,7 +19647,7 @@ function estimarGolpe(a, t) {
       sumas = sig;
     }
     const fijo = E.bonoObjetivo ? danoDados(att, i.M, bonoDe(att, m, t)).fijo : i.fijo, quema = quemaduraResta(att, m);
-    const lista = [...sumas].map(([s, p]) => [quema ? Math.floor((s + fijo) / 2) : s + fijo, p]);
+    const maxSuma = Math.max(...sumas.keys()), lista = [...sumas].map(([s, p]) => { const v = apretarDano(s + fijo, maxSuma + fijo); return [quema ? Math.floor(v / 2) : v, p]; });
     bases = () => lista;
     // parte de los aciertos que son críticos: se recorren las 20 caras del d20 de ataque
     const prec = objPrecBata(att) + objPrecFija(att) + habPrec(att, m) + Math.round(Math.round(m.pc / 10) * (E.precFactor ? E.precFactor() : 1))
@@ -33496,7 +33500,7 @@ function dpResolveMove(side, actorIndex, action) {
       if (!factor) { dpLog(`${esc(target.name)} es inmune a ${esc(move.n)}.`); continue; }
       const physical = move.c === "FIS", attack = dpStageStat(actor, physical ? 0 : 2) * (physical && actor.status === "quemado" ? 0.5 : 1), defense = Math.max(1, dpStageStat(target, physical ? 1 : 3));
       const base = Math.floor((Math.floor((2 * dpLevel / 5 + 2) * move.d * attack / defense) / 50 + 2));
-      const stab = actor.types.includes(move.el) ? 1.5 : 1, spread = targets.length > 1 ? 0.75 : 1, random = 0.85 + Math.random() * 0.15;
+      const stab = actor.types.includes(move.el) ? 1.5 : 1, spread = targets.length > 1 ? 0.75 : 1, random = 0.925 + Math.random() * 0.075;
       const hits = move.g === 5 ? 2 + dpRand(4) : Math.max(1, Number(move.g) || 1);
       const damage = Math.max(1, Math.floor(base * stab * factor * spread * random)) * hits;
       target.hp = Math.max(0, target.hp - damage);
