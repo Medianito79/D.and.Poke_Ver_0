@@ -32500,6 +32500,7 @@ function dpRogueStartWave(game) {
   game.rivales = enemies.map(m => ({ ci: m.ci, level: m.level }));
   dpRoguePrepareCombat(game);
   estado.turnoId = null;
+  dpUnoPorJugador(game);
   for (const p of dpReservasJugador(game)) {             // los huecos (caídos o vacíos) se cubren con reservas sanas
     if (!dpHayHueco(game)) break;
     dpSacarReserva(p.id);
@@ -32694,8 +32695,37 @@ function dpReservasJugador(game) {
   return (game.reservePlayer || []).map(id => estado.caja.find(p => p.id === id))
     .filter(p => p && p.dpGameId === game.id && !p.dpCpu && !usadas.has(p.id) && vidaCaja(p).actual > 0);
 }
+// Cooperativo: en el campo hay como mucho 1 Pokémon por jugador.
+const dpCoopJugs = game => game && game.mode === "rogue" && estado.dpCoop && (estado.dpCoop.jugs || []).length ? ["master", ...estado.dpCoop.jugs] : null;
+const dpDuenoDe = x => (x.f && x.f.dpJug) || "master";
+const dpEnCampo = (game, dueno) => estado.tokens.some(t => t.dpGameId === game.id && !t.dpCpu && t.vida > 0 && dpDuenoDe(t) === dueno);
+function dpUnoPorJugador(game) {                        // al empezar nivel, los que sobran vuelven a las reservas
+  if (!dpCoopJugs(game)) return;
+  const vistos = new Set();
+  estado.tokens = estado.tokens.filter(t => {
+    if (t.dpGameId !== game.id || t.dpCpu || t.vida <= 0) return true;
+    if (!vistos.has(dpDuenoDe(t))) { vistos.add(dpDuenoDe(t)); return true; }
+    dpRogueGuardarToken(t); return false;
+  });
+}
+let dpTurnoRelevo = "";
+setInterval(() => {                                     // quien se quedó sin Pokémon y ya tiene uno sano (revivido) lo saca al siguiente turno
+  const game = typeof estado !== "undefined" && estado && estado.dpGame, jugs = dpCoopJugs(game);
+  if (!jugs || game.result || (red && red.rol === "invitado") || !enCombate()) return;
+  if (cambiosKO.size || cambioPendiente || relevoT || $("cambiarDlg").open) return;
+  const turno = `${game.id}|${estado.ronda || 1}|${estado.turnoId}`;
+  if (turno === dpTurnoRelevo) return;
+  dpTurnoRelevo = turno;
+  let salio = false;
+  jugs.filter(j => !dpEnCampo(game, j)).forEach(j => {
+    const p = dpReservasJugador(game).find(x => dpDuenoDe(x) === j), t = p && dpSacarReserva(p.id);
+    if (t) { salio = true; log(`🔄 ${esc(t.nombre)} sale al campo.`, true); }
+  });
+  if (salio) { dibujar(); guardar(); }
+}, 500);
 function dpHayHueco(game) {                              // caben tantos propios como marque el formato (2 por defecto)
-  return estado.tokens.filter(t => t.dpGameId === game.id && !t.dpCpu && t.vida > 0).length < dpRogueN(game);
+  const jugs = dpCoopJugs(game);
+  return estado.tokens.filter(t => t.dpGameId === game.id && !t.dpCpu && t.vida > 0).length < (jugs ? jugs.length : dpRogueN(game));
 }
 // Caído que ocuparía esta reserva; null = hueco vacío; false = el hueco es de otro jugador.
 function dpHuecoPara(game, p) {
@@ -32708,7 +32738,7 @@ function dpSacarReserva(id) {
   const game = estado.dpGame;
   if (!game || game.result || !dpHayHueco(game)) return null;
   const p = dpReservasJugador(game).find(x => x.id === id);
-  if (!p) return null;
+  if (!p || (dpCoopJugs(game) && dpEnCampo(game, dpDuenoDe(p)))) return null;
   const caido = dpHuecoPara(game, p);
   if (caido === false) return null;
   let t;
