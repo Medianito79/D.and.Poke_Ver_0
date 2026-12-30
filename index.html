@@ -23034,7 +23034,7 @@ function redProgramarCola() {
     redColaT = 0;
     redProcesarCola();
     if (red.cola.length) redProgramarCola();
-  }, arrastre || botonPulsado() ? 100 : 0);
+  }, arrastre || botonPulsado() ? 100 : red.rol === "invitado" && document.body.classList.contains("tactil") ? Math.max(0, 400 - (Date.now() - (red.aplicado || 0))) : 0);
 }
 function redEncolar(m, conn) {
   const i = conn ? red.cola.findIndex(p => p.conn === conn) : -1;
@@ -23057,6 +23057,9 @@ addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(
 const botonPulsado = () => Date.now() - pulsandoBoton < 1500;
 function redAplicar(m, conn, desdeCola = false) {
   if ((arrastre || botonPulsado()) && !desdeCola) { redEncolar(m, conn); return; }   // no se redibuja a mitad de un arrastre
+  const enTablet = m.t === "estado" && document.body.classList.contains("tactil");   // en tablet se juntan las partidas que llegan seguidas
+  if (enTablet && Date.now() - (red.aplicado || 0) < 400) { redEncolar(m, conn); return; }   // redEncolar se queda solo con la última
+  if (enTablet) { red.aplicado = Date.now(); red.cola = red.cola.filter(p => p.conn !== conn); }   // una partida vieja en espera no puede pisar a la nueva
   const combinar = (b, o, n) => b === o ? n : n === b || n === o ? o : JSON.stringify(fusionar(JSON.parse(b), JSON.parse(o), JSON.parse(n)));
   if (red.rol === "anfitrion") {                             // m.t === "cambio": se aplica sobre la partida del master y se reparte a todos
     const vidasAntes = new Map(estado.tokens.map(t => [t.id, { actual: vidaTotalFase(t), max: vidaMaxFase(t), barras: capturarBarrasFase(t) }]));
