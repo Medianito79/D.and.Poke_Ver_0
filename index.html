@@ -8883,6 +8883,7 @@ const YOKAI_DATA = [
   { "n":"Nevula"      , "g":"Yokai", "s":[ 110,  40,  60, 120, 100, 130], "t":["Viento",""]           , "h":["Niebla magica","Niebla magica","Niebla magica"]         , "tm":1.2 , "pe":  0, "anc":1 , "animax":20 },
   { "n":"Zendric"     , "g":"Yokai", "s":[ 400, 150, 200,  20, 200,  30], "t":["Normal",""]           , "h":["Contraataque","Contraataque","Contraataque"]                           , "tm":1.8 , "pe": 90, "anc":1 , "animax":20 },
   { "n":"Mad mew mew" , "g":"Yokai", "s":[ 300, 150,  50, 150,  50, 200], "t":["Hada","Siniestro"]    , "h":["Miau","Miau","Miau"]                                       , "tm":1.6 , "pe": 60, "anc":1 , "animax":20 },
+  { "n":"Animaunstro" , "g":"Yokai", "s":[ 200, 130, 100, 130, 100,  80], "t":["Siniestro","Fantasma"], "h":["Adrenalina","Adrenalina","Adrenalina"]                  , "tm":2.5 , "pe":150, "anc":2 , "animax":20, "jefe":true },
 ];
 //#endregion
 
@@ -17468,7 +17469,7 @@ function crearToken(ci, bando, plan, reemplazaId = null, permitirDebilitado = fa
   if (plan && plan.cpuUid) t.cpuUid = plan.cpuUid;
   if (identidadesTeraEquipo(bando).includes(identidadPokemon(t))) t.f.teraOn = true;
   recalcular(t);
-  if (plan && plan.jefe) ponerJefeGuardado(t);
+  if (plan ? plan.jefe : c.jefe) ponerJefeGuardado(t);   // c.jefe: criatura que siempre entra como Jefe
   if (plan && Number.isFinite(plan.vida)) t.vida = Math.max(0, Math.min(t.vidaMax, plan.vida));
   if (plan && Array.isArray(plan.capas)) { t.capas = plan.capas.map(c => ({ ...c })); t.sigCapa = plan.sigCapa || 0; }
   if (reemplazado) {
@@ -20823,7 +20824,7 @@ function guardarEspecieCaja(ci, movimientos) {
   estado.caja ||= []; estado.sigCaja ||= 1;
   asegurarCarpetas();
   const carp = estado.carpetas.some(k => k.id === $("cajaCarpeta").value && !(esInv() && k.id === "ce")) ? $("cajaCarpeta").value : "c0";
-  estado.caja.push({ id: estado.sigCaja++, ci, nombre: $("cajaApodo").value.trim() || c.n, f, fases: [], carpeta: carp, vida: estadisticas(f).vidaMax, animax: 0, ulti: 0 });
+  estado.caja.push({ id: estado.sigCaja++, ci, nombre: $("cajaApodo").value.trim() || c.n, f, fases: [], carpeta: carp, vida: Math.round(estadisticas(f).vidaMax * (c.jefe ? jefeVida(f) : 1)), animax: 0, ulti: 0, ...(c.jefe && { jefe: true }) });
   carpSel = carp;
   $("cajaApodo").value = ""; guardar(); pintarCaja();
 }
@@ -34799,14 +34800,20 @@ body.mst-colocando #tablero,body.mst-colocando #tablero *{cursor:crosshair!impor
   /* ---------- medidor de dificultad ---------- */
   const marcadosEq = new Map();
   const delMaster = id => { if (id === "ce") return true; const c = (estado.carpetas || []).find(c => c.id === id), d = c ? carpDuenos(c) : []; return d.length === 1 && d[0] === "master"; };
-  function candidatos() {                               // criaturas del grupo en el tablero y las guardadas en carpetas de jugador
-    const enMesa = estado.tokens.filter(t => !enemigo(t)).map(t => ({ k: "t" + t.id, nombre: t.nombre, nivel: t.f.nivel, base: t.f.base, tipos: t.tipos, def: true }));
+  function jugadoresDelGrupo() {                        // cada jugador con las criaturas de sus equipos (sub-equipos incluidos)
     const usadas = new Set(estado.tokens.map(t => t.cajaId).filter(x => x != null));
-    const guardadas = (estado.caja || []).filter(p => !usadas.has(p.id) && CRIT[p.ci] && !delMaster(p.carpeta))
-      .map(p => ({ k: "c" + p.id, nombre: p.nombre, nivel: p.f.nivel, base: p.f.base, tipos: (p.tipos || CRIT[p.ci].t).filter(Boolean), def: false }));
-    return [...enMesa, ...guardadas];
+    return (estado.jugadores || []).filter(j => (j.lado || "grupo") === "grupo").map(j => {
+      let criaturas = estado.tokens.filter(t => !enemigo(t) && duenoDe(t) === j.id)
+        .map(t => ({ k: "t" + t.id, nombre: t.nombre, nivel: t.f.nivel, base: t.f.base, tipos: t.tipos }));
+      const guardadas = !criaturas.length;              // sin nadie en el tablero: se cuentan las guardadas en sus carpetas
+      if (guardadas) criaturas = (estado.caja || []).filter(p => {
+        const c = (estado.carpetas || []).find(c => c.id === p.carpeta);
+        return !usadas.has(p.id) && CRIT[p.ci] && c && carpDuenos(c).includes(j.id);
+      }).map(p => ({ k: "c" + p.id, nombre: p.nombre, nivel: p.f.nivel, base: p.f.base, tipos: (p.tipos || CRIT[p.ci].t).filter(Boolean) }));
+      return { id: j.id, nombre: j.nombre, criaturas, guardadas };
+    });
   }
-  const juega = c => marcadosEq.has(c.k) ? marcadosEq.get(c.k) : c.def;
+  const juega = j => marcadosEq.get(j.id) !== false;
   const poder = c => c.base.reduce((a, b) => a + (+b || 0), 0) * ((+c.nivel || 1) + 5) * (c.jefe ? 1.8 : 1);
   const golpe = (a, d) => Math.max(...a.tipos.map(x => d.tipos.reduce((m, y) => m * ((TIPOS[x] || {})[y] ?? 1), 1)), 0);
   const media = l => l.reduce((a, b) => a + b, 0) / (l.length || 1);
@@ -34815,14 +34822,16 @@ body.mst-colocando #tablero,body.mst-colocando #tablero *{cursor:crosshair!impor
     const sel = q("mDifOrigen"), v = sel.value || "tablero";
     const ops = opcion("tablero", "Los de este tablero", v) + M.encuentros.map(e => opcion(e.id, "Encuentro: " + e.nombre, v)).join("");
     if (sel.dataset.ops !== ops) { sel.innerHTML = ops; sel.dataset.ops = ops; if (!sel.value) sel.value = "tablero"; }
-    const todos = candidatos(), G = todos.filter(juega);
-    q("mDifN").textContent = G.length;
-    q("mDifEquipo").innerHTML = `<div class="mst-chips">${todos.map(c => `<label><input type="checkbox" data-dif="${c.k}"${juega(c) ? " checked" : ""}> ${esc(c.nombre)} <small>Nv ${esc(c.nivel)}</small></label>`).join("")}</div>` || "";
+    const todos = jugadoresDelGrupo(), elegidos = todos.filter(juega);
+    const G = [...new Map(elegidos.flatMap(j => j.criaturas).map(c => [c.k, c])).values()];   // una carpeta compartida no cuenta dos veces
+    q("mDifN").textContent = elegidos.length;
+    q("mDifEquipo").innerHTML = todos.length ? `<div class="mst-chips">${todos.map(j => `<label title="${esc(j.criaturas.map(c => `${c.nombre} (Nv ${c.nivel})`).join(", "))}"><input type="checkbox" data-dif="${j.id}"${juega(j) ? " checked" : ""}> ${esc(j.nombre)} <small>${j.criaturas.length} ${j.criaturas.length === 1 ? "criatura" : "criaturas"}${j.guardadas && j.criaturas.length ? (j.criaturas.length === 1 ? " guardada" : " guardadas") : ""}</small></label>`).join("")}</div>`
+      : `<p class="nota">No hay jugadores: añádelos en la pestaña Jugadores y asígnales un equipo.</p>`;
     const enc = M.encuentros.find(e => e.id === sel.value);
     const E = enc ? enc.criaturas.map(c => ({ nombre: c.nombre, nivel: c.f.nivel, base: c.f.base, tipos: c.tipos, jefe: c.jefe }))
       : estado.tokens.filter(t => enemigo(t) && t.vida > 0).map(t => ({ nombre: t.nombre, nivel: t.f.nivel, base: t.f.base, tipos: t.tipos, jefe: t.jefe }));
     const res = q("mDifRes");
-    if (!G.length || !E.length) return void (res.innerHTML = `<p class="nota">${!G.length ? "Falta el equipo: abre «Quién juega» y marca sus criaturas." : "No hay enemigos: ponlos en el tablero o elige un encuentro."}</p>`);
+    if (!G.length || !E.length) return void (res.innerHTML = `<p class="nota">${!G.length ? !todos.length ? "Falta el equipo: añade jugadores en la pestaña Jugadores." : !elegidos.length ? "Falta el equipo: abre «Quién juega» y marca jugadores." : "Los jugadores marcados no tienen criaturas en sus equipos." : "No hay enemigos: ponlos en el tablero o elige un encuentro."}</p>`);
     const vg = ventaja(G, E), ve = ventaja(E, G);
     const fuerza = (L, v) => L.reduce((a, c) => a + poder(c), 0) * Math.sqrt(v) * (1 + 0.08 * (L.length - 1));
     const r = fuerza(E, ve) / fuerza(G, vg);
@@ -35005,7 +35014,8 @@ body.mst-colocando #tablero,body.mst-colocando #tablero *{cursor:crosshair!impor
   let firma = "";
   const visible = () => !raiz.closest(".pestana").hidden;
   function firmaActual() {
-    return JSON.stringify([uidTab(), tabActual().nombre, estado.tokens.map(t => [t.id, t.nombre, t.f.nivel, t.vida > 0, t.bando]), (estado.caja || []).map(p => [p.id, p.nombre, p.f.nivel])]);
+    return JSON.stringify([uidTab(), tabActual().nombre, estado.tokens.map(t => [t.id, t.nombre, t.f.nivel, t.vida > 0, t.bando]), (estado.caja || []).map(p => [p.id, p.nombre, p.f.nivel, p.carpeta]),
+      (estado.jugadores || []).map(j => [j.id, j.nombre, j.lado]), (estado.equipos || []).map(e => [e.id, e.jugador, e.padre, e.lado]), (estado.carpetas || []).map(c => [c.id, c.jugador, c.otros])]);
   }
   function pintarPartida() { firma = firmaActual(); pintarNotas(); pintarEncuentros(); pintarDificultad(); pintarRelojes(); pintarDeshacer(); }
   function pintar() { pintarPartida(); pintarListas(); pintarDiario(); }
@@ -35606,7 +35616,7 @@ body.mst-colocando #tablero,body.mst-colocando #tablero *{cursor:crosshair!impor
     estado.sigCaja ||= 1;
     nuevos.forEach(m => {
       const c = CRIT[m.ci], f = fichaBase(c); f.nivel = op.nivel; f.mv = m.mv.slice(); f.hab = m.hab; f.obj = m.obj; f.tera = m.tera; f.iv = m.iv.slice(); f.ev = m.ev.slice();
-      estado.caja.push({ id: estado.sigCaja++, ci: m.ci, nombre: c.n, f, fases: [], carpeta: carp, vida: estadisticas(f).vidaMax, animax: 0, ulti: 0 });
+      estado.caja.push({ id: estado.sigCaja++, ci: m.ci, nombre: c.n, f, fases: [], carpeta: carp, vida: Math.round(estadisticas(f).vidaMax * (c.jefe ? jefeVida(f) : 1)), animax: 0, ulti: 0, ...(c.jefe && { jefe: true }) });
       m.guardado = m.fijo = true; m.apodo = c.n;
     });
     carpSel = carp; guardar(); pintarCaja();
