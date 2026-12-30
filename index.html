@@ -6968,7 +6968,7 @@ const EX = {
     ["Aclimatación",     ""],
     ["Adaptable",        "El stap da un 50% de daño extra"],
     ["Afortunado",       "Duplica la prob de critico"],
-    ["Agallas",          "50% mas de daño al tener efecto de estado; la quemadura no reduce el daño"],
+    ["Agallas",          "50% mas de Ataque al tener efecto de estado; la quemadura no reduce el daño"],
     ["Agrupamiento",     "Cuando sus PS bajan de la mitad obtine su forma completa"],
     ["Alas vendaval",    "Si tiene PS maximos los mivimientos tipo volador tienen +1 prioridad"],
     ["Alerta",           "Permite ver 2 ataques del oponente"],
@@ -11269,6 +11269,7 @@ function calcular(f, velMul = 1) {                              // fórmulas de 
         Lv[i] = Math.floor(Math.floor((2 * base + iv + Math.floor(ev / 4)) * n / 100 + 5) * nat);
       }
     });
+    if (f.agallas) Lv[1] = Math.floor(Lv[1] * 1.5);
     Lv[5] = Math.floor(Lv[5] * velMul);
     if (f.rgMul) f.rgMul.forEach((m, i) => { Lv[i] = Math.floor(Lv[i] * m); });
     return { K: Lv.slice(), Lv };
@@ -24083,6 +24084,7 @@ function objMods(t) {                                  // % que el objeto suma a
   return m;
 }
 function fichaEf(t) {
+  if (pokemonModo() && habAct(t) === "agallas" && PRIMARIOS.some(p => tiene(t, p))) t = { ...t, f: { ...t.f, agallas: true } };
   const hm = habMods(t), m = objMods(t).map((v, i) => v + hm[i]);
   if (t.f.sinLimite) return { ...t.f, mul: t.f.mul.map((v, i) => Math.max(0, Number(v) || 0) + Math.max(0, m[i])) };
   return m.some(Boolean) ? { ...t.f, mul: t.f.mul.map((v, i) => v + m[i]) } : t.f;
@@ -24653,6 +24655,7 @@ function habMods(t) {                                  // % que la habilidad sum
   else if (h === "inicio lento") { const n = t.habTurnos || 0, p = n <= 1 ? -100 : n === 2 ? -60 : n === 3 ? -20 : n === 4 ? 20 : 40; m[1] += p; m[5] += p; }
   if (h === "manto frondoso" && hayCampo("campo de hierba")) m[2] += 30;
   if (h === "protecion divina") { m[2] += 20; m[4] += 20; }
+  if (h === "agallas" && PRIMARIOS.some(p => tiene(t, p))) m[1] += 50;
   if (h === "pies rapidos" && PRIMARIOS.some(p => tiene(t, p))) m[5] += 50;
   if (h === "liviano" && t.objGastado) m[5] += 100;
   return m;
@@ -24709,7 +24712,6 @@ function habMult(att, m, t, mt) {                      // multiplicador de daño
     if ((a === "diestro" && t.x > att.x) || (a === "zurdo" && t.x < att.x)) x(1.5, `${n}: ataque por su lado ${a === "diestro" ? "derecho" : "izquierdo"} +50%`);
     if (a === "acero templado" && es("acero")) x(1.3, `${n}: acero +30%`);
     if (a === "crin de fuego" && es("fuego")) x(1.6, `${n}: fuego +60%`);
-    if (a === "agallas" && PRIMARIOS.some(p => tiene(att, p))) x(1.5, `${n}: con estado alterado +50%`);
     if (a === "audaz" && /retroceso|usuario (recibe|revice)/.test(sinTilde(m.e))) x(1.5, `${n}: retroceso +50%`);
     if (a === "calculo final" && enCombate() && estado.tokens.filter(o => o.vida > 0 && o.id !== att.id).every(o => yaActuo(att, o))) x(1.3, `${n}: ataca el último ×1,3`);
     if (a === "cortante" && RE_CORTE.test(sinTilde(m.n))) x(1.3, `${n}: corte +30%`);
@@ -37165,7 +37167,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       log(`🔁 ${esc(t.nombre)} debe repetir <b>${esc(t.ult)}</b>.`, true); }, { pc: 90, o: "Magi" }),
     "darting duplicate": E("Fantasma", "Usuario", 0, "Doble imagen: +Defensa y +Def. esp. (3 turnos).", (a, m) => cambia(m, [a], [2, 4], 2)),
     "coin shot": D("Acero", "ESP", 45, "1 Objetivo", 30, "Lanza una moneda como proyectil.", { o: "CA" }),
-    "magia sagrada": D("Luz", "ESP", 80, "1 Objetivo", 30, "Daña a los enemigos; a un aliado le cura PS.", { o: "Magi", curaAliado: true }),
+    "magia sagrada": D("Purificacion", "ESP", 80, "1 Objetivo", 30, "Daña a los enemigos; a un aliado le cura PS.", { o: "Magi", curaAliado: true }),
     "controlar": E("Psiquico", "1 Enemigo", 30, "Controlas a un enemigo durante 1 turno.", (a, m, o) => {
       estadoA(a, [rival(a, o)], "confuso"); }, { pc: 90, o: "Magi" }),
     "heroism": E("Normal", "1 Aliado", 30, "+Ataque, +At. esp. y +Precisión a un aliado (3 turnos).", (a, m, o) => cambia(m, [amigo(a, o)], [1, 3, 6], 1)),
@@ -37224,12 +37226,13 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 
   // potencia, precisión y crítico alto de cada arma, como un movimiento Pokémon
   const ARMAS = { "rapier": [60, 100, true], "guadana normal": [80, 90, false], "espada bastarda": [85, 95, true], "arco largo compuesto": [80, 90, false], "espada bastarda magica": [100, 90, true] };
+  const TIPO_ARMA = { "katana": "Siniestro", "rapier": "Psiquico", "guadana normal": "Psiquico", "espada bastarda": "Acero", "arco largo compuesto": "Acero", "espada bastarda magica": "Acero" };
   function registrar(p, x) {                             // crea (o actualiza) el movimiento del tablero de un ataque de la hoja
     const k = clave(x.n), ef = "pf:" + k, w = x.arma;
     let base;
     if (w) {
       const [pot, pre, alto] = ARMAS[k] || ARMAS_PF[k] || [70, 100, (parseInt(w.crit, 10) || 20) < 20], alc = parseInt(w.alc, 10) || 5;
-      base = { el: "Normal", c: "FIS", d: pot, ar: "1 Enemigo", a1: alc, pc: pre, o: "CA", cp: p.critDoble ? (alto ? 15 : 19) : alto ? 18 : 20, cd: 2, e: alto ? "Alto índice de golpe crítico." : "Sin efecto." };
+      base = { el: TIPO_ARMA[k] || "Normal", c: "FIS", d: pot, ar: "1 Enemigo", a1: alc, pc: pre, o: "CA", cp: p.critDoble ? (alto ? 15 : 19) : alto ? 18 : 20, cd: 2, e: alto ? "Alto índice de golpe crítico." : "Sin efecto." };
     } else base = CONJUROS[k] || E("Normal", "Usuario", 0, "Sin adaptar: gasta los PM y lo resuelve el máster.", manual("efecto libre."));
     const aj = (p.ajustes || {})[k] || {}, puesto = v => v !== "" && v != null;
     base = { ...base, el: aj.el || base.el, d: base.d && puesto(aj.d) ? Math.max(1, num(aj.d)) : base.d };
