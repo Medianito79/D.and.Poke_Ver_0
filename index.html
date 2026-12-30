@@ -12731,6 +12731,7 @@ const rgDano = (t, p, m) => perderVida(t, pctPS(t, p), m);
 const rgStat = (t, i, d) => { const s = cambiarEtapas(t, { st: [i], d }); if (s) log(s, true); };
 const rgEstado = (t, k, prob = 100) => { if (d100() <= prob) { const s = ponerEstado(t, k, null); if (s) log(s, true); } };
 function rgLibre(t, x, y) {
+  if (barreraOcupaToken(t, x, y) || aDesnivel(t, x, y)) return false;   // las mismas barreras, puertas y desniveles que al andar
   for (let i = 0; i < t.anc; i++) for (let j = 0; j < t.anc; j++) {
     const a = x+i, b = y+j, k = a+","+b;
     if (a < 0 || b < 0 || a >= COLUMNAS || b >= FILAS || (estado.paredes || []).includes(k) || (estado.terrenos || {})[k] === "hueco") return false;
@@ -12740,7 +12741,13 @@ function rgLibre(t, x, y) {
 }
 function rgMover(t, dx, dy, m) { if (rgLibre(t, t.x+dx, t.y+dy)) { t.x += dx; t.y += dy; log(`${m}: ${esc(t.nombre)} se desplaza.`, true); } }
 function rgSalto(t, m) { for (let n = 0; n < 30; n++) { const x = d100()%COLUMNAS, y = d100()%FILAS; if (rgLibre(t,x,y)) return rgMover(t, x-t.x, y-t.y, m); } }
-const rgHaciaCentro = (t, s, m) => rgMover(t, s*Math.sign(Math.floor(COLUMNAS/2)-t.x), s*Math.sign(Math.floor(FILAS/2)-t.y), m);
+function rgHaciaCentro(t, pasos, m) {
+  for (let n = 0; n < pasos; n++) {
+    const dx = Math.sign(Math.floor((COLUMNAS-t.anc+1)/2)-t.x), dy = Math.sign(Math.floor((FILAS-t.anc+1)/2)-t.y);
+    if ((!dx && !dy) || !rgLibre(t, t.x+dx, t.y+dy)) return;
+    rgMover(t, dx, dy, m);
+  }
+}
 // zona: [trazado, terreno, focos, icono, color, nombre, regla, efecto(t, enFoco, ronda)]
 const RG_MEC = {
 pradera:["pilares","muro","centro","🌼","#f4d03f","Claro florido","En el claro central recuperas 8% de PS.",(t,f)=>f&&rgCura(t,8,"Claro florido")],
@@ -12793,8 +12800,9 @@ function rgCeldas(forma, vertical) {
   return r;
 }
 const rgFocos = () => { const m = RG_MEC[rgTema()]; return m ? rgCeldas(m[2], dpLadoVertical(estado.dpGame)).filter(k => !(estado.paredes || []).includes(k) && (estado.terrenos || {})[k] !== "hueco") : []; };
+const rgSinMecanica = (z, game) => (z === "mina" && !game.rieles) || (z === "ruinas" && !game.portales);
 function rgTrazado(game) {                                   // anuncia la mecánica de la zona
-  const m = RG_MEC[game.zona?.tema || "pradera"]; if (!m) return;
+  const z = game.zona?.tema || "pradera", m = RG_MEC[z]; if (!m || rgSinMecanica(z, game)) return;
   log(`${m[3]} <b>${m[5]}</b>: ${m[6]}`, true); avisoLocal(`${m[3]} ${m[5]}: ${m[6]}`);
 }
 function rgMecanica(t) { const m = RG_MEC[rgTema()]; if (!m) return; const f = new Set(rgFocos()); m[7](t, celdasToken(t).some(c => f.has(c.x+","+c.y)), estado.ronda || 1); }
@@ -12806,7 +12814,7 @@ const RG_PORTALES = ["ultraespacio", "ruinas"];
 function rgSoplar(t, r) {
   const tema = rgTema(), [dx, dy, nombre] = rgViento(r);
   if (rgEs(t, "acero", "roca")) return;                            // pesan demasiado
-  if ((estado.paredes || []).includes(`${t.x - dx},${t.y - dy}`)) { log(`🪨 ${esc(t.nombre)} se resguarda del viento.`, true); return; }
+  if (celdasToken(t).some(c => (estado.paredes || []).includes(`${c.x - dx},${c.y - dy}`))) { log(`🪨 ${esc(t.nombre)} se resguarda del viento.`, true); return; }
   for (let n = 0; n < RG_VIENTOS[tema]; n++) {
     if (rgLibre(t, t.x + dx, t.y + dy)) rgMover(t, dx, dy, `💨 Viento del ${nombre}`);
     else { if (!rgEs(t, "volador")) rgDano(t, 6, "Golpe por el viento"); break; }
@@ -12823,7 +12831,7 @@ function rgVagoneta(t) {
     const x = Math.min(fin[0], COLUMNAS - t.anc), y = Math.min(fin[1], FILAS - t.anc);
     if (!rgLibre(t, x, y)) return log(`🛒 La otra estación está ocupada: la vagoneta no sale.`, true);
     const via = new Set(riel.map(c => c.join(",")));
-    estado.tokens.filter(o => o !== t && o.vida > 0 && celdasToken(o).some(c => via.has(c.x + "," + c.y))).forEach(o => {
+    estado.tokens.filter(o => o !== t && o.vida > 0 && !noAlcanza(o) && celdasToken(o).some(c => via.has(c.x + "," + c.y))).forEach(o => {
       rgDano(o, 15, "Atropello de la vagoneta");
       const [ax, ay] = dpLadoVertical(estado.dpGame) ? [1, 0] : [0, 1];
       rgLibre(o, o.x + ax, o.y + ay) ? rgMover(o, ax, ay, "Apartado") : rgMover(o, -ax, -ay, "Apartado");
@@ -12947,12 +12955,20 @@ function rgFocosSvg() {
   return h;
 }
 function rgAvisoSvg() {                        // por encima de las fichas: solo el rótulo y la marca de maldición
-  const z = rgTema(), m = RG_MEC[z]; if (!m) return "";
+  const z = rgTema(), m = RG_MEC[z]; if (!m || rgSinMecanica(z, estado.dpGame)) return "";
   const C = CASILLA, r = estado.ronda || 1;
   let h = "", aviso = `${m[3]} ${m[5]}: ${m[6]}`;
   if (RG_VIENTOS[z]) aviso = `💨 Viento al ${rgViento(r)[2]} ${rgViento(r)[3]} · luego al ${rgViento(r + 1)[2]}`;
   if (z === "funesto") estado.tokens.filter(t => t.id === estado.dpGame.rgMaldito && t.vida > 0).forEach(t => h += `<rect x="${t.x * C}" y="${t.y * C}" width="${t.anc * C}" height="${t.anc * C}" fill="none" stroke="#e53935" stroke-width="4" stroke-dasharray="7 4"/>`);
-  return h + rgTexto(COLUMNAS * C / 2, C * .4, aviso, C * .3);
+  return h + rgRotulo(aviso);
+}
+function rgRotulo(aviso) {                     // la regla larga se parte en líneas para que no se salga del tablero
+  const C = CASILLA, max = Math.floor(COLUMNAS * C * .96 / (C * .3 * .56)), lineas = [""];
+  aviso.split(" ").forEach(p => {
+    const i = lineas.length - 1, junta = lineas[i] ? `${lineas[i]} ${p}` : p;
+    if (junta.length > max && lineas[i]) lineas.push(p); else lineas[i] = junta;
+  });
+  return lineas.map((l, i) => rgTexto(COLUMNAS * C / 2, C * (.4 + i * .4), l, C * .3)).join("");
 }
 Object.entries(RG_VIENTOS).forEach(([z, n]) => Object.assign(RG_MEC[z], { 3: "💨", 5: "Vendaval", 6: `El viento empuja ${n} casilla(s) a todos, estén donde estén, y gira cada 2 rondas. Una roca detrás te resguarda; Acero y Roca resisten; chocar daña.`, 7: (t, f, r) => rgSoplar(t, r) }));
 Object.assign(RG_MEC.mina, { 3: "🛒", 5: "Vagonetas", 6: "Empieza tu turno en una vagoneta y viajarás al otro extremo, atropellando (15% PS) a quien esté en la vía.", 7: t => rgVagoneta(t) });
@@ -12978,6 +12994,17 @@ const rgHaciaU = t => { const o = rgRival(t); return o ? Math.sign(rgUV(o.x, o.y
 const rgEspejo = (t, m) => rgIr(t, COLUMNAS - t.anc - t.x, FILAS - t.anc - t.y, m);
 const rgMid = (u, L, n = 1) => Math.abs(u - (L - 1) / 2) <= n;
 const RG_UNICAS = {};
+function rgCaben(a, b) {                         // ¿caben las dos si se cambian el sitio?
+  const celdas = (q, p) => celdasToken({ x: p.x, y: p.y, anc: q.anc }).map(c => c.x + "," + c.y);
+  const na = celdas(a, b), nb = celdas(b, a);
+  const ocupado = new Set(estado.tokens.filter(o => o !== a && o !== b && o.vida > 0).flatMap(o => celdas(o, o)));
+  if (na.some(k => nb.includes(k))) return false;
+  if (barreraOcupaToken(a, b.x, b.y) || barreraOcupaToken(b, a.x, a.y) || aDesnivel(a, b.x, b.y) || aDesnivel(b, a.x, a.y)) return false;
+  return [...na, ...nb].every(k => {
+    const [x, y] = k.split(",").map(Number);
+    return x >= 0 && y >= 0 && x < COLUMNAS && y < FILAS && !ocupado.has(k) && !(estado.paredes || []).includes(k) && (estado.terrenos || {})[k] !== "hueco";
+  });
+}
 // zona, icono, nombre, regla, casillas (null = afecta a todos), efecto
 const Z = (z, i, n, d, c, f) => RG_UNICAS[z] = { i, n, d, c, f };
 Z("pradera","🌼","Flores errantes","Curan 12% y cambian de sitio cada ronda.",(u,v,r,L,A)=>rgMid(u,L,3)&&rgAzar(u*13+v*7+r*31,11)===0,t=>rgCura(t,12,"Flor"));
@@ -12994,7 +13021,7 @@ Z("granja","🌱","Huerto","La cosecha crece: cura más cuanto más madura (cicl
 Z("feria","🎠","Carrusel","El carrusel te hace girar hasta el lado opuesto.",(u,v,r,L,A)=>{const d=Math.max(Math.abs(u-(L-1)/2),Math.abs(v-(A-1)/2));return d>=2&&d<3},t=>rgEspejo(t,"🎠 Carrusel"));
 Z("sabana","🦬","Estampida","La manada cruza una fila: te golpea y te lleva por delante.",(u,v,r,L,A)=>Math.abs(v-1-rgAzar(r,A-2))<=1,(t,r)=>{rgDano(t,10,"Estampida");rgEmpuja(t,r%2?1:-1,0,4,"Estampida")});
 Z("arrecife","🪸","Marea","La marea sube y baja por los lados y empuja hacia dentro.",(u,v,r,L,A)=>Math.min(v,A-1-v)<[1,2,4,2][r%4],t=>rgEs(t,"agua")?rgCura(t,8,"Marea"):rgEmpuja(t,0,rgUV(t.x,t.y)[1]<rgDim()[1]/2?1:-1,2,"Marea"));
-Z("tormenta","⚡","Rayo en cadena","Cae donde se anuncia y salta a las criaturas cercanas.",(u,v,r,L,A)=>rgMid(u,L,4)&&rgAzar(u*11+v*3+r*29,19)===0,t=>{rgDano(t,12,"Rayo");estado.tokens.filter(o=>o!==t&&o.vida>0&&distPies(t,o)<=10).forEach(o=>rgDano(o,6,"Arco eléctrico"))});
+Z("tormenta","⚡","Rayo en cadena","Cae donde se anuncia y salta a las criaturas cercanas.",(u,v,r,L,A)=>rgMid(u,L,4)&&rgAzar(u*11+v*3+r*29,19)===0,t=>{rgDano(t,12,"Rayo");estado.tokens.filter(o=>o!==t&&o.vida>0&&!noAlcanza(o)&&distPies(t,o)<=10).forEach(o=>rgDano(o,6,"Arco eléctrico"))});
 Z("luna","🌙","Baja gravedad","Los cráteres te hacen saltar junto al rival más cercano.",(u,v,r,L)=>rgMid(u,L,3)&&(u*5+v*3)%13===0,t=>{const o=rgRival(t);o&&rgIr(t,o.x,o.y,"Salto lunar")});
 Z("fundicion","🔨","Prensas","Las prensas golpean columnas alternas: ¡sal antes!",(u,v,r,L)=>rgMid(u,L,4)&&(u+r*2)%4===0,t=>{rgDano(t,14,"Prensa");rgStat(t,2,-1)});
 Z("isla","🥥","Cocos","Caen cocos: aturden, pero uno de cada cuatro cura.",(u,v,r,L)=>rgAzar(u*7+v*19+r*37,17)===0,t=>d100()<=25?rgCura(t,15,"Agua de coco"):rgEstado(t,"amedrentado",50));
@@ -13004,13 +13031,13 @@ Z("playa","🐚","Oleaje","Cada 2 rondas una ola barre toda la playa. Agua resis
 Z("montana","⛰️","Roca rodante","Una roca baja rodando por una columna.",(u,v,r,L)=>u===3+rgAzar(r*3,L-6),t=>{rgDano(t,18,"Roca");rgEmpuja(t,1,0,2,"Roca",6)});
 Z("central","🔋","Sobretensión","Cada 3 rondas salta toda la central; los Eléctricos se cargan.",null,(t,r)=>r%3===0&&(rgEs(t,"electrico")?rgStat(t,3,1):rgDano(t,9,"Descarga")));
 Z("cementerio","🪦","Manos de ultratumba","Las tumbas te agarran y te paralizan.",(u,v,r,L)=>rgMid(u,L,3)&&(u*3+v*7+r)%13===0,t=>rgEs(t,"fantasma")?rgCura(t,10,"Almas"):rgEstado(t,"paralizado",45));
-Z("dojo","🥋","Onda de choque","En el centro, empujas 3 casillas a los rivales cercanos.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),t=>estado.tokens.filter(o=>o.vida>0&&!mismoBando(o,t)&&distPies(t,o)<=20).forEach(o=>rgEmpuja(o,Math.sign(rgUV(o.x,o.y)[0]-rgUV(t.x,t.y)[0])||1,0,3,"Onda",8)));
+Z("dojo","🥋","Onda de choque","En el centro, empujas 3 casillas a los rivales cercanos.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),t=>estado.tokens.filter(o=>o.vida>0&&!noAlcanza(o)&&!mismoBando(o,t)&&distPies(t,o)<=20).forEach(o=>rgEmpuja(o,Math.sign(rgUV(o.x,o.y)[0]-rgUV(t.x,t.y)[0])||1,0,3,"Onda",8)));
 Z("templo","🔔","Campana","Cada 4 rondas suena: limpia estados, pero puede dormir.",null,(t,r)=>{if(r%4===0){curarEstados(t,"todos");rgEstado(t,"dormido",15)}});
 Z("ciudad","🚇","Metro","Cada 3 rondas pasa el tren por las vías centrales.",(u,v,r,L,A)=>rgMid(v,A),(t,r)=>{if(r%3===0){rgDano(t,20,"Metro");rgEmpuja(t,0,1,3,"Metro")}});
-Z("ultraespacio","🌀","Intercambio","Los ultraumbrales te cambian el sitio con otra criatura.",(u,v,r,L)=>rgMid(u,L,3)&&(u*5+v*7+r)%12===0,t=>{const l=estado.tokens.filter(o=>o!==t&&o.vida>0&&o.anc===t.anc),o=l[d100()%l.length];if(o){[t.x,o.x]=[o.x,t.x];[t.y,o.y]=[o.y,t.y];log(`🌀 ${esc(t.nombre)} y ${esc(o.nombre)} se intercambian.`,true)}});
+Z("ultraespacio","🌀","Intercambio","Los ultraumbrales te cambian el sitio con otra criatura.",(u,v,r,L)=>rgMid(u,L,3)&&(u*5+v*7+r)%12===0,t=>{const l=estado.tokens.filter(o=>o!==t&&o.vida>0&&!noAlcanza(o)&&rgCaben(t,o)),o=l[d100()%l.length];if(o){[t.x,o.x]=[o.x,t.x];[t.y,o.y]=[o.y,t.y];log(`🌀 ${esc(t.nombre)} y ${esc(o.nombre)} se intercambian.`,true)}});
 Z("areacero","⏳","Bucle temporal","Cada 3 rondas vuelves a donde empezaste el bucle.",null,(t,r)=>{if(r%3===1||!t.rgBucle)t.rgBucle=[t.x,t.y,estado.dpGame.floor];else if(r%3===0&&t.rgBucle[2]===estado.dpGame.floor)rgIr(t,t.rgBucle[0],t.rgBucle[1],"⏳ Bucle")});
 Z("abismo","🕳️","Vórtice","Cada 2 rondas todo cae hacia el centro; el ojo aplasta.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),null);
-Z("funesto","💀","Maldición contagiosa","La sufre una criatura; pasa a quien se le acerque.",null,t=>{const g=estado.dpGame,vivos=estado.tokens.filter(o=>o.vida>0);if(!vivos.some(o=>o.id===g.rgMaldito))g.rgMaldito=vivos[d100()%vivos.length]?.id;if(g.rgMaldito!==t.id)return;rgDano(t,8,"Maldición");const o=vivos.find(o=>o!==t&&distPies(t,o)<=5);if(o){g.rgMaldito=o.id;log(`💀 La maldición salta a ${esc(o.nombre)}.`,true)}});
+Z("funesto","💀","Maldición contagiosa","La sufre una criatura; pasa a quien se le acerque.",null,t=>{const g=estado.dpGame,vivos=estado.tokens.filter(o=>o.vida>0);if(!vivos.some(o=>o.id===g.rgMaldito))g.rgMaldito=vivos[d100()%vivos.length]?.id;if(g.rgMaldito!==t.id)return;rgDano(t,8,"Maldición");const o=vivos.find(o=>o!==t&&!noAlcanza(o)&&distPies(t,o)<=5);if(o){g.rgMaldito=o.id;log(`💀 La maldición salta a ${esc(o.nombre)}.`,true)}});
 Z("museo","🚨","Láseres","Barreras láser recorren las salas: aturden.",(u,v,r,L,A)=>v===(r*3)%A||v===(r*3+Math.floor(A/2))%A,t=>{rgDano(t,7,"Láser");rgEstado(t,"amedrentado",30)});
 Z("castillo","🏰","Catapultas","Súbete a una catapulta y saldrás volando tras las líneas rivales.",(u,v,r,L,A)=>(u===4||u===L-5)&&(v===1||v===A-2),t=>{const o=rgRival(t);if(o){rgIr(t,o.x,o.y,"Catapulta");rgDano(t,5,"Aterrizaje")}});
 Z("galeon","⚓","Barco escorado","El barco se inclina y todos resbalan cada ronda.",null,(t,r)=>rgEmpuja(t,0,r%4<2?1:-1,2,"Oleaje",4));
@@ -13083,6 +13110,7 @@ const rgFoto = () => new Map(estado.tokens.map(t => [t.id, { x: t.x, y: t.y, anc
 let rgFxNum = 0;
 const rgMecanicaSinAnim = rgMecanica;
 rgMecanica = function (t) {
+  if (noAlcanza(t)) return;                  // bajo tierra, sumergido o en el aire: la zona no le alcanza
   const z = rgTema(); if (!RG_ANIM[z]) return rgMecanicaSinAnim(t);
   const antes = rgFoto(), muros = (estado.paredes || []).length, monedas = estado.dpGame.monedas || 0;
   rgMecanicaSinAnim(t);
@@ -13090,6 +13118,7 @@ rgMecanica = function (t) {
   estado.tokens.forEach(o => {
     const a = antes.get(o.id); if (!a) return;
     const movido = a.x !== o.x || a.y !== o.y, dv = o.vida - a.vida;
+    if (movido) fijarAncla(o);                 // la zona de movimiento se centra donde le ha dejado la mecánica
     if (movido || dv || a.otro !== JSON.stringify([o.est || 0, o.f && o.f.mej, o.prec || 0])) p.push({ x0: a.x, y0: a.y, x1: o.x, y1: o.y, anc: a.anc, dv, movido });
   });
   const rocas = (estado.paredes || []).slice(muros);
@@ -28495,11 +28524,11 @@ function dpGenerarMapaCPU(game) {
   const arena = dpRogueArenaJefe(game);
   if (!jefe || arena) Object.assign(mapa, { terrenos: {}, paredes: [], altitudes: {} });
   game.mapaNombre = jefe ? "Arena del jefe" : ""; game.mapaId = "";
-  rgTrazado(game, mapa, vertical);
   if (arena) dpRogueDisenar(game, mapa, vertical, arena);
   if (jefe) dpRogueAbrirPaso(jefe, mapa, vertical);
   else { if (!arena) dpRogueDisenar(game, mapa, vertical); dpRogueDesatascar(game, mapa, vertical); }
   if (!jefe && !arena) rgEspecial(game, mapa, vertical); else game.rieles = game.portales = null;
+  rgTrazado(game);
   if (typeof rgCoherencia === "function") rgCoherencia(game, mapa);
   Object.assign(T, mapa.terrenos);
   Object.assign(estado.altitudes, mapa.altitudes);
