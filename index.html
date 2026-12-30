@@ -4527,7 +4527,7 @@ body.sin-anim #pestanas button{transition:none}
         <button type="button" id="modoPokemon" data-modo-combate="pokemon" role="radio"><span class="modo-icono">⚡</span><span><b>Pokémon normal</b></span></button>
       </div>
     </div>
-    <div class="fila" data-solo-anfitrion><label for="ajRetardo" style="flex:1">Espera antes de que la CPU pase turno <b id="vRetardo"></b></label><input type="range" id="ajRetardo" min="0" max="6" step="0.5" style="flex:1"></div>
+    <div class="fila" data-solo-anfitrion><label for="ajRetardo" style="flex:1">Espera antes de que la CPU pase turno <b id="vRetardo"></b></label><input type="range" id="ajRetardo" min="0" max="6" step="0.1" style="flex:1"></div>
     </div>
     </details>
     <details class="movil-menu-acordeon" open>
@@ -11004,7 +11004,7 @@ const AJ_BASE = {   // valores de fábrica de los ajustes; AJ = estos + lo que e
   barras:    true,
   estados:   true,
   horaReg:   true,
-  retardo:   1,
+  retardoCpu: 0.3,
   logMax:    80,
   colorMov:  "#3f9a3f",
   opMov:     0.3,
@@ -12748,13 +12748,15 @@ function rgLibre(t, x, y) {
   }
   return true;
 }
-function rgMover(t, dx, dy, m) { if (rgLibre(t, t.x+dx, t.y+dy)) { t.x += dx; t.y += dy; log(`${m}: ${esc(t.nombre)} se desplaza.`, true); } }
+function rgMover(t, dx, dy, m) { if (t.vida > 0 && (dx || dy) && rgLibre(t, t.x+dx, t.y+dy)) { t.x += dx; t.y += dy; log(`${m}: ${esc(t.nombre)} se desplaza.`, true); } }
 function rgSalto(t, m) { for (let n = 0; n < 30; n++) { const x = d100()%COLUMNAS, y = d100()%FILAS; if (rgLibre(t,x,y)) return rgMover(t, x-t.x, y-t.y, m); } }
 function rgHaciaCentro(t, pasos, m) {
   for (let n = 0; n < pasos; n++) {
     const dx = Math.sign(Math.floor((COLUMNAS-t.anc+1)/2)-t.x), dy = Math.sign(Math.floor((FILAS-t.anc+1)/2)-t.y);
-    if ((!dx && !dy) || !rgLibre(t, t.x+dx, t.y+dy)) return;
-    rgMover(t, dx, dy, m);
+    // si la diagonal está tapada, rodea avanzando en un solo eje
+    const paso = [[dx, dy], [dx, 0], [0, dy]].find(([a, b]) => (a || b) && rgLibre(t, t.x+a, t.y+b));
+    if (!paso) return;
+    rgMover(t, paso[0], paso[1], m);
   }
 }
 // zona: [trazado, terreno, focos, icono, color, nombre, regla, efecto(t, enFoco, ronda)]
@@ -13020,9 +13022,24 @@ Z("pradera","🌼","Flores errantes","Curan 12% y cambian de sitio cada ronda.",
 Z("rio","🌊","Rápidos","El río central te arrastra 3 casillas. Agua lo remonta.",(u,v,r,L)=>rgMid(u,L),(t,r)=>rgEs(t,"agua")?rgStat(t,5,1):rgEmpuja(t,0,1,3,"Rápidos",6));
 Z("cueva","🪨","Derrumbes","Las rocas caen, hieren y se quedan como muros.",(u,v,r,L,A)=>rgMid(u,L,3)&&rgAzar(u*17+v*5+r*41,23)===0,t=>rgDano(t,15,"Derrumbe"));
 Z("volcan","🌋","Lava creciente","La lava avanza desde los lados cada 3 rondas.",(u,v,r,L,A)=>Math.min(v,A-1-v)<Math.min(4,Math.floor(r/3)),t=>rgEs(t,"fuego")||rgDano(t,12,"Lava"));
-Z("nevado","❄️","Alud","Un alud baja por un carril y te arrastra hasta el fondo.",(u,v,r,L)=>Math.abs(u-3-rgAzar(r,L-6))<=1,t=>{rgDano(t,8,"Alud");rgEmpuja(t,0,1,6,"Alud",6)});
-Z("pantano","🫧","Arenas movedizas","Te hundes: pierdes Velocidad y cada turno atrapado duele más.",(u,v,r,L)=>rgMid(u,L,2)&&(u+v*2)%5===0,t=>{t.rgHundido=(t.rgHundido||0)+1;rgStat(t,5,-1);rgDano(t,4*t.rgHundido,"Fango")});
-Z("desierto","🌪️","Remolino","Un remolino cruza el desierto y lanza lejos a quien atrapa.",(u,v,r,L,A)=>Math.abs(u-3-(r*3)%(L-6))<=1&&Math.abs(v-(r*2)%A)<=1,t=>{rgDano(t,6,"Remolino");rgSalto(t,"🌪️ Remolino")});
+Z("nevado","❄️","Alud","Un alud baja por un carril y te arrastra 6 casillas.",(u,v,r,L)=>Math.abs(u-3-rgAzar(r,L-6))<=1,t=>{rgDano(t,8,"Alud");rgEmpuja(t,0,1,6,"Alud",6)});
+Z("pantano","🫧","Arenas movedizas","Te hundes: pierdes Velocidad y cada turno atrapado duele más.",(u,v,r,L)=>rgMid(u,L,2)&&(u+v*2)%5===0,t=>{const piso=estado.dpGame.floor;if(t.rgHundidoPiso!==piso){t.rgHundido=0;t.rgHundidoPiso=piso}t.rgHundido=(t.rgHundido||0)+1;rgStat(t,5,-1);rgDano(t,4*t.rgHundido,"Fango")});
+// Vaivén entre 0 y n: el remolino rebota en los bordes en vez de reaparecer en el otro lado.
+const rgVaiven = (p, n) => { if (n <= 0) return 0; const m = p % (2 * n); return m <= n ? m : 2 * n - m; };
+const rgEnRemolino = (u, v, r, L, A) => Math.abs(u - 3 - rgVaiven((r - 1) * 2, L - 7)) <= 1 && Math.abs(v - 1 - rgVaiven(r - 1, A - 3)) <= 1;
+function rgLanzar(t, r) {                        // lejos de verdad: nunca dentro del remolino ni sobre una casilla peligrosa
+  const m = RG_UNICAS.desierto, malas = /^(lava|veneno|zarzas|electrica|trampaOculta|portal|tele[1-4])$/, sitios = [];
+  for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) {
+    if (!rgLibre(t, x, y)) continue;
+    if (celdasToken({ x, y, anc: t.anc }).some(c => rgEn(m, c.x, c.y, r) || rgEn(m, c.x, c.y, r + 1) || malas.test((estado.terrenos || {})[`${c.x},${c.y}`] || ""))) continue;
+    sitios.push({ x, y, d: Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) });
+  }
+  if (!sitios.length) return;
+  const minimo = Math.min(6, Math.max(...sitios.map(s => s.d))), lejos = sitios.filter(s => s.d >= minimo);
+  const s = lejos[Math.floor(Math.random() * lejos.length)];
+  rgMover(t, s.x - t.x, s.y - t.y, "🌪️ Remolino");
+}
+Z("desierto","🌪️","Remolino","Si empiezas el turno en el remolino, te daña y te lanza lejos. Las baldosas tenues marcan dónde estará la próxima ronda.",rgEnRemolino,(t,r)=>{rgDano(t,6,"Remolino");if(t.vida>0)rgLanzar(t,r)});
 Z("jungla","🌿","Lianas","Las lianas te columpian 4 casillas hacia el rival.",(u,v,r,L)=>rgMid(u,L,4)&&(u*3+v)%9===0,t=>{const[u]=rgUV(t.x,t.y),d=rgHaciaU(t)*4;rgIr(t,t.x+(rgV()?0:d),t.y+(rgV()?d:0),"Liana")});
 Z("laboratorio","⚙️","Cintas","Dos cintas mueven 3 casillas e invierten el sentido cada ronda.",(u,v,r,L,A)=>v===2||v===A-3,(t,r)=>rgEmpuja(t,r%2?1:-1,0,3,"Cinta"));
 Z("jardin","🌺","Planta carnívora","Las plantas atrapan y arrastran hacia el centro del jardín.",(u,v,r,L,A)=>rgMid(u,L,3)&&rgMid(v,A,3)&&(u+v)%3===0,t=>{rgDano(t,7,"Mordisco");rgHaciaCentro(t,1,"Zarcillos")});
@@ -13034,7 +13051,7 @@ Z("tormenta","⚡","Rayo en cadena","Cae donde se anuncia y salta a las criatura
 Z("luna","🌙","Baja gravedad","Los cráteres te hacen saltar junto al rival más cercano.",(u,v,r,L)=>rgMid(u,L,3)&&(u*5+v*3)%13===0,t=>{const o=rgRival(t);o&&rgIr(t,o.x,o.y,"Salto lunar")});
 Z("fundicion","🔨","Prensas","Las prensas golpean columnas alternas: ¡sal antes!",(u,v,r,L)=>rgMid(u,L,4)&&(u+r*2)%4===0,t=>{rgDano(t,14,"Prensa");rgStat(t,2,-1)});
 Z("isla","🥥","Cocos","Caen cocos: aturden, pero uno de cada cuatro cura.",(u,v,r,L)=>rgAzar(u*7+v*19+r*37,17)===0,t=>d100()<=25?rgCura(t,15,"Agua de coco"):rgEstado(t,"amedrentado",50));
-Z("lago","💠","Espejo de agua","El reflejo central te lleva al punto simétrico del mapa.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),t=>rgEspejo(t,"Reflejo"));
+Z("lago","💠","Espejo de agua","Dos espejos de agua, uno a cada lado: te llevan al punto simétrico del mapa.",(u,v,r,L,A)=>(Math.abs(u-4)<=1||Math.abs(u-(L-5))<=1)&&rgMid(v,A),t=>rgEspejo(t,"Reflejo"));
 Z("bosque","🍄","Setas saltarinas","Rebotas 4 casillas en una dirección al azar.",(u,v,r,L)=>rgMid(u,L,4)&&(u*7+v*5)%11===0,t=>{const[a,b]=RG_DIRS[d100()%4];rgEmpuja(t,a,b,4,"Rebote")});
 Z("playa","🐚","Oleaje","Cada 2 rondas una ola barre toda la playa. Agua resiste.",null,(t,r)=>r%2===0&&!rgEs(t,"agua")&&rgEmpuja(t,0,r%4?1:-1,3,"Ola"));
 Z("montana","⛰️","Roca rodante","Una roca baja rodando por una columna.",(u,v,r,L)=>u===3+rgAzar(r*3,L-6),t=>{rgDano(t,18,"Roca");rgEmpuja(t,1,0,2,"Roca",6)});
@@ -13042,7 +13059,7 @@ Z("central","🔋","Sobretensión","Cada 3 rondas salta toda la central; los El�
 Z("cementerio","🪦","Manos de ultratumba","Las tumbas te agarran y te paralizan.",(u,v,r,L)=>rgMid(u,L,3)&&(u*3+v*7+r)%13===0,t=>rgEs(t,"fantasma")?rgCura(t,10,"Almas"):rgEstado(t,"paralizado",45));
 Z("dojo","🥋","Onda de choque","En el centro, empujas 3 casillas a los rivales cercanos.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),t=>estado.tokens.filter(o=>o.vida>0&&!noAlcanza(o)&&!mismoBando(o,t)&&distPies(t,o)<=20).forEach(o=>rgEmpuja(o,Math.sign(rgUV(o.x,o.y)[0]-rgUV(t.x,t.y)[0])||1,0,3,"Onda",8)));
 Z("templo","🔔","Campana","Cada 4 rondas suena: limpia estados, pero puede dormir.",null,(t,r)=>{if(r%4===0){curarEstados(t,"todos");rgEstado(t,"dormido",15)}});
-Z("ciudad","🚇","Metro","Cada 3 rondas pasa el tren por las vías centrales.",(u,v,r,L,A)=>rgMid(v,A),(t,r)=>{if(r%3===0){rgDano(t,20,"Metro");rgEmpuja(t,0,1,3,"Metro")}});
+Z("ciudad","🚇","Metro","Cada 3 rondas pasa el tren por las vías centrales. Las baldosas tenues avisan la ronda anterior.",(u,v,r,L,A)=>r%3===0&&rgMid(v,A),(t,r)=>{if(r%3===0){rgDano(t,20,"Metro");rgEmpuja(t,0,1,3,"Metro")}});
 Z("ultraespacio","🌀","Intercambio","Los ultraumbrales te cambian el sitio con otra criatura.",(u,v,r,L)=>rgMid(u,L,3)&&(u*5+v*7+r)%12===0,t=>{const l=estado.tokens.filter(o=>o!==t&&o.vida>0&&!noAlcanza(o)&&rgCaben(t,o)),o=l[d100()%l.length];if(o){[t.x,o.x]=[o.x,t.x];[t.y,o.y]=[o.y,t.y];log(`🌀 ${esc(t.nombre)} y ${esc(o.nombre)} se intercambian.`,true)}});
 Z("areacero","⏳","Bucle temporal","Cada 3 rondas vuelves a donde empezaste el bucle.",null,(t,r)=>{if(r%3===1||!t.rgBucle)t.rgBucle=[t.x,t.y,estado.dpGame.floor];else if(r%3===0&&t.rgBucle[2]===estado.dpGame.floor)rgIr(t,t.rgBucle[0],t.rgBucle[1],"⏳ Bucle")});
 Z("abismo","🕳️","Vórtice","Cada 2 rondas todo cae hacia el centro; el ojo aplasta.",(u,v,r,L,A)=>rgMid(u,L)&&rgMid(v,A),null);
@@ -13109,7 +13126,7 @@ rgBaldosa = function (z, x, y, activa = true) {
 const rgFocosQuietos = rgFocosSvg;
 rgFocosSvg = function () {
   const z = rgTema(), a = RG_ANIM[z], h = rgFocosQuietos();
-  if (!a || !(RG_VIENTOS[z] || RG_PORTALES.includes(z) || (RG_UNICAS[z] && !RG_UNICAS[z].c))) return h;
+  if (!a || rgSinMecanica(z, estado.dpGame) || !(RG_VIENTOS[z] || RG_PORTALES.includes(z) || (RG_UNICAS[z] && !RG_UNICAS[z].c))) return h;
   const C = CASILLA;
   return h + Array.from({ length: Math.min(16, Math.round(COLUMNAS * FILAS / 14)) }, (_, i) =>
     `<g transform="translate(${((i * 7 + 2) % COLUMNAS + .5) * C} ${((i * 5 + 1) % FILAS + .5) * C})" opacity=".65"><text class="rg-viva rg-viva-${a[0]}" font-size="${C * .5}" style="text-anchor:middle;dominant-baseline:central;animation-delay:-${Math.round((performance.now() + i * 430) % 6000)}ms">${a[2]}</text></g>`).join("");
@@ -17079,7 +17096,7 @@ function finTurnoSinAvisos(att, forzar = false, hecho = "atacado") { // gasta un
   finTurnoT = setTimeout(() => {
     finTurnoT = 0;
     if (enCombate() && estado.turnoId === id) siguienteTurno(true);   // si el turno ya cambió a mano, no se salta otro
-  }, Math.max(0, (+AJ.retardo >= 0 ? +AJ.retardo : 1) * 1000) + [0, 600, 300][dpRogueTramo()]);
+  }, Math.max(0, (+AJ.retardoCpu >= 0 ? +AJ.retardoCpu : 0.3) * 1000) + [0, 200, 100][dpRogueTramo()]);
 }
 
 function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = null) { // n negativo = curar
@@ -22375,7 +22392,7 @@ function aplicarAjustes(redibujar) {
   if (cambiaMapa) requestAnimationFrame(() => dispatchEvent(new Event("resize")));
   $("ajZonaMov").checked = AJ.zonaMov !== false; $("ajBarras").checked = AJ.barras !== false; $("ajEstados").checked = AJ.estados !== false;
   $("ajSpritesPokemon").checked = AJ.spritesPokemon === true;
-  $("ajRetardo").value = AJ.retardo; $("vRetardo").textContent = AJ.retardo + " s";
+  $("ajRetardo").value = AJ.retardoCpu; $("vRetardo").textContent = AJ.retardoCpu + " s";
   $("ajAvisos").checked = AJ.avisos !== false; $("ajSonido").checked = AJ.sonido !== false; $("ajAnim").checked = AJ.anim !== false; $("ajAutoKO").checked = AJ.autoKO !== false; $("ajEquilibrio").checked = AJ.equilibrio !== false;
   document.body.classList.toggle("fps30", fps30()); limitarFps(document.getAnimations?.() || []); $("ajFps").value = fps30() ? "30" : "60";
   r.setProperty("--vel", velAnim()); $("ajVelAnim").value = velAnim(); $("vVelAnim").textContent = velAnim() + "×";
@@ -22395,7 +22412,7 @@ $("ajColorMov").oninput = e => { AJ.colorMov = e.target.value; aplicarAjustes(tr
 $("ajOpMov").oninput = e => { AJ.opMov = +e.target.value; aplicarAjustes(true); };
 $("ajEfectos").onchange = e => { AJ.verEfectos = e.target.checked; aplicarAjustes(true); };
 $("ajRejilla").oninput = e => { AJ.rejilla = +e.target.value; aplicarAjustes(false); };
-$("ajRetardo").oninput = e => { AJ.retardo = +e.target.value; aplicarAjustes(false); };
+$("ajRetardo").oninput = e => { AJ.retardoCpu = +e.target.value; aplicarAjustes(false); };
 $("ajVelAnim").oninput = e => { AJ.velAnim = +e.target.value; aplicarAjustes(false); };
 $("ajFps").onchange = e => { AJ.fps = +e.target.value; aplicarAjustes(false); };
 $("ajLogMax").onchange = e => { AJ.logMax = Math.max(20, Math.min(500, Math.round(+e.target.value) || 80)); aplicarAjustes(false); };
@@ -32827,7 +32844,7 @@ function dpProgramarTurnoCPU() {
       return;
     }
     dpActuarCPU(tokenId);
-  }, [450, 1200, 850][dpRogueTramo()]);   // pausa antes de actuar (más larga en los primeros niveles)
+  }, [150, 400, 300][dpRogueTramo()]);   // pausa antes de actuar (algo más larga en los primeros niveles)
 }
 // Vigilante del turno: red de seguridad por si algún caso raro deja el combate sin temporizadores pendientes.
 // Solo actúa si, en dos comprobaciones seguidas (~2 s), el turno no ha cambiado y no hay nada en marcha (ni temporizadores ni diálogos).
