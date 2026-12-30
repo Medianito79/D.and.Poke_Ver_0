@@ -39597,7 +39597,7 @@ if (window.BroadcastChannel) (() => {
   const dlg = document.getElementById("mpDlg");
   let ficha = "";   // identifica a esta pestaña, aunque se recargue
   try { ficha = sessionStorage.getItem("mpFicha") || Math.random().toString(36).slice(2); sessionStorage.setItem("mpFicha", ficha); } catch (e) {}
-  const VERSION_MP = "v15";
+  const VERSION_MP = "v16";
   let mios = [], porJugador = 1, eraInvitado = false, solo = false, vista = "", sala = null, elegidos = {}, mio = { ci: null, mv: [] }, nombre = "", entrar = false, firma = "";
   try { nombre = localStorage.getItem("mpNombre") || ""; } catch (e) {}
   const el = (tag, texto, padre) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (padre) padre.append(e); return e; };
@@ -39947,27 +39947,36 @@ if (window.BroadcastChannel) (() => {
       window.coopReforzar();
       dpRogueModos = previos; elegidos = {}; mios = []; mio = { ci: null, mv: [] };
       guardar(); dibujar(); difundir({ t: "mp", op: "sala", abierta: false });
+      mandarAlMapa();
     });
   }
 
   // Manda a cada jugador al mapa del combate y repite el envío hasta que confirma que está en él
   const enCombate = () => estado.dpGame && estado.dpGame.mode === "rogue" && estado.tokens.some(t => t.dpGameId === estado.dpGame.id);
-  setInterval(() => {
+  function mandarAlMapa() {
     if (!soyAnfitrion() || !enCombate() || estado.dpGame.mp) return;
+    const mapa = estado.tableros.find(t => t.id === estado.tabAct);
+    if (mapa && (!mapa.vis || estado.tabJug !== mapa.id)) {   // visible y con los jugadores en él
+      mapa.vis = true; estado.tabJug = mapa.id; estado.tabJugVer = (estado.tabJugVer || 0) + 1; guardar();
+    }
     const clave = estado.dpGame.id + ":" + estado.dpGame.floor;
     red.conns.forEach((i, c) => {
       if (!c.open || !i.jug || i.enMapa === clave) return;
       if (i.clave !== clave) { i.clave = clave; i.envios = 0; }
-      if (i.envios >= 5) return;
+      if (i.envios >= 30) return;                  // un móvil lento tiene 1 minuto para llegar
       if (++i.envios === 5) log(`⚠️ ${esc(i.nombre)} no llega al mapa: que abra la misma versión que tú y recargue la página.`, true);
       c.send({ t: "mp", op: "ir", clave, tab: estado.tabAct, s: redCarga() });
     });
-  }, 2000);
+  }
+  setInterval(mandarAlMapa, 2000);
   function irAlMapa(m, conn) {
     if (typeof m.s !== "string") return;
     document.querySelectorAll("dialog[open]").forEach(d => d.close()); vista = ""; sala = null;
-    red.miTab = m.tab; redPoner(m.s); red.ultimo = redCarga();
-    abrirPestana("pokemons"); dibujar(); dpRogueEncajar();
+    red.cola.length = 0; clearTimeout(red.t);   // un estado atrasado no debe devolverle a la pantalla anterior
+    red.miTab = m.tab; redPoner(m.s); estado = orientarEstado(JSON.parse(m.s), m.tab); red.ultimo = redCarga();
+    aplicarGeometria(); mostrarCoop(false); aplicarRolPestanas(); abrirPestana("pokemons");
+    cerrarMenuMovil();                          // en el móvil el menú tapaba el mapa
+    dibujar(); requestAnimationFrame(() => dpRogueEncajar());
     conn.send({ t: "mp", op: "aqui", clave: m.clave });
   }
 
