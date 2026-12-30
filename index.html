@@ -28346,8 +28346,8 @@ const dpRogueCurva = floor => {
   return {
     masRivales: Math.floor((f - 1) / 5),                   // un rival más cada 5 niveles (máx. 6 en total)
     refuerzo: 1 + tramo(12, 0.012, 0.3) + tramo(45, 0.008, 0.7),  // estadísticas extra; tras el nivel 45 la aventura sigue apretando
-    jefeVida: 4.5 + tramo(10, 0.07, 7.5),                  // ×4,5 en el nivel 10, ×5,9 en el 30, ×7,3 en el 50 (tope ×12)
-    jefeTope: Math.min(720, 490 + f * 4),                  // estadísticas base del jefe: 530, 570, 610, 650...
+    jefeVida: Math.min(4.5 + tramo(10, 0.07, 7.5), 3 + tramo(10, 0.1, 9)),   // primeros jefes suaves: ×3 en el 10, ×4 en el 20, ×5 en el 30                  // ×4,5 en el nivel 10, ×5,9 en el 30, ×7,3 en el 50 (tope ×12)
+    jefeTope: Math.min(720, 490 + f * 4, 420 + f * 7),                  // estadísticas base del jefe: 530, 570, 610, 650...
     segundoEstado: tramo(25, 0.01, 0.5)                    // probabilidad de un segundo estado especial
   };
 };
@@ -39493,7 +39493,8 @@ function sonarParalisis() { AUDIO_PARALISIS.currentTime = 0; AUDIO_PARALISIS.pla
     if (c.jugs.length) estado.tokens.filter(t => t.dpGameId === g.id && t.dpCpu && !t.f.dpDuro).forEach(t => {
       const parte = t.vidaMax ? t.vida / t.vidaMax : 1;
       t.f.dpDuro = true;
-      t.f.nivel = Math.min(100, Math.round(Number(t.f.nivel) * (1 + 0.15 * c.jugs.length)));
+      const porJugador = t.f.jefeVida && g.floor <= 30 ? 0.05 : 0.15;   // los primeros jefes suben menos de nivel por cada jugador
+      t.f.nivel = Math.min(100, Math.round(Number(t.f.nivel) * (1 + porJugador * c.jugs.length)));
       dpRogueRefreshMemberStats("token", t, t.vidaMax, t.vida); t.vida = Math.ceil(t.vidaMax * parte); cambio = true;
     });
     return cambio;
