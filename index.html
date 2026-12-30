@@ -21709,7 +21709,7 @@ $("btnReiniciar").onclick = async () => {                      // vuelve al esta
     delete t.danoVenganza; if (t.est) delete t.est.venganza;
     t.ini = null; delete t.iniPend; delete t.bonusKO; delete t.bonusKOPuesto; t.movido = false;
   });
-  estado.turnoId = null; estado.actuadosRondaInicializados = false; estado.tokens.forEach(t => { delete t.eco; delete t.regresionUsada; delete t.momentoR; delete t.relojParado; delete t.vestigio; delete t.inicioPos; delete t.reinicioUsado; delete estado.fotoTurnos; delete t.teleUsado; delete t.actuadoRonda; delete t.rondaCambio; delete t.cdPrio; delete t.cdBrom; delete t.yaUso; delete t.turnosFuera; }); delete estado.turnoBloqueadoId; estado.ronda = 0; estado.ultimoMov = null; limpiarEfectosCombate();
+  estado.turnoId = null; estado.actuadosRondaInicializados = false; estado.tokens.forEach(t => { delete t.eco; delete t.regresionUsada; delete t.momentoR; delete t.relojParado; delete t.vestigio; delete t.inicioPos; delete t.reinicioUsado; delete t.oportunidad; delete t.fintaR; delete t.desprevenido; delete estado.fotoTurnos; delete t.teleUsado; delete t.actuadoRonda; delete t.rondaCambio; delete t.cdPrio; delete t.cdBrom; delete t.yaUso; delete t.turnosFuera; }); delete estado.turnoBloqueadoId; estado.ronda = 0; estado.ultimoMov = null; limpiarEfectosCombate();
   estado.rastreo = false; estado.bajasTurno = []; estado.bajasUltimoTurno = [];
   delete estado.reflejo; delete estado.pantallaLuz; delete estado.canon;
   estado.clima = 0; estado.climaHasta = null; estado.campos = [];      // el clima y los campos también vuelven a empezar
@@ -37118,7 +37118,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     Object.entries({
       "Daño": ["aguja del reloj", "eco del pasado", "erosion temporal", "oxido de eras", "arena del tiempo", "paradoja"],
       "Debuff": ["bucle temporal", "revertir mejoras", "camara lenta", "parar el reloj"],
-      "Rebobinar": ["rebobinar", "salto temporal", "momento robado", "reinicio temporal"]
+      "Rebobinar": ["rebobinar", "salto temporal", "momento robado", "reinicio temporal"],
+      "Pícara": ["finta mejorada", "acrobacias letales", "parada"]
     }).forEach(([g, claves]) => lista.forEach(x => { if (claves.includes(clave(x.n))) x.grupo = g; }));
     return lista;
   }
@@ -37159,6 +37160,10 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
         if (k === "robar vida" && hecho) curarVida(att, Math.ceil(hecho / 2), m.n);
         if (k === "oxido de eras") cambia(m, res.golpeados || [], [2], -1);
         if (k === "arena del tiempo") cambia(m, res.golpeados || [], [5], -1);
+        if (att.sneakTirada && esXiara(att)) (res.golpeados || []).filter(t => t.vida > 0 && motivoSneak(att, t)).forEach(t => {
+          t.desprevenido = (estado.ronda || 1) + 1;                       // Ataque distractor
+          cambia(m, [t], [1], -1, 1); cambia(m, [att], [2], 1, 1);        // Golpe aturdidor y Defensa ofensiva
+        });
         const v = vestigioDe(att);
         if (v) (res.golpeados || []).forEach(t => { const d = ((att.vidaAntes || {})[t.id] ?? t.vida) - t.vida; if (d > 0 && distPies(v, t) <= 5) perderVida(t, Math.ceil(d / 4), "Eco del vestigio", att.id); });
         if (k === "paradoja") { if (v) { delete att.vestigio; log("⏳ El vestigio absorbe la paradoja y se desvanece.", true); } else perderVida(att, Math.ceil(att.vidaMax / 10), m.n); }
@@ -37260,7 +37265,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const t = buscar(estado.sel), box = $("ataques"), cont = box.querySelector(".aq-lista");
     if (!esPF(t) || !t.f.pf || !cont) return;
     const hoja = ataquesDe(t.f.pf), lista = t.f.mv.filter(Boolean).map(n => hoja.find(x => x.n === n) || { n, grupo: "Añadidos" });
-    const orden = x => ["Armas", "Daño", "Debuff", "Rebobinar"].indexOf(x) + 1 || 9;
+    const orden = x => ["Armas", "Daño", "Debuff", "Rebobinar", "Pícara"].indexOf(x) + 1 || 9;
     const grupos = [...new Set(lista.map(x => x.grupo))].sort((a, b) => orden(a) - orden(b));
     let g = grupoVisto.get(t.id); if (g !== "*" && !grupos.includes(g)) g = "*";
     const de = new Map(lista.map(x => [indiceMov(t, x.n), x.grupo]));
@@ -37487,6 +37492,14 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     });
     return res;
   };
+  Object.assign(CONJUROS, {
+    "finta mejorada": E("Siniestro", "1 Enemigo", 5, "Amaga un golpe y ataca enseguida: su siguiente arma lleva ataque furtivo (1 vez por ronda).", a => {
+      if (a.fintaR === (estado.ronda || 1)) return log("Ya ha fintado esta ronda.", true);
+      a.fintaR = estado.ronda || 1; a.f.pf.sneakOn = true; a.zawardoTurnoExtra = true; log(`🗡️ ${esc(a.nombre)} finta.`, true); }),
+    "acrobacias letales": E("Normal", "1 Enemigo", 30, "Una pirueta imposible deja al objetivo desprevenido hasta la ronda siguiente.", (a, m, o) => {
+      const t = rival(a, o); if (t) { t.desprevenido = (estado.ronda || 1) + 1; log(`🤸 ${esc(t.nombre)} queda desprevenido.`, true); } }),
+    "parada": E("Acero", "Usuario", 0, "Se prepara para desviar con la hoja el próximo ataque que reciba.", (a, m) => proteger(a, m, [a]))
+  });
   const inicioTurnoEco = inicioTurno;
   inicioTurno = function (t) {
     const r = estado.ronda || 1, primeras = [];
@@ -37543,6 +37556,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     if (t && n > 0) {
       if (vigente(t.justicia)) { const v = buscar(t.justicia.obj); if (v && v.id !== t.id) perderVida(v, n, "Justice"); }
       const att = origenId != null && origenId !== id && buscar(origenId);
+      if (att) vivos().filter(x => esXiara(x) && x.id !== att.id && mismoBando(x, att) && !mismoBando(x, t) && x.oportunidad !== (estado.ronda || 1) && t.vida > 0 && distPies(x, t) <= 5).forEach(x => {
+        x.oportunidad = estado.ronda || 1; perderVida(t, aTablero(x, tirarDado("1d8").total + 7), "Oportunista", x.id); });
       if (att && vigente(t.carro) && distPies(att, t) <= 5) perderVida(att, aTablero(t, tirarDado("1d6").total), "The Chariot");
     }
     return r;
@@ -37563,7 +37578,10 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     return (pf.efectos || []).find(e => /^combat expertise$/i.test(e.n));
   };
   // ¿Por qué el objetivo no puede defenderse de un Sneak attack? ("" = sí puede)
+  function esXiara(t) { return !!(CRIT[t.ci] && CRIT[t.ci].n === "Xiara"); }
   function motivoSneak(att, t) {
+    if (esXiara(t) && !att.sneakForzado) return "";                       // esquiva asombrosa mejorada
+    if (!mismoBando(att, t) && t.desprevenido >= (estado.ronda || 1) && distPies(att, t) <= 30) return "desprevenido";
     if (mismoBando(att, t) || distPies(att, t) > 30) return "";
     const v = vestigioDe(att); if (v && distPies(v, t) <= 5) return "flanqueado con su vestigio";
     if (att.sneakForzado) return "marcado a mano";
@@ -37584,6 +37602,10 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   habMult = function (att, m, t, mt) {
     const r = habMultBase.apply(this, arguments);
     if (t && conHabDef(t, "resistencia siniestro y veneno") && (esTipo(m, "Siniestro") || esTipo(m, "Veneno"))) { r.f *= 0.5; r.txt.push("0.5 (resistencia a siniestro y veneno)"); }
+    if (t && esXiara(t)) {
+      if (/[aá]rea|cono|c[ií]rculo|l[ií]nea|contr/i.test(m.ar || "")) { r.f *= 0.5; r.txt.push("0.5 (Evasión)"); }
+      if (/cort|cuchill|tajo|espada|hoja|filo|sable/i.test(m.n || "")) { r.f *= 0.75; r.txt.push("0.75 (Sentido de las hojas)"); }
+    }
     const w = armaDe(att, m); if (!w) return r;
     const i = att.f.pf.armas.indexOf(w), base = Math.max(1, media(w.dado) + calculo(att.f.pf).armas[i].dmg);
     let extra = 0; const por = [];
@@ -37643,6 +37665,14 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       p.tiempoDado4 = true;
       const x = p.conjuros[1];
       x.lista = [x.lista, "Reinicio temporal (120)"].filter(Boolean).join("\n");
+    }
+    if (c && c.n === "Xiara" && !p.hojaCompleta) {                       // rasgos de «Xiara.xlsx»
+      p.hojaCompleta = true;
+      const x = p.conjuros[1];
+      x.lista = [x.lista, "Finta mejorada (0)", "Acrobacias letales (0)", "Parada (0)"].filter(Boolean).join("\n");
+      const tiempo = String(p.rasgosClase || "").split("\n").filter(l => /^(Regresión|Ya lo he vivido|Reflejos del futuro|Herida que|Flujo temporal|Vestigio)/.test(l));
+      p.rasgosClase = ["Ataque furtivo 8d8 (con Atacante furtivo consumado)", "Sap master: más daño furtivo contra desprevenidos", "Ataque distractor: el furtivo deja desprevenido", "Golpe aturdidor: el furtivo baja el Ataque del objetivo", "Defensa ofensiva: el furtivo le sube la Defensa", "Acrobacias letales y Finta mejorada: provocan el furtivo", "Parada: desvía un ataque", "Sentido de las hojas: 25% menos de daño de cortes", "Evasión: mitad de daño de ataques en área", "Esquiva asombrosa mejorada: no se la flanquea ni se la pilla desprevenida", "Oportunista y Reflejos de combate: golpea 1 vez por ronda cuando un aliado hiere a un enemigo pegado a ella", "Golpe preciso: +4 de daño (activable)", "Gracia (+2 Reflejos), Reacción e Iniciativa mejoradas (+6): ya sumadas", "Desenvainado rápido: saca y lanza armas al instante", "Movilidad mejorada: +4 CA contra ataques de oportunidad", "Defensa astuta: suma Inteligencia según su nivel de duelista", "Hoja oculta: suma medio nivel a Juego de manos para esconder armas ligeras", "Arte del engaño: suma su nivel a Averiguar intenciones, Engañar y Disfrazarse", "Maestra del disfraz y Cambio rápido: se disfraza en un turno (-10)", "Mentira fluida: inmune a detectar mentiras", "Alineamiento enmascarado: altera el que se detecta", "Aura no mágica: puede usar Magic aura", "Conocimiento superficial: medio nivel en saberes no entrenados", "Pensamiento oculto: no pueden leerle la mente", "Sneak Stab", ...tiempo].join("\n");
+      if (!(p.efectos ||= []).some(e => /^precise strike$/i.test(e.n))) p.efectos.push({ on: false, n: "Precise Strike", etiqueta: "Golpe preciso", prec: 0, dano: 4 });
     }
     if (c && c.n === "Xiara" && !p.pmMil) { p.pmMil = true; p.pm = { max: 1000, gasto: 0 }; p.pmFijo = true; }
     if (c && c.n === "Xiara" && !p.vestigioHab) { p.vestigioHab = true; t.f.hab = "Vestigio"; }
