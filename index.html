@@ -11060,7 +11060,7 @@ let fpsPendiente = 0;
 ["animationstart", "transitionrun"].forEach(tipo => document.addEventListener(tipo, () => {
   if (fps30()) fpsPendiente ||= requestAnimationFrame(() => { fpsPendiente = 0; limitarFps(document.getAnimations()); });
 }, true));
-const ligero = () => document.body.classList.contains("ligero");   // el equipo no llega a 30 FPS (ver el medidor del final)
+const ligero = () => document.body.classList.contains("ligero") || document.body.classList.contains("tactil");   // el equipo no llega a 30 FPS (ver el medidor del final)
 // Los ajustes visuales locales no deben alterar la apariencia compartida.
 // Cada dispositivo usa la configuración base para mantener la misma interfaz.
 const COLOR = {
@@ -12269,7 +12269,7 @@ function fxPintar(t) {
   g.clearRect(0, 0, FX.w, FX.h);
   FX.lista.forEach(k => { g.save(); FX_DIBUJO[k][1](g, t, FX.w, FX.h); g.restore(); });
 }
-const fxQuieto = () => document.body.classList.contains("sin-anim");
+const fxQuieto = () => document.body.classList.contains("sin-anim") || document.body.classList.contains("tactil");   // en tablet el clima es una imagen fija
 function fxFotograma(ms) {
   FX.raf = 0;
   if (!FX.lista.length || !FX.lienzo.isConnected) return;
@@ -12508,9 +12508,10 @@ const usoLibre = (att, m) => {                        // qué efecto deja usar m
   if (!att.gratisBrom && m.c === "Estado" && habAct(att) === "bromista") return "gratisBrom";
   return null;
 };
-const prioEnEspera = (att, m) => {                    // cada ataque de prioridad: 1 vez cada 3 turnos del usuario
+const recargaPrio = (att, m) => alasVendaval(att, m) ? 1 : 2;   // turnos hasta repetirlo: 1 = ya en el siguiente (Alas vendaval)
+const prioEnEspera = (att, m) => {                    // cada ataque de prioridad: 1 vez cada 2 turnos del usuario
   const u = att.cdPrio && att.cdPrio[m.n];
-  return enCombate() && u != null && esAtaquePrio(att, m) && (att.nTurnos || 0) - u < 3;
+  return enCombate() && u != null && esAtaquePrio(att, m) && (att.nTurnos || 0) - u < recargaPrio(att, m);
 };
 const bromEnEspera = (att, m) => {                    // Bromista: el movimiento usado gratis queda inhabilitado los 3 turnos siguientes del usuario
   const u = att.cdBrom && att.cdBrom[m.n];
@@ -19290,7 +19291,7 @@ function usarMov(i, donde, aplicado = false, attId = estado.sel, sonambulo = fal
   if (!gestionarCargaEspecial(att, m)) return;
   const regla = reglaMov(att, m), bq = regla && regla.bloquea && regla.bloquea(att); if (bq) return log(bq);
   const bqO = objBloquea(att, m); if (bqO) return log(bqO, true);
-  if (!porFase && prioEnEspera(att, m)) return log(`⛔ ${esc(att.nombre)} no puede usar <b>${esc(m.n)}</b>: los movimientos de prioridad solo se usan 1 vez cada 3 turnos.`, true);
+  if (!porFase && prioEnEspera(att, m)) return log(`⛔ ${esc(att.nombre)} no puede usar <b>${esc(m.n)}</b>: los movimientos de prioridad solo se usan 1 vez cada 2 turnos.`, true);
   if (!porFase && bromEnEspera(att, m)) return log(`⛔ ${esc(att.nombre)} no puede usar <b>${esc(m.n)}</b>: Bromista lo inhabilitó durante 3 turnos.`, true);
   const oblig = enCombate() ? movObligado(att) : null;
   if (!porFase && oblig && sinTilde(oblig) !== sinTilde(m.n)) return log(`${esc(att.nombre)} está preparando <b>${esc(oblig)}</b>: tiene que usarlo en este turno.`, true);
@@ -21023,7 +21024,7 @@ function motivoNoUsable(att, i) {
   const m = att && MOV[i]; if (!m) return "";
   const limpio = x => String(x).replace(/<[^>]*>/g, "").replace(/^⛔\s*/, "");
   if (att.vida <= 0) return "Está debilitado";
-  if (prioEnEspera(att, m)) return "Prioridad en espera: 1 uso cada 3 turnos";
+  if (prioEnEspera(att, m)) return "Prioridad en espera: 1 uso cada 2 turnos";
   if (bromEnEspera(att, m)) return "Inhabilitado por Bromista (3 turnos)";
   if (conjuroRepetido(att, m)) return "Conjuro ya usado este turno";
   if (cuentaAcciones(att) && att.atacado && !usoLibre(att, m)) return "Ya ha atacado este turno";
@@ -41046,5 +41047,12 @@ html body.tablet:not(.modo-controles) #infoBtn{right:calc(var(--riel) + 10px)!im
 html body.tablet:not(.modo-controles) #edDBtn{right:calc(var(--riel) + 90px)!important}
 }
 </style>
+<style>/* TABLET · menos decorado a cambio de fluidez (solo pantallas táctiles) */
+body.tactil *,body.tactil *::before,body.tactil *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important;animation-iteration-count:1!important;transition-duration:.01s!important}
+body.tactil .flota,body.tactil .tera-chispas{display:none!important}
+body.tactil .capa-fx *,body.tactil .capa-crit *{box-shadow:none!important;filter:none!important}
+body.tactil #tablero .estados span,body.tactil #tablero .barra,body.tactil #tablero .barra i{box-shadow:none!important}
+</style>
+<script>if (matchMedia("(pointer:coarse)").matches) document.body.classList.add("tactil");</script>
 </body>
 </html>
