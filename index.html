@@ -12488,12 +12488,13 @@ function contraAtaque(user, rival, nombre) {            // Coraza trampa: tras r
   resolver(user, { ...m, c: "ESP" }, objs, `Contraataque tras recibir un ataque físico de ${esc(rival.nombre)}`);
 }
 const frenaPrio = m => m.c !== "Proteccion" && !/usuario|aliad|campo/i.test(m.ar || "");   // protecciones y apoyos propios no se impiden
+const alasVendaval = (att, m) => !!att && habAct(att) === "alas vendaval" && esTipo(m, "Volador") && (m.alasPS ?? att.vida >= att.vidaMax) ? 1 : 0;
 const prioMov = (att, m) => {                          // prioridad de un movimiento: la de su entrada de ESP o, si no, la que dice el texto (\"Prioridad +1\", \"-5 Prioridad\")
   if (hayCampo("campo psiquico")) return 0;    // Campo psíquico: sin prioridad
   const E = reglaMov(att, m) || {}, p = typeof E.prio === "function" ? E.prio(att) : E.prio;
-  if (p != null) return p;
+  if (p != null) return p + alasVendaval(att, m);
   const x = /prioridad\s*([+-]\s*\d+)|([+-]\s*\d+)\s*prioridad/.exec(sinTilde(m.e));
-  return x ? parseInt((x[1] || x[2]).replace(/\s/g, ""), 10) : 0;
+  return (x ? parseInt((x[1] || x[2]).replace(/\s/g, ""), 10) : 0) + alasVendaval(att, m);
 };
 const esAtaquePrio = (att, m) => prioMov(att, m) > 0;   // cualquier movimiento con prioridad: daño, estado o protección
 const gastaMagia = (att, m) => !!att && !!m && costePM(att, m) > 0;
@@ -16013,6 +16014,7 @@ function resolver(...args) {
 function resolverAtaque(att, m, objetivos, nota) {           // envoltorio: efectos especiales antes y después del cálculo normal
   m = tipoRuedaAural(att, m);
   const retrasado = !!att.premonicionResolviendo, mOriginal = m;
+  att.alasPS = att.vida >= att.vidaMax;
   const deMetronomo = !retrasado && att.sonmbPor === "Metrónomo";
   if (!retrasado) { delete att.sonmb; delete att.sonmbPor; }   // ya ha usado el ataque que eligió Sonámbulo o Metrónomo
   if (esAliado(att) && m.n === "Mattsutaken") {
@@ -16141,6 +16143,7 @@ function bailarPareja(att, m, objetivos) {
 }
 
 function cerrarUso(att, m, r) {                        // final del uso de un movimiento: registra el uso, "mueve al usuario" y cambio de pokemon
+  if (att.alasPS != null) { m = { ...m, alasPS: att.alasPS }; delete att.alasPS; }
   if (att.copiaResolviendo) { dibujar(); return; }
   if (att.premonicionResolviendo) { dibujar(); return; }
   if (ataquesFaseResolviendo.has(att)) return;
