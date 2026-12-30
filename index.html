@@ -23359,6 +23359,9 @@ Object.entries(REPARTO_EXTRA).forEach(([mv, l]) => D.crit.forEach(c => { if (l.i
 //#region 20.2 Movimientos de cada criatura y criaturas añadidas
 // Índices para buscar movimientos por nombre, habilidades de cada criatura, formas de Oricorio y aliados extra.
 const MOV_IDX = new Map(); MOV_POKEMON.forEach((m, i) => { const k = m.n.toLowerCase(); if (!MOV_IDX.has(k)) MOV_IDX.set(k, i); });
+// Ataques con preparación o con descanso después: +20 de precisión (+2 en el d20; +20 % en modo Pokémon)
+const MOV_CON_BONO_PREC = new Set(["lobato puch", "geocontrol", "llama gélida", "rayo gélido", "viento cortante", "ataque aereo", "cabezazo", "puño certero", "cuchilla solar", "rayo solar", "electrorrayo", "rayo meteorico", "excavar", "buceo", "bote", "vuelo", "caidan libre", "golpe fantasma", "golpe umbrio", "golpe umbrío", "driving in my car", "gigaimpacto", "hiperrayo", "hidrocañon", "planta feroz", "distorsión", "rayo infinito", "anillo igneo", "asalto estelar", "romperrocas", "láser prisma"]);
+MOV_POKEMON.forEach(m => { if (m.d > 0 && m.pc > 0 && m.pc < 999 && MOV_CON_BONO_PREC.has(m.n.toLowerCase())) m.pc += 20; });
 const MOV_Y_IDX = new Map(); MOV_YOKAI_DATA.forEach((m, i) => { const k = m.n.toLowerCase(); if (!MOV_Y_IDX.has(k)) MOV_Y_IDX.set(k, MOV_POKEMON.length + i); });
 const MOV_A_IDX = new Map(); MOV_ALIADO_DATA.forEach((m, i) => { const k = m.n.toLowerCase(); if (!MOV_A_IDX.has(k)) MOV_A_IDX.set(k, MOV_POKEMON.length + MOV_YOKAI_DATA.length + i); });
 const indiceMov = (t, n, origen) => {
@@ -37167,7 +37170,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       log(`🔁 ${esc(t.nombre)} debe repetir <b>${esc(t.ult)}</b>.`, true); }, { pc: 90, o: "Magi" }),
     "darting duplicate": E("Fantasma", "Usuario", 0, "Doble imagen: +Defensa y +Def. esp. (3 turnos).", (a, m) => cambia(m, [a], [2, 4], 2)),
     "coin shot": D("Acero", "ESP", 45, "1 Objetivo", 30, "Lanza una moneda como proyectil.", { o: "CA" }),
-    "magia sagrada": D("Purificacion", "ESP", 80, "1 Objetivo", 30, "Daña a los enemigos; a un aliado le cura PS.", { o: "Magi", curaAliado: true }),
+    "magia sagrada": D("Purificacion", "ESP", 80, "Area", 30, "En área: daña a los enemigos y cura PS a los aliados.", { a2: 10, o: "Magi", curaAliado: true }),
     "controlar": E("Psiquico", "1 Enemigo", 30, "Controlas a un enemigo durante 1 turno.", (a, m, o) => {
       estadoA(a, [rival(a, o)], "confuso"); }, { pc: 90, o: "Magi" }),
     "heroism": E("Normal", "1 Aliado", 30, "+Ataque, +At. esp. y +Precisión a un aliado (3 turnos).", (a, m, o) => cambia(m, [amigo(a, o)], [1, 3, 6], 1)),
