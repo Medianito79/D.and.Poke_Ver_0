@@ -12489,9 +12489,10 @@ const esAtaquePrio = (att, m) => prioMov(att, m) > 0;   // cualquier movimiento 
 const gastaMagia = (att, m) => !!att && !!m && costePM(att, m) > 0;
 const magiaLibre = (att, m) => enCombate() && gastaMagia(att, m) && att.id === estado.turnoId && !att.noActua &&   // la magia se puede lanzar aunque ya no queden acciones
   !(estado.turnoBloqueadoId === att.id && (tiene(att, "confuso") || tiene(att, "enamorado")));
+const conjuroRepetido = (att, m) => cuentaAcciones(att) && esConjuro(att, m) && (att.conjurosTurno || []).includes(m.ef);   // cada conjuro de una hoja: 1 vez por turno
 const usoLibre = (att, m) => {                        // qué efecto deja usar m sin gastar acción (cada uno, 1 vez por turno)
   if (!att || !m || !enCombate()) return null;
-  if (gastaMagia(att, m)) return "gratisPM";           // los que gastan PM nunca gastan acción (sin límite de usos)
+  if (gastaMagia(att, m)) return "gratisPM";           // los que gastan PM nunca gastan acción (pero cada conjuro, 1 vez por turno)
   if (!att.gratisPrio && esAtaquePrio(att, m)) return "gratisPrio";
   if (!att.gratisBrom && m.c === "Estado" && habAct(att) === "bromista") return "gratisBrom";
   return null;
@@ -16148,6 +16149,7 @@ function cerrarUso(att, m, r) {                        // final del uso de un mo
   if (libre) att[libre] = true;
   if (libre === "gratisBrom") (att.cdBrom ||= {})[m.n] = att.nTurnos || 0;
   att.libreCambio = !!libre;
+  if (cuentaAcciones(att) && esConjuro(att, m)) (att.conjurosTurno ||= []).push(m.ef);
   if (enCombate() && esSoloSubida(att, m)) att.ultimoTurnoSubidaStats = att.nTurnos || 0;
   att.movimientosUsados ||= [];
   if (!att.movimientosUsados.includes(m.n)) att.movimientosUsados.push(m.n);
@@ -16220,7 +16222,7 @@ function inicioTurno(t) {                              // efectos de estado al e
   if (t) delete t.formaUsada;                          // un cambio de forma por turno
   if (t) delete t.teleUsado;                           // recupera el teletransporte
   if (t) t.turnosFuera = (t.turnosFuera || 0) + 1;     // turnos desde que salió (Sorpresa, Escaramuza)
-  if (t) { t.accUsadas = t.ataques = 0; t.objTurno = 0; t.movAccion = t.atacado = t.ataqueLento = t.cambiado = t.gratisPrio = t.gratisBrom = false; }   // acciones nuevas
+  if (t) { t.accUsadas = t.ataques = 0; t.objTurno = 0; t.movAccion = t.atacado = t.ataqueLento = t.cambiado = t.gratisPrio = t.gratisBrom = false; delete t.conjurosTurno; }   // acciones nuevas
   const res = { pierde: false };
   if (!t) return res;
   prepararIniciativaProximaRonda(t);
@@ -19237,6 +19239,7 @@ function usarMov(i, donde, aplicado = false, attId = estado.sel, sonambulo = fal
     return log(`${esc(att.nombre)} solo puede usar los movimientos de su ficha en este modo.`, true);
   if (!porFase && (!puedeActuar(att) || ataqueDeOtro(att))) return avisoLocal("Ese Pokémon es de otro jugador.");
   if (!porFase && !esSuTurno(att) && !magiaLibre(att, m)) return avisoTurno(att);
+  if (!porFase && conjuroRepetido(att, m)) return log(`⛔ ${esc(att.nombre)} ya ha usado <b>${esc(m.n)}</b> este turno.`, true);
   if (!porFase && !att.relevo && cuentaAcciones(att) && att.atacado && !usoLibre(att, m)) return log(`⛔ ${esc(att.nombre)} ya ha atacado este turno.`, true);
   if (!porFase && !att.relevo && cuentaAcciones(att) && !accQuedan(att) && !gastaMagia(att, m)) return log(`⛔ ${esc(att.nombre)} no tiene acciones: pasa el turno.`, true);
   if (!porFase && att.sonmb != null) {                  // Sonámbulo ya eligió: solo se puede usar ese ataque
@@ -19473,6 +19476,7 @@ function aplicarArea(id) {
   if (!att) { log("El que lanzó este ataque ya no está en el tablero."); return; }
   if (a.fase && !anfitrionFases()) return;
   if (!a.fase && !controlaZona(a)) return avisoLocal("Esa criatura no es de tu equipo.");
+  if (!a.fase && conjuroRepetido(att, MOV[a.mi])) return log(`⛔ ${esc(att.nombre)} ya ha usado <b>${esc(MOV[a.mi].n)}</b> este turno.`, true);
   if (!a.fase && cuentaAcciones(att) && att.atacado && !usoLibre(att, MOV[a.mi])) return log(`⛔ ${esc(att.nombre)} ya ha atacado este turno.`, true);
   if (!a.fase && cuentaAcciones(att) && !accQuedan(att) && !gastaMagia(att, MOV[a.mi])) return log(`⛔ ${esc(att.nombre)} no tiene acciones: pasa el turno.`, true);
   if (!a.fase && !esSuTurno(att) && !magiaLibre(att, MOV[a.mi])) return avisoTurno(att);
@@ -20932,6 +20936,7 @@ function miniStats(c) {
 function pmDe(t) { const p = t && t.f && t.f.pf; return p && p.pm && +p.pm.max ? { max: +p.pm.max, q: Math.max(0, p.pm.max - (+p.pm.gasto || 0)) } : null; }
 function barraMagia(t) { const v = pmDe(t); return v ? `<span class="barra-pm" title="PM ${v.q}/${v.max}"><i style="width:${Math.min(100, v.q / v.max * 100)}%"></i></span>` : ""; }
 let costePM = () => 0;          // lo define la automatización de las hojas
+let esConjuro = () => false;    // ídem: conjuros y aptitudes de la hoja (las armas no)
 function barraPS(a, m) {
   const pct = m ? Math.max(0, Math.min(100, Math.round(a / m * 100))) : 0, col = colorVida(pct);
   return `<span class="tk-barra"><i style="width:${pct}%;background:${col}"></i></span>`;
@@ -21007,6 +21012,7 @@ function motivoNoUsable(att, i) {
   if (att.vida <= 0) return "Está debilitado";
   if (prioEnEspera(att, m)) return "Prioridad en espera: 1 uso cada 3 turnos";
   if (bromEnEspera(att, m)) return "Inhabilitado por Bromista (3 turnos)";
+  if (conjuroRepetido(att, m)) return "Conjuro ya usado este turno";
   if (cuentaAcciones(att) && att.atacado && !usoLibre(att, m)) return "Ya ha atacado este turno";
   if (cuentaAcciones(att) && !accQuedan(att) && !gastaMagia(att, m)) return "No quedan acciones";
   if (enCombate() && att.id === estado.turnoId && att.noActua) return "No puede actuar este turno";
@@ -21733,7 +21739,7 @@ $("btnReiniciar").onclick = async () => {                      // vuelve al esta
     t.ini = null; delete t.iniPend; delete t.bonusKO; delete t.bonusKOPuesto; t.movido = false;
   });
   estado.fotoTurnos = [];
-  estado.turnoId = null; estado.actuadosRondaInicializados = false; estado.tokens.forEach(t => { delete t.eco; delete t.regresionUsada; delete t.momentoR; delete t.relojParado; delete t.vestigio; delete t.inicioPos; delete t.reinicioUsado; delete t.oportunidad; delete t.fintaR; delete t.desprevenido; delete estado.fotoTurnos; delete t.teleUsado; delete t.actuadoRonda; delete t.rondaCambio; delete t.cdPrio; delete t.cdBrom; delete t.yaUso; delete t.turnosFuera; }); delete estado.turnoBloqueadoId; estado.ronda = 0; estado.ultimoMov = null; limpiarEfectosCombate();
+  estado.turnoId = null; estado.actuadosRondaInicializados = false; estado.tokens.forEach(t => { delete t.eco; delete t.regresionUsada; delete t.momentoR; delete t.relojParado; delete t.vestigio; delete t.inicioPos; delete t.reinicioUsado; delete t.conjurosTurno; delete t.oportunidad; delete t.fintaR; delete t.desprevenido; delete estado.fotoTurnos; delete t.teleUsado; delete t.actuadoRonda; delete t.rondaCambio; delete t.cdPrio; delete t.cdBrom; delete t.yaUso; delete t.turnosFuera; }); delete estado.turnoBloqueadoId; estado.ronda = 0; estado.ultimoMov = null; limpiarEfectosCombate();
   estado.rastreo = false; estado.bajasTurno = []; estado.bajasUltimoTurno = [];
   delete estado.reflejo; delete estado.pantallaLuz; delete estado.canon;
   estado.clima = 0; estado.climaHasta = null; estado.campos = [];      // el clima y los campos también vuelven a empezar
@@ -37126,6 +37132,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 
   // Todos los ataques de una hoja, en el orden en que salen en ella
   costePM = (att, m) => { const a = delUsuario(att, m); return a ? num(a.coste) : 0; };
+  esConjuro = (att, m) => { const a = delUsuario(att, m); return !!a && !a.arma; };
   function ataquesDe(p) {
     const lista = [], visto = new Set();
     const mete = x => { const k = clave(x.n); if (x.n && !visto.has(k)) { visto.add(k); lista.push(x); } };
