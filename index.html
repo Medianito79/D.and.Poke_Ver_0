@@ -11393,7 +11393,7 @@ function infoMov(att, m, objetivo) {        // dado y bono fijo, con +50% por ca
   const golpes = Math.max(m.g, 1), { caras, fijo } = danoDados(att, M, bonoDe(att, m, objetivo));
   return { da: (m.d > 0 || E && E.danoFijo) && HACEN_DANO.includes(m.c), stab: m.d > 0 ? M / m.d : 1, M, golpes, caras, fijo };
 }
-// Mínimo y máximo de daño (sin crítico) con los mismos multiplicadores que resolverBase. Sin objetivo solo cuenta lo propio y el campo.
+// Mínimo, medio y máximo de daño (sin crítico) con los mismos multiplicadores que resolverBase. Sin objetivo solo cuenta lo propio y el campo.
 const apretarDano = (v, max) => max - Math.floor((max - v) / 2);   // la mitad de variación: sube el mínimo, el máximo no cambia
 function rangoDano(att, m, obj) {
   const E = reglaMov(att, m) || {}; if (E.categoria) m = { ...m, ...E.categoria(att, m) };
@@ -11407,13 +11407,13 @@ function rangoDano(att, m, obj) {
     const mt1 = E.tipo ? E.tipo(att, m, t, mt0) : mt0;
     mt = climaNombre() === "turbulencias" && t.tipos.includes("Volador") && mt1 > 1 ? 1 : mt1;
     const ab = HAB_ABSORBE[habDef(t)];
-    if (ab && (ab.tipo === sinTilde(m.el) || m.el2 && ab.tipo === sinTilde(m.el2))) return [0, 0];
+    if (ab && (ab.tipo === sinTilde(m.el) || m.el2 && ab.tipo === sinTilde(m.el2))) return [0, 0, 0];
   }
   const topar = v => obj && E.noMata && v >= t.vida ? Math.max(0, t.vida - 1) : v;
   if (E.danoFijo) {
     if (!obj) return null;
     const v = topar(Math.max(0, Math.min(t.vida, Math.floor(E.danoFijo(att, m, t) * mt * refuerzo))));
-    return [v, v];
+    return [v, v, v];
   }
   let golpes = i.golpes; const gOv = E.golpes ? seguro(() => E.golpes(att, m, [t]), null) : null; if (gOv) golpes = gOv.n;
   if (golpes > 1 && objTiene(att, "dado trucado")) golpes += 2 * objCuenta(att, "dado trucado");
@@ -11432,11 +11432,12 @@ function rangoDano(att, m, obj) {
     let ataque = Math.max(1, fis ? att.bF : att.bE); if (quemaduraResta(att, m)) ataque = Math.floor(ataque / 2);
     const nivel = Math.max(1, Number(att.f.nivel) || 50), stab = att.tipos.includes(m.el) ? (att.f.teraOn && att.f.tera === m.el ? 2 : 1.5) : 1;
     const dentro = Math.floor((2 * nivel / 5 + 2) * m.d * ataque / Math.max(1, fis ? t.bF : t.bE));
-    bases = [0.925, 1].map(azar => Math.max(1, Math.floor((Math.floor(dentro / 50) + 2) * stab * azar)));
+    bases = [0.925, 0.9625, 1].map(azar => Math.max(1, Math.floor((Math.floor(dentro / 50) + 2) * stab * azar)));
   } else {
     let peso = 0; for (let k = 0; k < golpes; k++) peso += (E.pesos && E.pesos[k]) || 1;
     const fijo = E.bonoObjetivo && obj ? danoDados(att, i.M, bonoDe(att, m, t)).fijo : i.fijo;
-    bases = [apretarDano(peso + fijo, peso * i.caras + fijo), peso * i.caras + fijo].map(v => quemaduraResta(att, m) ? Math.floor(v / 2) : v);
+    const tope = peso * i.caras + fijo;
+    bases = [apretarDano(peso + fijo, tope), apretarDano(Math.round(peso * (i.caras + 1) / 2) + fijo, tope), tope].map(v => quemaduraResta(att, m) ? Math.floor(v / 2) : v);
   }
   return bases.map(b => topar(Math.max(0, Math.floor(Math.floor(Math.floor(b * mt * fe) * (1 - red)) * pantalla))));
 }
@@ -11444,7 +11445,7 @@ function rangosZonaHtml(a, m, att) {                     // daño contra cada cr
   if (!att || esInv()) return "";
   return estado.tokens.filter(t => dentroDeArea(a, t)).map(t => {
     const r = rangoDano(att, movVisto(att, m), t);
-    return r ? `<div class="zn-ef">Daño a ${esc(t.nombre)}: <b>${r[0]}–${r[1]}</b></div>` : "";
+    return r ? `<div class="zn-ef">Daño a ${esc(t.nombre)}: <b>${r.join(" / ")}</b></div>` : "";
   }).join("");
 }
 // Lo que se enseña de la precisión: en Dados / CA, el bonificador que se suma al d20; en Pokémon, el porcentaje.
@@ -25328,14 +25329,14 @@ function listarRapido() {                                 // acceso rápido a lo
   const btns = idx.map(i => {
     const m = movVisto(t, MOV[i]), inf = infoMov(t, m), cat = CAT[m.c] || ["est", m.c];
     const dado = inf && inf.da ? `${inf.golpes}d${inf.caras}${inf.fijo ? sg(inf.fijo) : ""}` : "";
-    const limites = dado ? rangoDano(t, m) : null, rango = limites ? `${limites[0]} / ${limites[1]}` : "";
+    const limites = dado ? rangoDano(t, m) : null, rango = limites ? limites.join(" / ") : "";
     const pot = m.d > 0 ? `<span title="Potencia base">Potencia <b>${m.d}</b></span>` : "";
     const prec = m.pc >= 999 ? `<span title="Siempre acierta"><b>No falla</b></span>` : m.pc > 0 ? `<span>Precisión <b>${textoPrec(m, t)}</b></span>` : "";
     const area = m.ar && m.ar !== "1 Enemigo" ? `<span>${esc(m.ar)}</span>` : "";
     const ef = m.e && !sinEfecto(m.e) ? esc(textoEfecto(m, t)) : "";
     const acc = accionesMov(t, i, "rapido"), uso = estadoUso(t, i);
     return `<div class="aq-card${acc.n ? " pend" : ""}${claseTera(t, MOV[i])}${uso.clase}" style="--tp:${COLOR[m.el] || "#666666"}"><button type="button" class="aq" data-i="${i}" title="${esc(m.n)}${ef ? " — " + ef : ""}">
-      <span class="aq-top"><span class="aq-nom">${esc(m.n)}</span>${rango ? `<span class="aq-dado" title="Daño mínimo / máximo con tus bonos y penalizaciones, sin contar el objetivo ni críticos (tirada ${dado})">${rango}</span>` : ""}</span>${uso.html}
+      <span class="aq-top"><span class="aq-nom">${esc(m.n)}</span>${rango ? `<span class="aq-dado" title="Daño mínimo / medio / máximo con tus bonos y penalizaciones, sin contar el objetivo ni críticos (tirada ${dado})">${rango}</span>` : ""}</span>${uso.html}
       <span class="aq-tags">${elsMov(m).map(x => `<span class="aq-tipo" style="--tp:${COLOR[x] || "#666666"}">${esc(x)}</span>`).join("")}<span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}${area}</span>
       ${pot || prec ? `<span class="aq-datos">${pot}${prec}${textoCrit(t, m)}</span>` : ""}${ef ? `<span class="aq-ef">${ef}</span>` : ""}</button>${acc.html}</div>`;
   }).join("");
