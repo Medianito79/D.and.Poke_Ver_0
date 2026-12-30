@@ -22426,7 +22426,7 @@ function aplicarAjustes(redibujar) {
   $("ajLogMax").value = AJ.logMax; $("ajHoraReg").checked = AJ.horaReg !== false;
   document.querySelectorAll("[data-modo-combate]").forEach(b => b.setAttribute("aria-checked", b.dataset.modoCombate === (AJ.modoCombate || "dados") ? "true" : "false"));
   document.body.classList.toggle("sin-barras", AJ.barras === false); document.body.classList.toggle("sin-estados", AJ.estados === false);
-  document.body.classList.toggle("sin-anim", AJ.anim === false); document.body.classList.toggle("sin-tooltips-reg", AJ.horaReg === false);
+  document.body.classList.toggle("sin-anim", AJ.anim === false || matchMedia("(pointer:coarse)").matches);   // en tablet, siempre sin animaciones document.body.classList.toggle("sin-tooltips-reg", AJ.horaReg === false);
   try { localStorage.setItem("tableroAjustes", JSON.stringify(AJ)); } catch (e) {}
   if (redibujar) {
     if (typeof estado !== "undefined" && Array.isArray(estado.tokens)) estado.tokens.forEach(t => typeof recalcular === "function" && recalcular(t));
@@ -41051,6 +41051,7 @@ html body.tablet:not(.modo-controles) #edDBtn{right:calc(var(--riel) + 90px)!imp
 </style>
 <style>/* TABLET · menos decorado a cambio de fluidez (solo pantallas táctiles) */
 body.tactil *,body.tactil *::before,body.tactil *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important;animation-iteration-count:1!important;transition-duration:.01s!important}
+body.tactil :is(#tablero,#panel,#ataques,#cajaIni),body.tactil :is(#tablero,#panel,#ataques,#cajaIni) *,body.tactil :is(#tablero,#panel,#ataques,#cajaIni) *::before,body.tactil :is(#tablero,#panel,#ataques,#cajaIni) *::after{animation:none!important;transition:none!important}
 body.tactil .flota,body.tactil .tera-chispas{display:none!important}
 body.tactil .capa-fx *,body.tactil .capa-crit *{box-shadow:none!important;filter:none!important}
 body.tactil #tablero .estados span,body.tactil #tablero .barra,body.tactil #tablero .barra i{box-shadow:none!important}
