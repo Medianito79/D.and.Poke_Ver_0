@@ -21267,7 +21267,7 @@ function mostrarReloj() {
 }
 
 // Vestigio de Xiara: la casilla en la que empezó su turno anterior
-const vestigioDe = t => t && t.vestigio && t.vestigio.tab === estado.tabAct ? { x: t.vestigio.x, y: t.vestigio.y, anc: t.anc } : null;
+const vestigioDe = t => t && habAct(t) === "vestigio" && t.vestigio && t.vestigio.tab === estado.tabAct ? { x: t.vestigio.x, y: t.vestigio.y, anc: t.anc } : null;
 function volverAlVestigio(t) {
   const v = vestigioDe(t); if (!v || (v.x === t.x && v.y === t.y)) return;
   if (solapa(t, v.x, v.y)) return log(`⏳ El vestigio de ${esc(t.nombre)} está ocupado: no puede volver.`, true);
@@ -23281,6 +23281,7 @@ const IV_TOTAL = 90;   // suma máxima de los 6 IV
 const NAT = EX.nat;
 const NAT_AZAR = Object.keys(NAT).filter(n => n !== "Desatado");   // «Desatado» nunca sale al azar: solo si se elige a mano en la ficha
 const HAB = new Map([...EX.ab, ...ALIADO_HAB].map(([n, d]) => [n.toLowerCase(), d]));
+HAB.set("vestigio", "Deja un vestigio en la casilla donde empezó su turno anterior. Flanquea con él, sus golpes hacen un 25% más a quien esté a 5 pies del vestigio y puede volver a él al rebobinar o esquivar.");
 const OBJ = new Map(EX.ob.map(([n, d]) => [n.toLowerCase(), d]));
 const efectoReal = e => String(e || "").replace(/(?:mas|más|siempre)\s+cr[ií]tico(?:\s+y\b)?/gi, "").split("/").map(x => x.trim()).filter(Boolean).join(" / ");
 MOV.forEach(m => { m.e = efectoReal(m.e); });        // «Más crítico» no es un efecto: la probabilidad de crítico sale de la columna cp
@@ -36687,7 +36688,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     Object.entries({"Acrobacias": [8, 1, 14], "Averiguar intenciones": [29, 1, 0], "Conocimiento de conjuros": [1, 0, 0], "Curar": [1, 0, 0], "Diplomacia": [32, 1, 0], "Disfrazarse": [18, 1, 14], "Engañar": [16, 1, 26], "Escapismo": [16, 1, 6], "Intimidar": [6, 1, 6], "Inutilizar mecanismo": [6, 1, 6], "Juego de manos": [22, 1, 0], "Lingüística": [14, 1, 0], "Nadar": [5, 1, 0], "Percepción": [23, 1, 6], "Saber (dungeons)": [5, 1, 0], "Saber (geografía)": [5, 0, 7], "Saber (historia)": [5, 0, 7], "Saber (ingeniería)": [5, 1, 6], "Saber (local)": [16, 1, 0], "Saber (los planos)": [5, 1, 0], "Saber (naturaleza)": [5, 0, 7], "Saber (nobleza)": [5, 0, 7], "Saber (religión)": [5, 0, 7], "Sigilo": [21, 1, 6], "Supervivencia": [5, 0, 0], "Tasación": [1, 1, 0], "Trato con animales": [5, 0, 0], "Trepar": [1, 1, 0], "Usar objeto mágico": [1, 1, 0], "Volar": [1, 1, 0]}).forEach(([n, [rangos, cl, misc]]) => p.hab[n] && Object.assign(p.hab[n], { rangos, clase: !!cl, misc }));
     if (p.hab.Interpretar) p.hab.Interpretar.esp = "Danza";
     p.armas = [{ n: "Cuchillo", tipo: "cc", acar: "des", atq: 0, dado: "1d8", dmisc: 7, crit: "15-20", mult: "x2", alc: "5", dcar: "" }];
-    p.pm = { max: 280, gasto: 0 }; p.pmFijo = true; p.lanz = { car: "des", nivel: 10 };
+    p.pm = { max: 1000, gasto: 0 }; p.pmFijo = true; p.lanz = { car: "des", nivel: 10 };
     p.dinero.po = 10175; p.aptSort = "1/día: Magic aura"; p.heroe = { act: 0, max: 3 };
     p.rasgosClase = "Sneak attack 8d8\nHidden Blade\nSneak Stab\nBlade Sense\nEvasion\nRogue talents x4\nImproved Uncanny Dodge\nAdvanced talents\nArt of deception\nMaster of disguise\nGlib lie\nNonmagical aura\nSuperficial knowledge\nQuick change\nConcealed thought\nCanny defense\nPrecise strike\nImproved reaction\nParry\nEnhanced mobility\nCombat reflexes\nGrace";
     p.dotes = "Sutileza con las armas, Improved Critical (espada), Accomplished Sneak Attacker, Sap master, Combat Reflexes, Piranha Strike, Quick Draw, Improved Feint, Imprubed iniciative (ya sumada), Opportunist";
@@ -37113,6 +37114,12 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       const r = l.match(/^\s*(\d+)\s*\/\s*d[ií]a\s*:\s*([^(]+)/i);
       if (r && r[2].trim()) mete({ n: r[2].trim(), grupo: "Aptitudes", porDia: num(r[1]), coste: 0 });
     });
+    // Los movimientos de tiempo de Xiara se reparten en tres apartados
+    Object.entries({
+      "Daño": ["aguja del reloj", "eco del pasado", "erosion temporal", "oxido de eras", "arena del tiempo", "paradoja"],
+      "Debuff": ["bucle temporal", "revertir mejoras", "camara lenta", "parar el reloj"],
+      "Rebobinar": ["rebobinar", "salto temporal", "momento robado", "reinicio temporal"]
+    }).forEach(([g, claves]) => lista.forEach(x => { if (claves.includes(clave(x.n))) x.grupo = g; }));
     return lista;
   }
   const delUsuario = (att, m) => att.f && att.f.pf && ataquesDe(att.f.pf).find(x => "pf:" + clave(x.n) === m.ef);
@@ -37253,7 +37260,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const t = buscar(estado.sel), box = $("ataques"), cont = box.querySelector(".aq-lista");
     if (!esPF(t) || !t.f.pf || !cont) return;
     const hoja = ataquesDe(t.f.pf), lista = t.f.mv.filter(Boolean).map(n => hoja.find(x => x.n === n) || { n, grupo: "Añadidos" });
-    const grupos = [...new Set(lista.map(x => x.grupo))];
+    const orden = x => ["Armas", "Daño", "Debuff", "Rebobinar"].indexOf(x) + 1 || 9;
+    const grupos = [...new Set(lista.map(x => x.grupo))].sort((a, b) => orden(a) - orden(b));
     let g = grupoVisto.get(t.id); if (g !== "*" && !grupos.includes(g)) g = "*";
     const de = new Map(lista.map(x => [indiceMov(t, x.n), x.grupo]));
     cont.querySelectorAll(".aq[data-i]").forEach(b => { const c = b.closest(".aq-card"); if (g !== "*" && de.get(+b.dataset.i) !== g && !c.classList.contains("pend")) c.style.display = "none"; });
@@ -37374,7 +37382,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       ["m1", "+3 Reflejos", "Incluido en Reflejos"], ["m2", "Resistencia a siniestro y veneno", "Sus tipos los marca la ficha; el resto, el máster"], ["m3", "+3 ataque con un tipo de arma", "Incluido en las armas"], ["m4", "+3 Voluntad", "Incluido en Voluntad"], ["m5", "Proficiencia percepción, volar y usar objeto mágico", "+6 incluido"]];
     return p;
   }
-  const TRES = [["Jovanni Jost", fichaJovanni, ["Siniestro"], "Francotirador"], ["Polo (PF)", fichaPoloPF, ["Psiquico", "Hada"], "Insonorizar"], ["Corilar (PF)", fichaCorilarPF, ["Agua", "Acero"], "Muro especial"], ["Xiara", fichaXiara, ["Fantasma", "Tiempo"], ""]];
+  const TRES = [["Jovanni Jost", fichaJovanni, ["Siniestro"], "Francotirador"], ["Polo (PF)", fichaPoloPF, ["Psiquico", "Hada"], "Insonorizar"], ["Corilar (PF)", fichaCorilarPF, ["Agua", "Acero"], "Muro especial"], ["Xiara", fichaXiara, ["Fantasma", "Tiempo"], "Vestigio"]];
   // Reparación (una sola vez) de partidas en las que las fichas quedaron cruzadas
   let reparar = false; try { reparar = !localStorage.getItem("pfReparadoV1"); } catch (e) {}
   if (reparar) try { localStorage.setItem("copiaAntesDeReparar", JSON.stringify({ partida: localStorage.getItem("tableroCoso"), creaciones: localStorage.getItem("tableroCreaciones") })); } catch (e) {}
@@ -37399,6 +37407,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       crear(hacer(), n, "tipoCrear");
       Object.assign(CREA.ent[CREA.ent.length - 1], { propia: true, t: tipos, h: [h, h, h] });
     });
+    CREA.ent.forEach(c => { if (c.propia && c.n === "Xiara") [c.pf, c.ficha && c.ficha.pf].forEach(p => { if (p && !p.pmMil) { p.pmMil = true; p.pm = { max: 1000, gasto: 0 }; p.pmFijo = true; } }); });
+    CREA.ent.forEach(c => { if (c.propia && c.n === "Xiara" && !(c.h || []).some(Boolean)) c.h = ["Vestigio", "Vestigio", "Vestigio"]; });
     CREA.ent.forEach(c => { const a = c.propia && CRIT.find(x => x.g === "Aliado" && x.n === STATS_PF[c.n]); if (a) c.s = a.s.slice(); });
     registrarCreaciones(CREA); estado.creaciones = CREA; guardarCreaciones(); listarCrit(); listarCaja();
   }
@@ -37539,7 +37549,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   };
 
   // Sneak attack, Sap master y las demás pasivas se aplican solas; Power Attack es una opción del ataque
-  const HAB_PF = { "Jovanni Jost": "Francotirador", "Polo (PF)": "Insonorizar", "Corilar (PF)": "Muro especial" };
+  const HAB_PF = { "Jovanni Jost": "Francotirador", "Polo (PF)": "Insonorizar", "Corilar (PF)": "Muro especial", "Xiara": "Vestigio" };
   const NO_SON_HAB = /^(sap master|power attack)$/i;
   Object.assign(PASIVAS, {
     "Jovanni Jost": ["sap master"], "Jovanni": ["sap master"], "Xiara": ["sap master"],
@@ -37634,6 +37644,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       const x = p.conjuros[1];
       x.lista = [x.lista, "Reinicio temporal (120)"].filter(Boolean).join("\n");
     }
+    if (c && c.n === "Xiara" && !p.pmMil) { p.pmMil = true; p.pm = { max: 1000, gasto: 0 }; p.pmFijo = true; }
+    if (c && c.n === "Xiara" && !p.vestigioHab) { p.vestigioHab = true; t.f.hab = "Vestigio"; }
     if (c && (c.propia || c.g === "Aliado")) {
       if (c.n === "Jovanni Jost" || c.n === "Jovanni") { p.sneak = true; p.armas = p.armas.filter(w => w.n !== "Sneak attack"); if (p.pactos) p.pactos[0][2] = "Se suma solo a tus ataques si flanqueas, eres invisible o el objetivo está indefenso (+6d6)"; }
       if (HAB_PF[c.n] && (!t.f.hab || NO_SON_HAB.test(t.f.hab))) t.f.hab = HAB_PF[c.n];
