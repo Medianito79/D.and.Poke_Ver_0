@@ -10499,6 +10499,9 @@ MOV_YOKAI_DATA.push(
 );
 MOV_YOKAI_DATA.forEach(m => { if (m.n === "Puño") { m.n = "Empuje"; m.e = "Empuja 15 pies a los golpeados, alejándolos del usuario."; } });
 const CRIT = D.crit.concat(YOKAI_DATA, ALIADO_DATA, GENERICO_DATA), MOV_POKEMON = D.mov, MOV = D.mov.concat(MOV_YOKAI_DATA, MOV_ALIADO_DATA), TIPOS = D.tipos, CLIMAS = D.climas;
+TIPOS.Tiempo = { Roca: 2, Acero: 2, Planta: 2, Dragon: 0.5, Psiquico: 0.5 };   // tipo Tiempo · cuánto daño HACE a cada tipo (lo no indicado es x1)
+// Debajo: cuánto daño RECIBE de cada tipo de ataque
+Object.entries({ Dragon: 2, Psiquico: 2, Roca: 0.5, Acero: 0.5, Planta: 0.5, Tiempo: 0.5 }).forEach(([a, x]) => { if (TIPOS[a]) TIPOS[a].Tiempo = x; });
 const DP_ROGUE_LEVEL_EVOLUTION_DATA = `
 1,2,16;2,3,32;4,5,16;5,6,36;7,8,16;8,9,36;10,11,7;11,12,10;13,14,7;14,15,10;16,17,18;17,18,36;19,20,20;21,22,20;23,24,22;27,28,22;29,30,16;32,33,16
 41,42,22;43,44,21;46,47,24;48,49,31;50,51,26;52,53,28;54,55,33;56,57,28;60,61,25;63,64,16;66,67,28;69,70,21;72,73,30;74,75,25;77,78,40;79,80,37;81,82,30;84,85,31
@@ -11073,6 +11076,7 @@ const COLOR = {
   Viento:       "#00c9a7",
   Luz:          "#fff27a",
   Purificacion: "#d9189a",
+  Tiempo:       "#b8922e",
 };
 //#endregion
 
@@ -13508,7 +13512,7 @@ const ESP_ALIADO = {
   "Purificacion": { duracion: 1 },
   "Cambiar tipo": { uso: att => {
     const tipos = ["Nada", ...Object.keys(TIPOS).filter(t => t !== "Nada")];
-    const opcion = prompt(`Elige el tipo secundario de ${att.nombre}:\n${tipos.map((t, i) => `${i + 1}. ${t}`).join("\n")}`);
+    const opcion = prompt(`Elige el tipo secundario de ${att.nombre}:\n${tipos.map((t, i) => `${i + 1}. ${t === "Tiempo" && (esInv() || ES_VISTA_JUG) ? "■■■" : t}`).join("\n")}`);
     const tipo = tipos[Number(opcion) - 1];
     if (!tipo) return log(`${esc(att.nombre)} no cambia de tipo: no se eligió una opción válida.`, true);
     att.tipos = [att.tipos[0] || "Normal", ...(tipo === "Nada" ? [] : [tipo])];
@@ -17092,11 +17096,13 @@ function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = n
       if (!silencio) reaccionar(id, 1, false, absorbido);
     }
   }
+  if (!forzarDebilitamiento && n > 0 && origenId != null && origenId !== t.id && CRIT[t.ci] && CRIT[t.ci].n === "Xiara" && Math.random() < 0.2) { n = 0; relojAtras(); log(`👁️ ${esc(t.nombre)} ya lo había visto venir y esquiva el daño (Reflejos del futuro).`, true); volverAlVestigio(t); }
   t.vida = Math.max(0, Math.min(t.vidaMax, t.vida - n));
   if (!silencio && n !== 0) reaccionar(id, 1, false, Math.abs(n), n < 0);
   if (!silencio && !(absorbido && n === 0)) log(`${esc(t.nombre)} ${n >= 0 ? "recibe " + n + " de daño" : "recupera " + (-n)} (${t.vida}/${t.vidaMax}).` + det([`Vida: ${antes} → ${t.vida}/${t.vidaMax}`]), true);
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && espT(t, "aguante") && (t.spAguante || 0) < 3) { t.spAguante = (t.spAguante || 0) + 1; t.vida = 1; log(`✨ ${esc(t.nombre)} usa Resistencia legendaria (${t.spAguante}/3).`, true); }
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && (conHab(t, "robot") || habAct(t) === "robustez") && !t.habUsada) { t.habUsada = true; t.vida = 1; log(`🔰 ${esc(t.nombre)} (${esc(habAct(t) === "robustez" ? habNombre(t) : "Robot")}) sobrevive con 1 de vida.`, true); }
+  if (!forzarDebilitamiento && t.vida === 0 && n > 0 && !t.regresionUsada && t.eco && CRIT[t.ci] && CRIT[t.ci].n === "Xiara") { t.regresionUsada = true; relojAtras(); t.vida = Math.max(1, t.eco[0].vida); log(`⏪ ${esc(t.nombre)} usa <b>Regresión</b>: rebobina y vuelve a tener ${t.vida} PS.`, true); volverAlVestigio(t); }
   if (t.vida === 0 && n > 0 && t.rgVidas > 0) dpRogueNuevaFase(t);
   if (t.vida === 0 && n > 0 && t.rgTesoro && estado.dpGame) { estado.dpGame.monedas = (estado.dpGame.monedas || 0) + 2 * t.rgTesoro; log(`🪙 Recuperas ${2 * t.rgTesoro} monedas.`, true); delete t.rgTesoro; }
   if (t.vida === 0 && n > 0 && t.rgIlusion) { delete t.rgIlusion; log("🎭 ¡Era una ilusión!", true); estado.tokens.filter(o => o.dpGameId === t.dpGameId && !o.dpCpu && o.vida > 0 && dpRogueDist(t, o) <= 1).forEach(o => perderVida(o, Math.ceil(o.vidaMax * 0.15), "la ilusión")); }
@@ -21248,6 +21254,25 @@ const distPies = (a, b) => {                      // diagonal = 2 casillas (10 p
   const eje = (p, n, q, m) => (p < q + m && q < p + n) ? 0 : Math.max(q - (p + n), p - (q + m)) + 1;
   return (eje(a.x, a.anc, b.x, b.anc) + eje(a.y, a.anc, b.y, b.anc)) * 5;
 };
+// Reloj que retrocede. Se anota en la partida para que también lo vean los demás jugadores.
+const relojAtras = () => { estado.relojFx = (estado.relojFx || 0) + 1; };
+function mostrarReloj() {
+  const d = document.createElement("div"); d.popover = "manual";
+  d.style.cssText = "position:fixed;inset:0;margin:auto;border:0;padding:0;background:transparent;overflow:visible;pointer-events:none;width:min(60vmin,340px);height:min(60vmin,340px)";
+  const marcas = Array.from({ length: 12 }, (_, i) => `<path d="M0-82v${i % 3 ? 7 : 14}" transform="rotate(${i * 30})"/>`).join("");
+  d.innerHTML = `<svg viewBox="-100 -100 200 200" width="100%" height="100%" fill="none" stroke="${COLOR.Tiempo}" stroke-linecap="round"><circle r="92" stroke-width="6" fill="#111c"/><g stroke-width="4">${marcas}</g><path class="horas" d="M0 0V-45" stroke-width="8"/><path class="minutos" d="M0 0V-70" stroke-width="4"/><circle r="5" fill="${COLOR.Tiempo}"/></svg>`;
+  document.body.appendChild(d); d.showPopover?.();
+  [["horas", -360], ["minutos", -1440]].forEach(([c, g]) => d.querySelector("." + c).animate([{ transform: "rotate(0deg)" }, { transform: `rotate(${g}deg)` }], { duration: 1700, easing: "ease-in-out", fill: "forwards" }));
+  d.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, offset: 0.15 }, { opacity: 1, scale: 1, offset: 0.8 }, { opacity: 0, scale: 1.15 }], { duration: 1900 }).onfinish = () => d.remove();
+}
+
+// Vestigio de Xiara: la casilla en la que empezó su turno anterior
+const vestigioDe = t => t && t.vestigio && t.vestigio.tab === estado.tabAct ? { x: t.vestigio.x, y: t.vestigio.y, anc: t.anc } : null;
+function volverAlVestigio(t) {
+  const v = vestigioDe(t); if (!v || (v.x === t.x && v.y === t.y)) return;
+  if (solapa(t, v.x, v.y)) return log(`⏳ El vestigio de ${esc(t.nombre)} está ocupado: no puede volver.`, true);
+  t.x = v.x; t.y = v.y; relojAtras(); log(`⏳ ${esc(t.nombre)} vuelve a la posición de su vestigio.`, true);
+}
 // Los ataques de 5 pies llegan a las 8 casillas de alrededor: para ellos, la diagonal pegada cuenta como 5 pies.
 const diagonalPegada = (a, b) => (b.x + (b.anc || 1) === a.x || b.x === a.x + a.anc) && (b.y + (b.anc || 1) === a.y || b.y === a.y + a.anc);
 const pegadoPara = (att, m, t) => distPies(att, t) <= 5 || ((m.a1 || 0) <= 5 && diagonalPegada(att, t));   // sin cobertura de la hierba
@@ -21684,7 +21709,7 @@ $("btnReiniciar").onclick = async () => {                      // vuelve al esta
     delete t.danoVenganza; if (t.est) delete t.est.venganza;
     t.ini = null; delete t.iniPend; delete t.bonusKO; delete t.bonusKOPuesto; t.movido = false;
   });
-  estado.turnoId = null; estado.actuadosRondaInicializados = false; estado.tokens.forEach(t => { delete t.teleUsado; delete t.actuadoRonda; delete t.rondaCambio; delete t.cdPrio; delete t.cdBrom; delete t.yaUso; delete t.turnosFuera; }); delete estado.turnoBloqueadoId; estado.ronda = 0; estado.ultimoMov = null; limpiarEfectosCombate();
+  estado.turnoId = null; estado.actuadosRondaInicializados = false; estado.tokens.forEach(t => { delete t.eco; delete t.regresionUsada; delete t.momentoR; delete t.relojParado; delete t.vestigio; delete t.inicioPos; delete t.reinicioUsado; delete estado.fotoTurnos; delete t.teleUsado; delete t.actuadoRonda; delete t.rondaCambio; delete t.cdPrio; delete t.cdBrom; delete t.yaUso; delete t.turnosFuera; }); delete estado.turnoBloqueadoId; estado.ronda = 0; estado.ultimoMov = null; limpiarEfectosCombate();
   estado.rastreo = false; estado.bajasTurno = []; estado.bajasUltimoTurno = [];
   delete estado.reflejo; delete estado.pantallaLuz; delete estado.canon;
   estado.clima = 0; estado.climaHasta = null; estado.campos = [];      // el clima y los campos también vuelven a empezar
@@ -27691,6 +27716,39 @@ const hayOtraPestana = (() => { try { return Object.keys(localStorage).some(k =>
 const latirPestana = () => { try { localStorage.setItem(PEST_ID, Date.now()); } catch (e) {} };
 // Pestaña «vista de jugador» (#vista): enseña lo que ve un jugador. Solo mira: nunca guarda ni se cuenta como pestaña de Máster.
 const ES_VISTA_JUG = location.hash.startsWith("#vista");
+
+// Tipo secreto: en las pantallas de jugador, el nombre «Tiempo» se cambia por una barra de su color (el master lo sigue leyendo).
+{
+  const RE = /(?<=(?:tipo|Tera|Teratipo|elemento|Tipos:|[\/+])\s)Tiempo(?!\p{L})|(?<!\p{L})Tiempo(?=\s[\/+])|^\s*Tiempo(?=\s*$|\s·)/u;
+  const oculta = () => esInv() || ES_VISTA_JUG;
+  const barra = () => {
+    const b = document.createElement("i");
+    b.setAttribute("role", "img"); b.setAttribute("aria-label", "tipo oculto");
+    b.style.cssText = `display:inline-block;width:2.6em;height:.7em;border-radius:9px;background:${COLOR.Tiempo}`;
+    return b;
+  };
+  const texto = n => {
+    const p = n.parentElement, partes = n.data.split(RE);
+    if (partes.length < 2 || !p || p.closest("script,style,textarea,[contenteditable]")) return;
+    if (p.tagName === "OPTION") {                       // una lista no admite la barra: se conserva su valor
+      p.setAttribute("value", p.value); p.style.color = COLOR.Tiempo; n.data = partes.join("■■■");
+    } else n.replaceWith(...partes.flatMap((x, i) => i ? [barra(), x] : [x]));
+  };
+  const titulo = e => { if (RE.test(e.title || "")) e.title = e.title.split(RE).join("■"); };
+  const tapar = n => {
+    if (n.nodeType === 3) return texto(n);
+    if (n.nodeType !== 1) return;
+    const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), lista = [];
+    while (w.nextNode()) lista.push(w.currentNode);
+    lista.forEach(texto);
+    [n, ...n.querySelectorAll("[title]")].forEach(titulo);
+  };
+  new MutationObserver(cambios => {
+    if (!oculta()) return;
+    cambios.forEach(m => m.type === "childList" ? m.addedNodes.forEach(tapar) : tapar(m.target));
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["title"] });
+  setTimeout(() => oculta() && tapar(document.body));
+}
 if (ES_VISTA_JUG) window.aplicandoPestana = true;
 if (!ES_VISTA_JUG) { latirPestana(); setInterval(latirPestana, 5000); }
 addEventListener("pagehide", () => { try { localStorage.removeItem(PEST_ID); } catch (e) {} });
@@ -36617,6 +36675,26 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     dotes: "", rasgos: "", rasgosClase: "", heroe: { act: 0, max: 3 }, historia: "", notas: ""
   });
 
+  function fichaXiara() {                                // «Xiara.xlsx»
+    const p = nueva();
+    Object.assign(p, { alineamiento: "Neutral", raza: "Humana?", altura: "1,60 m", idiomas: "Común, Jovanni Jost", px: 71000, crec: "Rápido",
+      iniMisc: 6, pg: 82, armadura: "Camisa de mithral (fallo arcano 10%)", sneak: true, sneakDado: "8d8" });
+    p.clases = [{ n: "Pícaro", nivel: 10, dg: 8, rangos: 8, bab: "0.75", fort: "mala", ref: "buena", vol: "mala" }];
+    [7, 20, 16, 12, 7, 20].forEach((v, i) => p.car[CAR[i][0]].base = v);
+    p.car.int.mejora = 4; p.salv.ref.misc = 2;
+    Object.assign(p.ca, { armad: 4, maxDes: 6, fallo: 10 });
+    p.mov = { ...p.mov, base: 30, volar: 60, nadar: 15, trepar: 10 };
+    Object.entries({"Acrobacias": [8, 1, 14], "Averiguar intenciones": [29, 1, 0], "Conocimiento de conjuros": [1, 0, 0], "Curar": [1, 0, 0], "Diplomacia": [32, 1, 0], "Disfrazarse": [18, 1, 14], "Engañar": [16, 1, 26], "Escapismo": [16, 1, 6], "Intimidar": [6, 1, 6], "Inutilizar mecanismo": [6, 1, 6], "Juego de manos": [22, 1, 0], "Lingüística": [14, 1, 0], "Nadar": [5, 1, 0], "Percepción": [23, 1, 6], "Saber (dungeons)": [5, 1, 0], "Saber (geografía)": [5, 0, 7], "Saber (historia)": [5, 0, 7], "Saber (ingeniería)": [5, 1, 6], "Saber (local)": [16, 1, 0], "Saber (los planos)": [5, 1, 0], "Saber (naturaleza)": [5, 0, 7], "Saber (nobleza)": [5, 0, 7], "Saber (religión)": [5, 0, 7], "Sigilo": [21, 1, 6], "Supervivencia": [5, 0, 0], "Tasación": [1, 1, 0], "Trato con animales": [5, 0, 0], "Trepar": [1, 1, 0], "Usar objeto mágico": [1, 1, 0], "Volar": [1, 1, 0]}).forEach(([n, [rangos, cl, misc]]) => p.hab[n] && Object.assign(p.hab[n], { rangos, clase: !!cl, misc }));
+    if (p.hab.Interpretar) p.hab.Interpretar.esp = "Danza";
+    p.armas = [{ n: "Cuchillo", tipo: "cc", acar: "des", atq: 0, dado: "1d8", dmisc: 7, crit: "15-20", mult: "x2", alc: "5", dcar: "" }];
+    p.pm = { max: 280, gasto: 0 }; p.pmFijo = true; p.lanz = { car: "des", nivel: 10 };
+    p.dinero.po = 10175; p.aptSort = "1/día: Magic aura"; p.heroe = { act: 0, max: 3 };
+    p.rasgosClase = "Sneak attack 8d8\nHidden Blade\nSneak Stab\nBlade Sense\nEvasion\nRogue talents x4\nImproved Uncanny Dodge\nAdvanced talents\nArt of deception\nMaster of disguise\nGlib lie\nNonmagical aura\nSuperficial knowledge\nQuick change\nConcealed thought\nCanny defense\nPrecise strike\nImproved reaction\nParry\nEnhanced mobility\nCombat reflexes\nGrace";
+    p.dotes = "Sutileza con las armas, Improved Critical (espada), Accomplished Sneak Attacker, Sap master, Combat Reflexes, Piranha Strike, Quick Draw, Improved Feint, Imprubed iniciative (ya sumada), Opportunist";
+    p.equipo = "Soap, tent small, Bedroll, Map, ROPE, Coffe desert x2, bread x10, raciones x20, Escorpión, Pistola de hielo (8/10), Periodico (con el autografo de la Muerte, Sadnae y Yukari), Medalla yokai de Kappandante, Whisper, Komasan, Yukari, Jibanyan, Noko, Cantonio x3, Saque Oni, gel H&S, Whisper, Ultraballs x4, Periscopio, Cadaver de zombi, Lejía, Piedras x7, Bragas sayori, Libro de pitagoras, granadas x4";
+    return p;
+  }
+
   function ejemplo() {                                   // la hoja «Polo.xlsx»
     const p = nueva();
     Object.assign(p, { alineamiento: "Caótico neutral", raza: "Waifu", deidad: "Agnes Tachyon", altura: "1,70 m", idiomas: "Común, sylan", px: 40500, crec: "Rápido",
@@ -37072,6 +37150,11 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       post: golpea ? (att, m2, res) => {
         const hecho = (res.golpeados || []).reduce((n, t) => n + Math.max(0, ((att.vidaAntes || {})[t.id] ?? t.vida) - t.vida), 0);
         if (k === "robar vida" && hecho) curarVida(att, Math.ceil(hecho / 2), m.n);
+        if (k === "oxido de eras") cambia(m, res.golpeados || [], [2], -1);
+        if (k === "arena del tiempo") cambia(m, res.golpeados || [], [5], -1);
+        const v = vestigioDe(att);
+        if (v) (res.golpeados || []).forEach(t => { const d = ((att.vidaAntes || {})[t.id] ?? t.vida) - t.vida; if (d > 0 && distPies(v, t) <= 5) perderVida(t, Math.ceil(d / 4), "Eco del vestigio", att.id); });
+        if (k === "paradoja") { if (v) { delete att.vestigio; log("⏳ El vestigio absorbe la paradoja y se desvanece.", true); } else perderVida(att, Math.ceil(att.vidaMax / 10), m.n); }
         if (att.electrico) { delete att.electrico; if (hecho) perderVida(att, Math.ceil(hecho / 2), "Eléctrico"); }
       } : undefined,
       pre: att => {
@@ -37291,7 +37374,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       ["m1", "+3 Reflejos", "Incluido en Reflejos"], ["m2", "Resistencia a siniestro y veneno", "Sus tipos los marca la ficha; el resto, el máster"], ["m3", "+3 ataque con un tipo de arma", "Incluido en las armas"], ["m4", "+3 Voluntad", "Incluido en Voluntad"], ["m5", "Proficiencia percepción, volar y usar objeto mágico", "+6 incluido"]];
     return p;
   }
-  const TRES = [["Jovanni Jost", fichaJovanni, ["Siniestro"], "Francotirador"], ["Polo (PF)", fichaPoloPF, ["Psiquico", "Hada"], "Insonorizar"], ["Corilar (PF)", fichaCorilarPF, ["Agua", "Acero"], "Muro especial"]];
+  const TRES = [["Jovanni Jost", fichaJovanni, ["Siniestro"], "Francotirador"], ["Polo (PF)", fichaPoloPF, ["Psiquico", "Hada"], "Insonorizar"], ["Corilar (PF)", fichaCorilarPF, ["Agua", "Acero"], "Muro especial"], ["Xiara", fichaXiara, ["Fantasma", "Tiempo"], ""]];
   // Reparación (una sola vez) de partidas en las que las fichas quedaron cruzadas
   let reparar = false; try { reparar = !localStorage.getItem("pfReparadoV1"); } catch (e) {}
   if (reparar) try { localStorage.setItem("copiaAntesDeReparar", JSON.stringify({ partida: localStorage.getItem("tableroCoso"), creaciones: localStorage.getItem("tableroCreaciones") })); } catch (e) {}
@@ -37321,7 +37404,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   }
   function ponerTresFichas() {                           // una sola vez: los tres tokens al tablero
     try { if (!CREA || location.hash || localStorage.getItem("pfTresFichas")) return; } catch (e) { return; }
-    TRES.forEach(([n]) => { const ci = CRIT.findIndex(c => c.propia && c.n === n); if (ci >= 0) crearToken(ci, estado.equipos[0].id); });
+    TRES.slice(0, 3).forEach(([n]) => { const ci = CRIT.findIndex(c => c.propia && c.n === n); if (ci >= 0) crearToken(ci, estado.equipos[0].id); });
     guardar(); try { localStorage.setItem("pfTresFichas", "1"); } catch (e) {}
   }
   /* #endregion */
@@ -37331,6 +37414,93 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   CONJUROS["controlar"] = E("Psiquico", "1 Enemigo", 30, "Controlas al enemigo en su próximo turno.", (a, m, o) => {
     const t = rival(a, o); if (!t) return; t.control = { eq: a.bando };
     log(`🧠 ${esc(a.nombre)} controlará a ${esc(t.nombre)} en su próximo turno.`, true); }, { pc: 90, o: "Magi" });
+  // Xiara rebobina el tiempo: se guarda cómo estaba cada uno al empezar esta ronda y la anterior (t.eco)
+  Object.assign(CONJUROS, {
+    "rebobinar": E("Tiempo", "1 Aliado", 30, "Un aliado (o Xiara) recupera los PS perdidos y se quita los estados sufridos desde que empezó la ronda anterior. Si es Xiara, vuelve a su vestigio.", (a, m, o) => {
+      const t = amigo(a, o) || a, antes = t.eco && t.eco[0]; if (!antes) return log("Aún no hay nada que rebobinar.", true);
+      Object.keys(t.est || {}).forEach(k => { if (!antes.est[k] && k !== "protegido" && k !== "invisible") delete t.est[k]; });
+      if (antes.vida > t.vida) curarVida(t, antes.vida - t.vida, m.n);
+      recalcular(t); relojAtras(); log(`⏪ ${esc(t.nombre)} vuelve a como estaba hace un momento.`, true);
+      if (t === a) volverAlVestigio(a); }),
+    "eco del pasado": D("Tiempo", "ESP", 80, "1 Enemigo", 30, "Repite de golpe las heridas que el enemigo ya sufrió.", { o: "Magi" }),
+    "erosion temporal": D("Tiempo", "ESP", 65, "Area", 30, "Envejece todo lo que hay en el área.", { a2: 5, o: "Magi" }),
+    "bucle temporal": E("Tiempo", "1 Enemigo", 30, "Atrapa al enemigo en un bucle: pierde su turno.", (a, m, o) => estadoA(a, [rival(a, o)], "amedrentado"), { pc: 70, o: "Magi" }),
+    "revertir mejoras": E("Tiempo", "1 Enemigo", 30, "Devuelve al enemigo a como era antes de mejorarse.", (a, m, o) => {
+      const t = rival(a, o); if (!t) return;
+      t.f.mej = t.f.mej.map((v, i) => i && v > 0 ? 0 : v);
+      t.temporales = (t.temporales || []).filter(x => !Object.values(x.dif).some(d => d > 0));
+      recalcular(t); relojAtras(); log(`⏪ ${esc(t.nombre)} pierde sus mejoras.`, true); }),
+    "momento robado": E("Tiempo", "Usuario", 0, "Rebobina su propio turno: gana uno adicional (1 vez por ronda).", a => {
+      if (a.momentoR === (estado.ronda || 1)) return log("Momento robado ya se ha usado esta ronda.", true);
+      a.momentoR = estado.ronda || 1; a.zawardoTurnoExtra = true; relojAtras(); log(`⏱️ ${esc(a.nombre)} gana un turno adicional.`, true); })
+  });
+  Object.assign(CONJUROS, {
+    "aguja del reloj": D("Tiempo", "FIS", 60, "1 Enemigo", 5, "Alto índice de golpe crítico.", { o: "CA", cp: 15, cd: 2 }),
+    "oxido de eras": D("Tiempo", "ESP", 70, "1 Enemigo", 30, "Baja la Defensa del objetivo (3 turnos).", { o: "Magi" }),
+    "arena del tiempo": D("Tiempo", "ESP", 55, "Area", 30, "Daña en área y baja la Velocidad (3 turnos).", { a2: 5, o: "Magi" }),
+    "paradoja": D("Tiempo", "ESP", 120, "1 Enemigo", 30, "Golpe brutal: cuesta un 10% de PS, salvo que su vestigio lo absorba.", { pc: 80, o: "Magi" }),
+    "camara lenta": E("Tiempo", "Contringantes", 30, "Enemigos a 30 pies: -Velocidad (3 turnos).", (a, m, o) => cambia(m, o.filter(t => distPies(a, t) <= m.a1 || (vestigioDe(a) && distPies(vestigioDe(a), t) <= m.a1)), [5], -1)),
+    "parar el reloj": E("Tiempo", "Contringantes", 30, "Hasta 3 enemigos a 30 pies pierden su turno (1 vez por combate).", (a, m, o) => {
+      if (a.relojParado) return log("Parar el reloj ya se ha usado en este combate.", true);
+      a.relojParado = true; estadoA(a, o.filter(t => t.vida > 0 && (distPies(a, t) <= m.a1 || (vestigioDe(a) && distPies(vestigioDe(a), t) <= m.a1))).slice(0, 3), "amedrentado"); }),
+    "salto temporal": E("Tiempo", "Usuario", 0, "Vuelve a la casilla de su vestigio.", a => volverAlVestigio(a))
+  });
+  CONJUROS["reinicio temporal"] = E("Tiempo", "Usuario", 0, "Todo el combate vuelve a como estaba al empezar el turno anterior: PS, estados, mejoras, escudos y posiciones (1 vez por combate).", a => {
+    if (a.reinicioUsado) return log("Reinicio temporal ya se ha usado en este combate.", true);
+    const foto = estado.fotoTurnos && estado.fotoTurnos[0]; if (!foto) return log("Aún no hay un turno al que volver.", true);
+    a.reinicioUsado = true;
+    foto.fichas.forEach(g => {
+      const t = buscar(g.id); if (!t) return;
+      const c = JSON.parse(JSON.stringify(g));
+      Object.assign(t, { x: c.x, y: c.y, vida: Math.min(c.vida, t.vidaMax), est: c.est, temporales: c.temporales, capas: c.capas });
+      t.f.mej = c.mej; recalcular(t);
+    });
+    relojAtras(); log(`⏪ <b>${esc(a.nombre)}</b> usa Reinicio temporal: todo vuelve al turno anterior.`, true); });
+  const completarTurnoVestigio = completarTurno;
+  completarTurno = function (q) {
+    if (q && q.inicioPos) q.vestigio = q.inicioPos;
+    return completarTurnoVestigio.apply(this, arguments);
+  };
+  let relojVisto = null;
+  const dibujarVestigio = dibujar;
+  dibujar = function () {
+    const res = dibujarVestigio.apply(this, arguments);
+    const n = estado.relojFx || 0;
+    if (relojVisto !== null && n > relojVisto) mostrarReloj();
+    relojVisto = n;
+    estado.tokens.forEach(t => {
+      const v = vestigioDe(t); if (!v || t.vida <= 0 || (t.oculto && esInv())) return;
+      const d = document.createElement("div"), w = v.anc * CASILLA;
+      d.textContent = "⏳"; d.title = `Vestigio de ${t.nombre}`;
+      d.style.cssText = `position:absolute;left:${v.x * CASILLA}px;top:${v.y * CASILLA}px;width:${w}px;height:${w}px;box-sizing:border-box;border:2px dashed ${COLOR.Tiempo};border-radius:50%;background:${COLOR.Tiempo}44;display:grid;place-items:center;opacity:.6;pointer-events:none`;
+      tablero.appendChild(d);
+    });
+    return res;
+  };
+  const inicioTurnoEco = inicioTurno;
+  inicioTurno = function (t) {
+    const r = estado.ronda || 1, primeras = [];
+    let fotos = estado.fotoTurnos || [];
+    if (fotos.length && fotos[fotos.length - 1].r > r) { fotos = []; estado.tokens.forEach(o => delete o.reinicioUsado); }
+    estado.fotoTurnos = [...fotos, { r, fichas: JSON.parse(JSON.stringify(estado.tokens.map(o => ({ id: o.id, x: o.x, y: o.y, vida: o.vida, est: o.est || {}, mej: o.f.mej, temporales: o.temporales || [], capas: o.capas || [] })))) }].slice(-2);
+    vivos().forEach(o => {
+      if (o.eco && o.eco[o.eco.length - 1].r > r) { delete o.eco; delete o.regresionUsada; delete o.momentoR; delete o.relojParado; delete o.vestigio; }   // combate nuevo
+      const nuevo = !o.eco;
+      o.eco ||= [];
+      if (nuevo || o.eco[o.eco.length - 1].r < r) o.eco = [...o.eco, { r, vida: o.vida, est: JSON.parse(JSON.stringify(o.est || {})) }].slice(-2);
+      if (nuevo && CRIT[o.ci] && CRIT[o.ci].n === "Xiara") primeras.push(o);
+    });
+    const res = inicioTurnoEco.apply(this, arguments);
+    primeras.forEach(o => proteger(o, { n: "Ya lo he vivido" }, [o]));   // después: el inicio de su turno la borraría
+    if (t && t.vida > 0 && t.f.pf && CRIT[t.ci] && CRIT[t.ci].n === "Xiara") {   // Herida que nunca fue y Flujo temporal
+      t.inicioPos = { x: t.x, y: t.y, tab: estado.tabAct };
+      const v = vestigioDe(t), junto = v && distPies(t, v) <= 5 ? 2 : 1;   // junto a su vestigio, el doble
+      if (t.vida < t.vidaMax) curarVida(t, Math.ceil(t.vidaMax * junto / 16), "Herida que nunca fue");
+      const pm = t.f.pf.pm; if (num(pm.gasto) > 0) { pm.gasto = Math.max(0, num(pm.gasto) - 15 * junto); log(`⏳ ${esc(t.nombre)} recupera PM (Flujo temporal).`, true); }
+    }
+    return res;
+  };
+
   const inicioTurnoBase = inicioTurno;
   inicioTurno = function (t) {
     if (t && t.control && t.control.orig == null) { t.control.orig = t.bando; t.bando = t.control.eq; log(`🧠 ${esc(t.nombre)} está controlado este turno.`, true); }
@@ -37372,7 +37542,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   const HAB_PF = { "Jovanni Jost": "Francotirador", "Polo (PF)": "Insonorizar", "Corilar (PF)": "Muro especial" };
   const NO_SON_HAB = /^(sap master|power attack)$/i;
   Object.assign(PASIVAS, {
-    "Jovanni Jost": ["sap master"], "Jovanni": ["sap master"],
+    "Jovanni Jost": ["sap master"], "Jovanni": ["sap master"], "Xiara": ["sap master"],
     "Polo": ["insonorizar"], "Polo (PF)": ["insonorizar"],
     "Corilar": ["muro especial", "resistencia siniestro y veneno"], "Corilar (PF)": ["muro especial", "resistencia siniestro y veneno"]
   });
@@ -37385,6 +37555,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   // ¿Por qué el objetivo no puede defenderse de un Sneak attack? ("" = sí puede)
   function motivoSneak(att, t) {
     if (mismoBando(att, t) || distPies(att, t) > 30) return "";
+    const v = vestigioDe(att); if (v && distPies(v, t) <= 5) return "flanqueado con su vestigio";
     if (att.sneakForzado) return "marcado a mano";
     if (tiene(att, "invisible")) return "desde la invisibilidad";
     if (["dormido", "congelado", "amedrentado"].some(e => tiene(t, e))) return "objetivo indefenso";
@@ -37409,16 +37580,16 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const motivo = att.sneakTirada && t ? motivoSneak(att, t) : "";
     if (motivo) {
       extra += att.sneakTirada; por.push(`Sneak attack +${att.sneakTirada}, ${motivo}`);
-      if (conHab(att, "sap master")) { extra += 6; por.push("Sap master +6"); }
+      if (conHab(att, "sap master")) { const sm = parseInt(att.f.pf.sneakDado || "6d6", 10); extra += sm; por.push(`Sap master +${sm}`); }
     }
     const pa = powerAttack(att.f.pf);
-    if (pa && pa.on && w.tipo === "cc") { extra += 6; por.push("Power Attack +6"); }
+    if (pa && pa.on && w.tipo === "cc") { const d = pa.dano || 6; extra += d; por.push(`${pa.etiqueta || "Power Attack"} +${d}`); }
     if (extra) { const f = (base + extra) / base; r.f *= f; r.txt.push(`${+f.toFixed(2)} (${por.join(", ")})`); }
     return r;
   };
   const habPrecBase = habPrec;
   habPrec = function (att, m) { const w = armaDe(att, m), pa = w && powerAttack(att.f.pf); const ce = w && expertise(att.f.pf);
-    return habPrecBase.apply(this, arguments) - (pa && pa.on && w.tipo === "cc" ? 3 : 0) - (ce && ce.on && w.tipo === "cc" ? 3 : 0); };
+    return habPrecBase.apply(this, arguments) - (pa && pa.on && w.tipo === "cc" ? pa.prec || 3 : 0) - (ce && ce.on && w.tipo === "cc" ? 3 : 0); };
   // Combat Expertise: +3 FA (CA) a cambio de −3 de precisión cuerpo a cuerpo
   const recalcularExpertise = recalcular;
   recalcular = function (t) {
@@ -37431,7 +37602,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const j = registrarBase.apply(this, arguments), r = ESP["pf:" + clave(x.n)];
     if (x.arma && r) {
       const pre = r.pre, post = r.post;
-      r.pre = att => { pre(att); const pf = att.f.pf; delete att.sneakTirada; delete att.sneakForzado; if (pf.sneak) { att.sneakTirada = tirarDado("6d6").total; att.sneakForzado = !!pf.sneakOn; pf.sneakOn = false; } };
+      r.pre = att => { pre(att); const pf = att.f.pf; delete att.sneakTirada; delete att.sneakForzado; if (pf.sneak) { att.sneakTirada = tirarDado(pf.sneakDado || "6d6").total; att.sneakForzado = !!pf.sneakOn; pf.sneakOn = false; } };
       r.post = (att, m2, res) => { if (post) post(att, m2, res); delete att.sneakTirada; delete att.sneakForzado; };
     }
     return j;
@@ -37439,6 +37610,30 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
   const sincronizarBase = sincronizar;
   sincronizar = function (t) {
     const c = CRIT[t.ci], p = t.f.pf;
+    if (c && c.n === "Xiara" && !(p.efectos ||= []).some(x => /^power attack$/i.test(x.n))) p.efectos.push({ on: false, n: "Power Attack", etiqueta: "Piranha Strike", prec: 2, dano: 4 });
+    if (c && c.n === "Xiara" && !p.tiempoDado) {
+      p.tiempoDado = true;
+      const x = p.conjuros[1];
+      x.lista = [x.lista, "Rebobinar (40)", "Eco del pasado (25)", "Erosión temporal (45)", "Bucle temporal (35)", "Revertir mejoras (20)", "Momento robado (60)"].filter(Boolean).join("\n");
+      p.rasgosClase = [p.rasgosClase, "Regresión: 1 vez por combate, si cae a 0 PS rebobina y sigue en pie", "Ya lo he vivido: empieza cada combate protegida del primer ataque"].filter(Boolean).join("\n");
+    }
+    if (c && c.n === "Xiara" && !p.tiempoDado2) {
+      p.tiempoDado2 = true;
+      const x = p.conjuros[1];
+      x.lista = [x.lista, "Aguja del reloj (10)", "Óxido de eras (30)", "Arena del tiempo (40)", "Paradoja (70)", "Cámara lenta (35)", "Parar el reloj (90)"].filter(Boolean).join("\n");
+      p.rasgosClase = [p.rasgosClase, "Reflejos del futuro: 20% de esquivar el daño de un ataque", "Herida que nunca fue: recupera 1/16 de PS al empezar su turno", "Flujo temporal: recupera 15 PM al empezar su turno"].filter(Boolean).join("\n");
+    }
+    if (c && c.n === "Xiara" && !p.tiempoDado3) {
+      p.tiempoDado3 = true;
+      const x = p.conjuros[1];
+      x.lista = [x.lista, "Salto temporal (10)"].filter(Boolean).join("\n");
+      p.rasgosClase = [p.rasgosClase, "Vestigio: queda en la casilla donde empezó su turno anterior. Flanquea con él, sus golpes hacen un 25% más a quien esté pegado a él y vuelve a él al rebobinar o esquivar"].filter(Boolean).join("\n");
+    }
+    if (c && c.n === "Xiara" && !p.tiempoDado4) {
+      p.tiempoDado4 = true;
+      const x = p.conjuros[1];
+      x.lista = [x.lista, "Reinicio temporal (120)"].filter(Boolean).join("\n");
+    }
     if (c && (c.propia || c.g === "Aliado")) {
       if (c.n === "Jovanni Jost" || c.n === "Jovanni") { p.sneak = true; p.armas = p.armas.filter(w => w.n !== "Sneak attack"); if (p.pactos) p.pactos[0][2] = "Se suma solo a tus ataques si flanqueas, eres invisible o el objetivo está indefenso (+6d6)"; }
       if (HAB_PF[c.n] && (!t.f.hab || NO_SON_HAB.test(t.f.hab))) t.f.hab = HAB_PF[c.n];
@@ -37453,7 +37648,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     const marca = (dato, on, texto, ayuda) => `<label title="${ayuda}"><input type="checkbox" ${dato} ${on ? "checked" : ""}> ${texto}</label>`;
     const pa = powerAttack(t.f.pf);
     if (t.f.pf.sneak) menu.insertAdjacentHTML("beforeend", marca("data-pf-sneak", t.f.pf.sneakOn, "🗡 Forzar Sneak attack", "Se aplica solo si flanqueas, eres invisible o el objetivo está indefenso. Márcalo para los demás casos (por ejemplo, desprevenido)."));
-    if (pa) menu.insertAdjacentHTML("beforeend", marca("data-pf-power", pa.on, "💪 Power Attack", "Armas cuerpo a cuerpo: −3 de precisión y +6 de daño"));
+    if (pa) menu.insertAdjacentHTML("beforeend", marca("data-pf-power", pa.on, `💪 ${pa.etiqueta || "Power Attack"}`, `Armas cuerpo a cuerpo: −${pa.prec || 3} de precisión y +${pa.dano || 6} de daño`));
     const ce = expertise(t.f.pf);
     if (ce) menu.insertAdjacentHTML("beforeend", marca("data-pf-expertise", ce.on, "🤺 Combat Expertise", "+3 FA; −3 de precisión con armas cuerpo a cuerpo"));
     const pas = (PASIVAS[CRIT[t.ci].n] || []).concat(t.f.pf.sneak ? ["sneak attack"] : []);
@@ -37751,6 +37946,11 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     guardar(); try { localStorage.setItem("pfReparadoV1", "1"); } catch (e) {}
   }
   if (reparar) repararFichas();
+  { const ci = CRIT.findIndex(c => c.propia && !c.borrado && c.n === "Xiara");   // la Xiara sin ficha pasa a usar la suya
+    if (ci >= 0) recorrerFichas(estado, t => { if (t.nombre === "Xiara" && CRIT[t.ci] && CRIT[t.ci].g === "Genérico") { t.ci = ci; t.tipos = ["Fantasma", "Tiempo"]; t.f.base = CRIT[ci].s.slice(); delete t.f.pf; delete t.f.baseHoja; } }); }
+  { const ci = CRIT.findIndex(c => c.propia && !c.borrado && c.n === "Xiara"), tipos = ["Fantasma", "Tiempo"];
+    if (ci >= 0) { CRIT[ci].t = tipos.slice(); const e = CREA && CREA.ent[CRIT[ci].cid]; if (e) e.t = tipos.slice();
+      recorrerFichas(estado, t => { if (t.ci === ci) t.tipos = tipos.slice(); }); if (e) guardarCreaciones(); } }
   (estado.tokens || []).concat(estado.caja || []).forEach(preparar);
   listarCrit(); listarCaja();
   // personajes que ya estuvieran en la partida al abrir la página
