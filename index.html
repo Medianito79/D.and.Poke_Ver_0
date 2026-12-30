@@ -24345,12 +24345,12 @@ function dpRogueBallsIniciales(game) {
   const m = game.mochila ||= { "Poción": 3, "Cura total": 1 };
   m["Poké Ball"] = (m["Poké Ball"] || 0) + DP_BALLS_INICIALES;
 }
-function dpCapturaBloqueo() {                          // motivo por el que ahora no se puede capturar a nadie
+const dpCapturaDe = t => String(t && (t.f.dpJug || t.bando));   // cada jugador tiene su propia captura por nivel
+function dpCapturaBloqueo(t) {                          // motivo por el que ahora no se puede capturar a nadie
   const g = estado.dpGame;
   if (!g || g.mode !== "rogue") return "Solo en el roguelike.";
-  if (g.capturado) return "Ya capturaste un Pokémon en este nivel.";
+  if (t && g.capturas && g.capturas[dpCapturaDe(t)]) return "Ya capturaste un Pokémon en este nivel.";
   if (g.result || !enCombate()) return "Solo durante un combate.";
-  if (red && red.rol === "invitado") return "En partida compartida solo captura el anfitrión.";
   return "";
 }
 function dpCapturaJefe(o) {                            // jefe, minijefe o líder de un combate especial (rgEsp no sirve: lo llevan todos)
@@ -24393,15 +24393,15 @@ function dpCapturar(t, o) {                            // el rival pasa a las re
   estado.caja.push({ id, ci: o.ci, nombre: c.n, f, tipos: c.t.filter(Boolean), carpeta: "c0", vida: Math.max(1, Math.round(estadisticas(f).vidaMax * parte)), dpGameId: game.id, dpCpu: false });
   (game.reservePlayer ||= []).push(id);
   if (!(game.rogueSpecies ||= []).includes(c.dex)) game.rogueSpecies.push(c.dex);
-  game.capturado = true;
+  (game.capturas ||= {})[dpCapturaDe(t)] = true;
   o.vida = 0; o.est = {}; delete o.rgVidas;
   estado.areas = (estado.areas || []).filter(a => a.att !== o.id);
-  if (!o.rgInvocado && !o.rgLider && (game.reserveCpu || []).length) dpProgramarReemplazoCPU(o.id, game.id);
+  if (!o.rgInvocado && !o.rgLider && (game.reserveCpu || []).length) { o.rgCapturado = true; dpProgramarReemplazoCPU(o.id, game.id); }   // si captura un invitado, el relevo lo saca el anfitrión
   else estado.tokens = estado.tokens.filter(x => x.id !== o.id);
 }
 function usarBola(nombre, idRival) {
   const t = buscar(estado.sel), o = OBJ_COMBATE.find(x => x.n === nombre), r = buscar(idRival); if (!t || !o || !o.bola) return;
-  const no = ocBloqueo(t) || dpCapturaBloqueo(); if (no) return avisoLocal(no);
+  const no = ocBloqueo(t) || dpCapturaBloqueo(t); if (no) return avisoLocal(no);
   if (!r || !dpCapturaRivales(t).includes(r)) return avisoLocal(`Ese rival está a más de ${DP_CAPTURA_ALCANCE} pies.`);
   const porQue = dpCapturaNo(r); if (porQue) return avisoLocal(`No puedes capturar a ${r.nombre}: ${porQue}.`);
   const k = ocClaves(t).find(x => ocInv(x)[o.n] > 0); if (!k) return avisoLocal(`${t.nombre} no tiene ${o.n}.`);
@@ -24458,7 +24458,7 @@ async function animarBola(icono, de, a, sacudidas, ok, fin) {
   } finally { capa.remove(); fin(); }
 }
 function dpBolaTarjeta(t, o, n, por) {
-  const rivales = dpCapturaRivales(t), no = por || dpCapturaBloqueo() || (rivales.length ? "" : `No hay rivales a ${DP_CAPTURA_ALCANCE} pies.`);
+  const rivales = dpCapturaRivales(t), no = por || dpCapturaBloqueo(t) || (rivales.length ? "" : `No hay rivales a ${DP_CAPTURA_ALCANCE} pies.`);
   const botones = no ? "" : rivales.map(r => { const x = dpCapturaNo(r); return `<button type="button" data-oc-bola="${esc(o.n)}" data-oc-rival="${r.id}"${x ? ` disabled title="${esc(x)}"` : ""}>Lanzar a ${esc(r.nombre)} · ${r.vida}/${r.vidaMax} PS${x ? ` (${esc(x)})` : ""}</button>`; }).join("");
   return `<div class="oc-card${no ? " off" : ""}" style="--cc:${OC_COL[o.c]}"><span class="oc-ic">${o.ic}</span><span class="oc-q">×${n}</span><b>${esc(o.n)}</b><small>${esc(o.d)}</small>${botones}${no ? `<em class="oc-por">${esc(no)}</em>` : ""}</div>`;
 }
@@ -24502,7 +24502,7 @@ function pintarObjCombate() {
   ocSelVisto = estado.sel;
   if (!ocDuenoSel || !duenos.some(d => d.k === ocDuenoSel)) ocDuenoSel = duenos[0] ? duenos[0].k : null;
   const firma = JSON.stringify([inv, t && [t.id, t.nombre, t.vida, t.vidaMax, clavesEst(t), t.f && t.f.mej, t.prec, t.accUsadas, t.objTurno, t.est && t.est.critx3 ? 1 : 0], estado.turnoId, estado.objCombate,
-    ocDuenoSel, duenos.map(d => d.nombre), estado.dpGame && estado.dpGame.capturado, estado.tokens.map(x => [x.id, x.x, x.y, x.vida]), enCombate(), estado.dpGame ? 1 : 0, red && red.miJug, [...ocCerradas]]);
+    ocDuenoSel, duenos.map(d => d.nombre), estado.dpGame && estado.dpGame.capturas, estado.tokens.map(x => [x.id, x.x, x.y, x.vida]), enCombate(), estado.dpGame ? 1 : 0, red && red.miJug, [...ocCerradas]]);
   if (firma === ocFirma) return; ocFirma = firma;
   let h = "<h2>🧪 Objetos de combate</h2>";
   if (!t) h += '<div class="oc-vacio"><span>🧪</span>Selecciona una criatura del tablero para usar sus objetos.</div>';
@@ -32494,7 +32494,7 @@ function dpRogueStartWave(game) {
     game.rogueOver = true; game.awaitingReward = false; game.result = "No se pudieron colocar los rivales del siguiente nivel.";
     guardar(); return dpRogueShowEnd();
   }
-  game.floor = floor; game.capturado = false; game.result = ""; game.awaitingReward = false; game.selectingMoveReward = false; game.rewardChoices = [];
+  game.floor = floor; game.capturas = {}; game.result = ""; game.awaitingReward = false; game.selectingMoveReward = false; game.rewardChoices = [];
   game.reserveCpu = enemies.slice(dpRogueN(game), solo || enemies.length);
   if (solo) enemies.length = Math.min(solo, enemies.length);
   game.rivales = enemies.map(m => ({ ci: m.ci, level: m.level }));
@@ -32798,6 +32798,10 @@ function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
   }
   log(`${quien}💰 Ganas ${paga} monedas.`, true);
 }
+setInterval(() => {                                        // anfitrión: relevo de los rivales que captura un invitado
+  const g = typeof estado !== "undefined" && estado && estado.dpGame;
+  if (g && red.rol === "anfitrion") estado.tokens.filter(t => t.rgCapturado && t.dpGameId === g.id && t.vida <= 0).forEach(t => dpProgramarReemplazoCPU(t.id, g.id));
+}, 700);
 function dpComprobarResultado() {
   const game = estado.dpGame;
   if (!game) return false;
