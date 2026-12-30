@@ -11684,6 +11684,7 @@ const ESTADOS = {
   recarga:     { n: "Descansando", ic: "😮‍💨", col: "#8a8a8a", prim: false, d: "No actúa el siguiente turno (Hidrocañón, Rayo infinito, Distorsión)" },
   cargado:     { n: "Cargado",     ic: "🔋", col: "#fac000", prim: false, d: "Su siguiente ataque de tipo eléctrico hace el doble de daño (Carga)" },
   cargando:    { n: "Cargando",    ic: "🌩️", col: "#fac000", prim: false, d: "Ha cargado un ataque (Electrorrayo, Geocontrol, Rayo gélido, Llama gélida): lo lanza en su siguiente turno" },
+  volador:     { n: "Volador",     ic: "🕊️", col: "#9fd3ff", prim: false, d: "Vuela: ignora las casillas del suelo (terreno, trampas, huecos, interruptores y desniveles). No atraviesa paredes ni criaturas" },
   levitando:   { n: "Levitando",   ic: "🎈", col: "#81b9ef", prim: false, d: "Flota: los ataques de tipo Tierra no le afectan y no toca el suelo (Leviton)" },
   anticura:    { n: "Anticura",    ic: "🚫", col: "#888888", prim: false, d: "No puede recuperar PS durante la duración de Anticura o Psicorruido" },
   capamagica:  { n: "Capa mágica", ic: "🪞", col: "#81b9ef", prim: false, d: "Refleja cambios negativos de estadísticas de movimientos de estado" },
@@ -11910,7 +11911,7 @@ function efectoCasillaNueva(t) {
     let clave = null;
     for (let i = 0; i < (t.anc || 1); i++) for (let j = 0; j < (t.anc || 1); j++) {
       const k = `${t.x + i},${t.y + j}`;
-      if (!clave && (estado.terrenos || {})[k] === tipo && !activableGastado(k)) clave = k;
+      if (!clave && !volando(t) && (estado.terrenos || {})[k] === tipo && !activableGastado(k)) clave = k;
     }
     if (!clave) return;
     gastarActivable(clave);
@@ -12401,7 +12402,10 @@ let cpEfectivo = (att, m) => {
   if ((o === "puerro" && n.includes("farfetch")) || (o === "puno suerte" && /chansey|blissey/.test(n))) return Math.max(2, 3 * m.cp - 42);   // triple
   return m.cp;
 };      // rango de crítico duplicado: 20 → 19-20, 18 → 15-20
-const enSuelo = t => gravedadActiva() || tiene(t, "derribado") || objTiene(t, "bola ferrea") || !vigente(t, "levitando") && !tiposDef(t).includes("Volador") && habTxt(t) !== "levitacion";
+// Estado «Volador»: ignora las casillas del suelo, salvo que algo le obligue a bajar (Gravedad, derribado o Bola férrea).
+const volando = t => tiene(t, "volador") && !gravedadActiva() && !tiene(t, "derribado") && !objTiene(t, "bola ferrea");
+const CASILLAS_SUELO = new Set(["agua", "hueco", "lava", "hielo", "barro", "arena", "trampaOculta", "veneno", "santuario", "hierba", "zarzas", "electrica", "manantial", "corrienteN", "corrienteE", "corrienteS", "corrienteO"]);
+const enSuelo = t => gravedadActiva() || tiene(t, "derribado") || objTiene(t, "bola ferrea") || !volando(t) && !vigente(t, "levitando") && !tiposDef(t).includes("Volador") && habTxt(t) !== "levitacion";
 const vientoAfinActivo = t => {
   const r = estado.ronda || 1, eq = ladoEq(t.bando), hastaEquipo = estado.vientoAfin && estado.vientoAfin[eq];   // estado.vientoAfin: solo partidas guardadas antiguas
   return (estado.campos || []).some(c => sinTilde((CLIMAS[c.i] || {}).n) === "viento afin" && (!c.eq || c.eq === eq) && (c.hasta == null || r <= c.hasta)) ||
@@ -18683,6 +18687,7 @@ const barreraOcupaToken = (t, x, y) => barrerasActivas().some(b => b.celdas.some
   return bx >= x && bx < x + t.anc && by >= y && by < y + t.anc;
 }));
 const terrenoEnHuella = (t, x, y, tipo) => {
+  if (CASILLAS_SUELO.has(tipo) && volando(t)) return false;
   for (let i = 0; i < (t.anc || 1); i++) for (let j = 0; j < (t.anc || 1); j++)
     if ((estado.terrenos || {})[`${x + i},${y + j}`] === tipo) return true;
   return false;
@@ -18694,6 +18699,7 @@ const terrenoEnHuella = (t, x, y, tipo) => {
 // un trampolín usado queda apagado hasta el siguiente turno general (fuera de combate, ronda 0, no se gasta)
 const trampolinGastado = k => !!estado.ronda && (estado.trampolines || {})[k] === estado.ronda;
 const trampolinActivo = (t, x, y) => {
+  if (volando(t)) return false;
   for (let i = 0; i < (t.anc || 1); i++) for (let j = 0; j < (t.anc || 1); j++) {
     const k = `${x + i},${y + j}`;
     if ((estado.terrenos || {})[k] === "trampolin" && !trampolinGastado(k)) return true;
@@ -18736,7 +18742,7 @@ const bloqueaSubida = (t, x0, y0, x1, y1) => !fueraDeAlcance(t) && enSuelo(t) &&
   !terrenoEnHuella(t, x0, y0, "rampa") &&
   !terrenoEnHuella(t, x1, y1, "rampa");
 const sueloBajo = (t, x, y) => altitudMinHuella(t, x, y) < altitudHuella(t, x, y);
-const caePorAltitud = (t, x0, y0, x1, y1) => altitudHuella(t, x1, y1) < altitudHuella(t, x0, y0);
+const caePorAltitud = (t, x0, y0, x1, y1) => !volando(t) && altitudHuella(t, x1, y1) < altitudHuella(t, x0, y0);
 const costeTerreno = (t, x, y) => {
   if (fueraDeAlcance(t) || !enSuelo(t)) return 1;
   if (terrenoEnHuella(t, x, y, "agua") && !tiposDef(t).includes("Agua")) return 4;
@@ -18960,7 +18966,7 @@ function procesarRutaTerreno(t, ruta) {
     for (let i = 0; i < (t.anc || 1) && t.vida > 0; i++) for (let j = 0; j < (t.anc || 1) && t.vida > 0; j++) {
       const x = p.x + i, y = p.y + j, clave = `${x},${y}`, tipo = tipoCelda(x, y);
       if (activadas.has(clave)) continue;
-      if (/^interruptor[1-4]$/.test(tipo || "")) {
+      if (/^interruptor[1-4]$/.test(tipo || "") && !volando(t)) {
         activadas.add(clave);
         const id = tipo.slice(-1);
         if (activadas.has(`interruptor${id}`)) continue;          // una ficha grande o un recorrido largo no lo acciona dos veces
@@ -20556,7 +20562,7 @@ function pintarCaja() {
     const info = `${sp}nv ${p.f.nivel} · PS ${ps.actual}/${ps.max}${carga}${reserva ? " · " + reserva : ""}`;
     const borrar = ro || inv ? "" : `<button class="pk-x" data-delc="${p.id}" title="Borrar del equipo" aria-label="Borrar ${esc(p.nombre)}" ${enDuelo ? "disabled" : ""}>✕</button>`;
     const sacar = ro ? "" : `<button class="pk-sacar" data-sacar="${p.id}" title="Sacar al tablero"${enDuelo ? " disabled" : ""}>Sacar</button>`;
-    return `<div class="pk" data-pk="${p.id}" title="${info}${ro ? "" : "&#10;Doble clic: editar · Mantén y arrastra a una carpeta: mover"}" style="${estiloTipos(c.t)}">${borrar}${embTipos(c.t, p.nombre)}
+    return `<div class="pk" data-pk="${p.id}" title="${info}${ro ? "" : "&#10;Doble clic: editar · Mantén y arrastra a una carpeta: mover"}" style="${estiloTipos(c.t)}">${borrar}<span class="pk-estrella" title="Fuerza: ${estrellasGuardada(p)} de ${FUERZA_MAX}">★ ${estrellasGuardada(p)}</span>${embTipos(c.t, p.nombre)}
       <div class="pk-tx"><b>${esc(p.nombre)}</b><span class="pk-sub"><span class="pk-nv">Nv ${p.f.nivel}</span><span class="pk-rol" title="${categoriasCriatura(p.ci, p.f.mv, p.f.hab, p.f.obj).map(k => CATEGORIAS[k][1]).join(" y ")}">${categoriasCriatura(p.ci, p.f.mv, p.f.hab, p.f.obj).map(k => CATEGORIAS[k][0]).join("")}</span><small>${ps.actual}/${ps.max}</small></span>${barraPS(ps.actual, ps.max)}</div>${sacar}</div>`;
   };
   // Recuento por tipo: un Pokémon con dos tipos cuenta en los dos
@@ -23601,7 +23607,7 @@ function decorarToken(el, t) {                     // una capa decorativa por ca
   const alt = ["quemado", "paralizado", "envenenado", "toxico", "dormido", "congelado", "confuso", "enamorado", "invisible", "atrapado", "drenadoras", "amedrentado"].filter(k => tiene(t, k));
   el.insertAdjacentHTML("beforeend", [...sp.map(e => e[0]), ...alt].map(k => `<i class="deco d-${k}" style="--t:-${Math.round(performance.now() % 60000)}ms" aria-hidden="true"></i>`).join("")
     + clavesEst(t).filter(k => !alt.includes(k)).map((k, i) => {   // el resto de estados: su icono, con un movimiento suave
-      const fam = /^(regeneracion|aquaaro|arraigo|deseo|refuerzo|cargado|cargando|respiro|levitando|recarga|salado)$/.test(k) ? "sube"
+      const fam = /^(regeneracion|aquaaro|arraigo|deseo|refuerzo|cargado|cargando|respiro|levitando|volador|recarga|salado)$/.test(k) ? "sube"
         : /^(aguante|conjuro|velosagrado|protegido|capamagica|neblina|velo|sumergido)$/.test(k) ? "escudo"
         : /^(centro|critgarantizado|hipergarantizado|critx2|critx3|fijarblanco|vientoafin|alboroto|cantomortal)$/.test(k) ? "orbita" : "late";
       return `<i class="deco dx dx-${fam}" data-ic="${ESTADOS[k].ic}" style="--c:${ESTADOS[k].col};--x:${[14, 62, 38, 72, 4][i % 5]}%;--t:-${Math.round((performance.now() + i * 700) % 60000)}ms" aria-hidden="true"></i>`;
@@ -25405,10 +25411,13 @@ function pintarFuerza(t) {
   css.textContent = "#fichaCuerpo h2 .fuerza{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap;font-size:15px;line-height:1;letter-spacing:0;text-transform:none;color:#f2c14e}"
     + "#fichaCuerpo h2 .fuerza i{font-style:normal;color:#4a505b}#fichaCuerpo h2 .fuerza b{font-size:12px;color:#d8dbe2}"
     + "#fichaCuerpo h2.con-fuerza{display:flex;align-items:center;flex-wrap:wrap;gap:8px}"
-    + "@media (max-width:520px){#fichaCuerpo h2 .fuerza{font-size:12px}}";
+    + "@media (max-width:520px){#fichaCuerpo h2 .fuerza{font-size:12px}}"
+    + "#equipoGeneral .pk .pk-estrella{position:absolute;top:3px;left:3px;height:18px;padding:0 4px;border-radius:9px;background:#000a;color:#f2c14e;font-size:11px;font-weight:700;line-height:18px;white-space:nowrap}";
   document.head.append(css);
 })();
 
+const estrellasGuardada = p => estrellasFuerza({ ci: p.ci, nombre: p.nombre, tipos: (p.tipos || CRIT[p.ci].t).filter(Boolean), f: p.f, capas: p.capas, fases: p.fases,
+  jefe: !!p.jefe, accMax: p.jefe ? ACC_TURNO * 2 : undefined, turnosRonda: p.jefe ? 2 : undefined });
 function pintarFicha(t) {
   const f = t.f, c = CRIT[t.ci] || { h: [] }, tags = ["Hab 1", "Hab 2", "Oculta"], hs = [];
   const ivEvBloqueados = (!!estado.dpGame || t.id === DP_FICHA_ID) && !f.sinLimite;
