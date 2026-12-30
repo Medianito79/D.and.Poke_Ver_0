@@ -11103,6 +11103,12 @@ const padreDe = e => e.padre ? estado.equipos.find(q => q.id === e.padre) : null
 const raiz = id => { const e = eqDe(id), p = padreDe(e); return p ? p.id : e.id; };             // equipo principal (un sub-equipo cuenta como parte de él)
 const ladoEq = id => { const e = eqDe(raiz(id)); return e.lado || (e.id === "e" || (e.id !== "a" && !e.jugador) ? "enemigos" : "grupo"); };   // bando: «grupo» o «enemigos»
 const mismoBando = (a, b) => ladoEq(a.bando) === ladoEq(b.bando);                             // aliados: todos los del mismo bando
+// Controla un equipo: su jugador (o el del equipo de arriba) y quien lleve uno de sus subgrupos. Nunca al revés ni entre subgrupos hermanos.
+const controlaEq = (jug, id) => {
+  if (!jug) return false;
+  const e = eqDe(id), p = padreDe(e);
+  return (e.jugador || (p && p.jugador)) === jug || estado.equipos.some(q => q.padre === e.id && q.jugador === jug);
+};
 const jugadorDe = id => { const e = eqDe(id), p = padreDe(e), j = estado.jugadores.find(j => j.id === (e.jugador || (p && p.jugador))); return j ? j.nombre : ""; };   // un sub-equipo sin jugador usa el de su equipo
 const nombreEq = id => { const e = eqDe(id), p = padreDe(e); return (p ? p.nombre + " › " : "") + e.nombre; };
 const etiquetaEq = id => nombreEq(id) + (jugadorDe(id) ? " · " + jugadorDe(id) : "");
@@ -17183,8 +17189,8 @@ function programarCambiosKO() {
 function puedeElegirCambioKO(t) {
   if (!redActivo()) return true;
   if (red.rol === "invitado") return puedeActuar(t);
-  const g = estado.dpGame, e = eqDe(t.bando), padre = padreDe(e), jugador = (g && g.mode === "rogue" && t.f && t.f.dpJug) || (e && e.jugador) || (padre && padre.jugador);
-  return !jugador || ![...red.conns.values()].some(i => i.jug === jugador);
+  const g = estado.dpGame, propio = g && g.mode === "rogue" && t.f && t.f.dpJug;
+  return ![...red.conns.values()].some(i => propio ? i.jug === propio : controlaEq(i.jug, t.bando));
 }
 // El turno no pasa mientras quede un relevo por entrar.
 let relevoT = 0;
@@ -18641,7 +18647,7 @@ const movimientoRestanteExploracion = t => reglasExp().sinLimite ? COLUMNAS * FI
 const bloqueadoPorMaster = () => enExploracion() && reglasExp().bloqueado && !mueveElMaster();
 const avisoBloqueo = () => avisoLocal("El master ha bloqueado el movimiento.");
 // Solo la ficha de movimiento explora: gasta sus casillas, activa cosas y descubre el mapa. El resto se mueve sin límite, pero no interactúa con nada.
-const esFichaExploracion = t => !!t && !!t.movDe && t.movDe === duenoDe(t) && ladoEq(t.bando) === "grupo";
+const esFichaExploracion = t => !!t && !!t.movDe && controlaEq(t.movDe, t.bando) && ladoEq(t.bando) === "grupo";
 // El master (la pantalla principal o su mando) no tiene límites en exploración: ni casillas, ni paredes, ni huecos.
 const mueveElMaster = () => !esInv() && !ES_VISTA_JUG && (!mandoJug || mandoJug === "master");
 const esFichaLibre = t => enExploracion() && (mueveElMaster() || !esFichaExploracion(t));
@@ -18658,7 +18664,7 @@ function puedeMoverTokenExploracion(t) {
 }
 // Ficha de movimiento: una por jugador, elegida por el master. La marca va en la propia ficha (t.movDe), así viaja con ella por los portales.
 const fichasConTablero = (e = estado) => (e.tableros || []).flatMap(b => { const datos = b.id === e.tabAct && !b.datos ? e : b.datos || {}; return (datos.tokens || []).map(t => ({ t, b, datos })); });
-const fichaMovimientoDe = jug => jug ? fichasConTablero().find(f => f.t.movDe === jug && f.t.vida > 0 && duenoDe(f.t) === jug) || null : null;
+const fichaMovimientoDe = jug => jug ? fichasConTablero().find(f => f.t.movDe === jug && f.t.vida > 0 && controlaEq(jug, f.t.bando)) || null : null;
 function elegirFichaMovimiento(jug, ficha) {                  // ficha = la ficha elegida, o null para quitarla
   if (soloLectura()) return;
   fichasConTablero().forEach(f => { if (f.t.movDe === jug) delete f.t.movDe; });
@@ -22303,7 +22309,7 @@ function pintarEquipos() {
   const BANDOS = [["grupo", "Grupo"], ["enemigos", "Enemigos"]];
   const cab = (l, t, n) => `<h3 class="bando-cab ${l}">${t}<small>${n}</small></h3>`;
   const fichas = fichasConTablero();
-  const selMov = j => `<select class="sel-mov" data-jugmov="${j.id}" aria-label="Ficha de movimiento de ${esc(j.nombre)}"${soloLectura() ? " disabled" : ""}><option value="">Sin ficha de movimiento</option>${fichas.map((f, i) => duenoDe(f.t) === j.id ? `<option value="${i}"${f.t.movDe === j.id ? " selected" : ""}>🎯 ${esc(f.t.nombre)} · ${esc(f.b.nombre)}</option>` : "").join("")}</select>`;
+  const selMov = j => `<select class="sel-mov" data-jugmov="${j.id}" aria-label="Ficha de movimiento de ${esc(j.nombre)}"${soloLectura() ? " disabled" : ""}><option value="">Sin ficha de movimiento</option>${fichas.map((f, i) => controlaEq(j.id, f.t.bando) ? `<option value="${i}"${f.t.movDe === j.id ? " selected" : ""}>🎯 ${esc(f.t.nombre)} · ${esc(f.b.nombre)}</option>` : "").join("")}</select>`;
   const fichaJug = j => `<div class="pj"><input data-jug="${j.id}" value="${esc(j.nombre)}" aria-label="Nombre del jugador">${selLado(`data-jugl="${j.id}"`, j.lado || "grupo")}<button data-delj="${j.id}" title="Quitar jugador">✕</button>${(j.lado || "grupo") === "grupo" ? selMov(j) : ""}</div>`;
   $("listaJug").innerHTML = BANDOS.map(([l, t]) => { const g = estado.jugadores.filter(j => (j.lado || "grupo") === l); const m = l === "enemigos"; return g.length || m ? cab(l, t, g.length + (m ? 1 : 0)) + (m ? `<div class="pj"><b>👑 ${MASTER.nombre}</b><small>Solo lo usa el master. Siempre en Enemigos.</small></div>` : "") + g.map(fichaJug).join("") : ""; }).join("");
   const selExp = e => {                                     // ficha de exploración elegida desde el equipo: es la misma marca que en el jugador
@@ -22671,7 +22677,7 @@ function bucleMandos() {
       document.body.appendChild(el); el.showPopover?.();
       c = cursores[j.id] = { el, x: pantalla.ancho() / 2, y: pantalla.alto() / 2, antes: [], abajo: null };
     } else if (subir) { c.el.hidePopover?.(); c.el.showPopover?.(); }
-    const puede = !enCombate() || (esMaster && t && ladoEq(t.bando) === MASTER.lado) || (t && duenoDe(t) === j.id);      // en combate solo actúa quien tiene el turno
+    const puede = !enCombate() || (esMaster && t && ladoEq(t.bando) === MASTER.lado) || (t && controlaEq(j.id, t.bando));      // en combate solo actúa quien tiene el turno
     const eje = i => Math.abs(p.axes[i] || 0) > 0.18 ? p.axes[i] : 0, b = i => !!p.buttons[i]?.pressed, nuevo = i => b(i) && !c.antes[i];
     c.x = Math.max(0, Math.min(pantalla.ancho() - 1, c.x + (eje(0) + b(15) - b(14)) * 9));
     c.y = Math.max(0, Math.min(pantalla.alto() - 1, c.y + (eje(1) + b(13) - b(12)) * 9));
@@ -22744,7 +22750,7 @@ function tableroDeInvitado(c) {
   const mia = esMiaEn(c), suyasEn = id => fichasConTablero(c).some(({ t, b }) => b.id === id && t.vida > 0 && mia(t));
   const enOtro = id => !suyasEn(id) && (c.tableros || []).some(b => suyasEn(b.id));
   const seHaIdo = ES_VISTA_JUG && ok && red.verJug === c.tabJugVer && red.miTab === c.tabJug && estado.tabAct === c.tabJug
-    && estado.tokens.some(t => t.vida > 0 && duenoDe(t) === red.miJug) && enOtro(c.tabJug);
+    && estado.tokens.some(t => t.vida > 0 && mia(t)) && enOtro(c.tabJug);
   if (seHaIdo) return tableroDeInvitadoAuto(c);
   if (ok && red.verJug !== c.tabJugVer) { red.verJug = c.tabJugVer; return red.miTab = c.tabJug; }   // el master acaba de llevar a los jugadores a este tablero
   if (ok && red.miTab === c.tabJug) return c.tabJug;                                                // siguen allí hasta que se muevan a otro (portal) o el master los lleve de nuevo
@@ -22752,7 +22758,10 @@ function tableroDeInvitado(c) {
 }
 function esMiaEn(c) {                                          // ¿la ficha es de un equipo (o subequipo) de este jugador?
   const eqs = c.equipos || [], porId = id => eqs.find(e => e.id === id) || eqs[0];
-  return t => { const e = porId(t.bando), p = e && e.padre ? eqs.find(q => q.id === e.padre) : null; return !!e && (e.jugador || (p && p.jugador)) === red.miJug; };
+  const propia = t => { const e = porId(t.bando), p = e && e.padre ? eqs.find(q => q.id === e.padre) : null; return !!e && (e.jugador || (p && p.jugador)) === red.miJug; };
+  const deArriba = t => { const e = porId(t.bando); return !!e && eqs.some(q => q.padre === e.id && q.jugador === red.miJug); };
+  const tienePropias = fichasConTablero(c).some(({ t }) => t.vida > 0 && propia(t));   // la cámara prioriza las suyas
+  return t => propia(t) || (deArriba(t) && (!tienePropias || t.movDe === red.miJug));
 }
 function tableroFichaExploracion(c) {
   const mia = esMiaEn(c);
@@ -22852,12 +22861,11 @@ function puedeActuar(t) {                                    // el invitado solo
   if (estado && estado.dpGame && estado.dpGame.result) return false;
   if (t && t.dpCpu) return false;
   if (t && mandoJug === "master") return enExploracion() || ladoEq(t.bando) === MASTER.lado;   // explorando, el master mueve cualquier ficha
-  if (t && mandoJug) return duenoDe(t) === mandoJug;          // acción hecha con un mando: solo sus fichas
+  if (t && mandoJug) return controlaEq(mandoJug, t.bando);    // acción hecha con un mando: solo sus fichas
   if (!red || red.rol !== "invitado" || !t) return true;
   const cg = estado.dpGame;                                     // roguelike cooperativo: cada Pokémon con su jugador
   if (cg && cg.mode === "rogue" && t.f && t.f.dpJug) return t.f.dpJug === red.miJug;
-  const e = eqDe(t.bando), p = padreDe(e);
-  return (e.jugador || (p && p.jugador)) === red.miJug;
+  return controlaEq(red.miJug, t.bando);
 }
 
 window.redEnviar = () => { if (redActivo()) { clearTimeout(red.t); red.t = setTimeout(redVolcar, 150); } };
@@ -23160,6 +23168,7 @@ function ataqueDeOtro(t) {
   if (!t || mandoJug || !redActivo()) return false;
   const g = estado.dpGame, d = g && g.mode === "rogue" && t.f && t.f.dpJug || duenoDe(t), yo = red.rol === "invitado" ? red.miJug : "master";
   if (!d || d === yo) return false;
+  if (red.rol === "invitado" && !(g && g.mode === "rogue" && t.f && t.f.dpJug) && controlaEq(yo, t.bando)) return false;
   return red.rol === "invitado" || [...red.conns].some(([c, i]) => i.jug === d && c.open);
 }
 function controlaZona(a) {                                  // si el dueño está conectado, ni el master toca su zona
@@ -23276,7 +23285,7 @@ function pintarRed() {
   const nombreDe = i => (estado.jugadores.find(j => j.id === i.jug) || {}).nombre || i.nombre;   // por si el master lo ha renombrado
   const lista = r === "anfitrion"
     ? [...red.conns.values()].map(i => `<div class="pj"><b>${esc(nombreDe(i))}</b> <small>${esc(estado.equipos.filter(e => e.jugador === i.jug).map(e => e.nombre).join(", ") || "sin equipo asignado")}</small></div>`).join("") || '<p class="nota">Todavía no se ha conectado nadie. Pasa el código a tus jugadores: entrarán como uno de los de la pestaña Jugadores.</p>'
-    : (() => { const mios = estado.equipos.filter(e => e.jugador === red.miJug).map(e => esc(e.nombre));
+    : (() => { const mios = equiposOrdenados().filter(e => controlaEq(red.miJug, e.id)).map(e => esc(nombreEq(e.id)));
         return `<p class="nota">${mios.length ? "Controlas: <b>" + mios.join(", ") + "</b>" : "Aún no controlas ningún equipo. Pídele al master que te asigne uno en la pestaña Jugadores."} Solo puedes mover y atacar con tus criaturas.</p>`; })();
   $("redLista").innerHTML = lista;
 }
@@ -27847,7 +27856,7 @@ function seguirVista() {
   if (!W || !H || !estado) return;
   // solo cuentan las fichas vivas y dibujadas (las ocultas por la niebla no delatan su posición)
   const visibles = estado.tokens.filter(t => t.vida > 0 && tablero.querySelector(`.token[data-id="${t.id}"]`)),
-    propias = visibles.filter(t => duenoDe(t) === red.miJug),
+    propias = visibles.filter(t => controlaEq(red.miJug, t.bando)),
     // en combate manda la ficha suya que tiene el turno (y si no le toca, todas las suyas); explorando, la ficha de movimiento
     elegida = propias.filter(t => enCombate() ? t.id === estado.turnoId : t.movDe === red.miJug),
     mias = elegida.length ? elegida : propias, foco = mias.length ? mias : visibles;
@@ -40670,8 +40679,8 @@ if (window.BroadcastChannel) (() => {
   const esMio = t => {
     if (!t || t.dpCpu) return false;
     if (red.rol === "invitado") return puedeActuar(t);
-    const d = estado.dpGame?.mode === "rogue" && t.f?.dpJug || duenoDe(t);
-    return ![...red.conns.values()].some(i => i.jug === d);
+    const propio = estado.dpGame?.mode === "rogue" && t.f?.dpJug;
+    return ![...red.conns.values()].some(i => propio ? i.jug === propio : controlaEq(i.jug, t.bando));
   };
   const reserva = id => (estado.caja || []).find(p => p.id === id);
   function textoSug(m) {
