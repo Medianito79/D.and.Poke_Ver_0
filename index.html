@@ -22411,7 +22411,7 @@ function escribirGuardado() {
   if (!guardadoT) return;
   clearTimeout(guardadoT); guardadoT = 0;
   if (red && red.rol === "invitado") return;
-  try { localStorage.setItem("tableroCoso", JSON.stringify(estado)); falloEscritura = false; }
+  try { localStorage.setItem("tableroCoso", JSON.stringify(estado, conClave)); falloEscritura = false; }
   catch (e) { if (!falloEscritura) { falloEscritura = true; log(`No se pudo guardar en este dispositivo (${esc(e && e.name || "error de almacenamiento")}). Exporta la partida para no perder los cambios.`, true); } }
 }
 addEventListener("pagehide", escribirGuardado);
@@ -22443,6 +22443,21 @@ function revisarPoderOculto() {
     return;
   }
 }
+// Las fichas guardan el nombre de su criatura (ck): su posición en CRIT cambia al añadir criaturas
+const claveCrit = c => c.g + "|" + c.n;
+const conClave = (k, v) => v && typeof v === "object" && v.f && typeof v.ci === "number" && CRIT[v.ci] ? { ...v, ck: claveCrit(CRIT[v.ci]) } : v;
+function recorrerFichas(o, hacer) {
+  if (!o || typeof o !== "object") return;
+  if (o.f && typeof o.ci === "number") hacer(o);
+  Object.values(o).forEach(v => recorrerFichas(v, hacer));
+}
+function resolverClaves(o) {
+  recorrerFichas(o, t => {
+    if (!t.ck) return;
+    if (!CRIT[t.ci] || claveCrit(CRIT[t.ci]) !== t.ck) { const i = CRIT.findIndex(c => claveCrit(c) === t.ck); if (i >= 0) t.ci = i; }
+    delete t.ck;
+  });
+}
 function guardar() {
   setTimeout(revisarPoderOculto, 0);
   if (viajesPortalPendientes) return;                       // el cambio se publica atómicamente tras resolver el viaje al otro tablero
@@ -22470,6 +22485,7 @@ function cargar() {
         if (!estado[k] || typeof estado[k] !== "object" || Array.isArray(estado[k])) estado[k] = {};
       });
       sincCreaciones();
+      resolverClaves(estado);
       return true;
     }
   }
@@ -22485,12 +22501,12 @@ function exportable() {                                   // la partida lleva co
 $("btnExp").onclick = () => {
   try {
     sincVidasCaja();
-    const url = URL.createObjectURL(new Blob([JSON.stringify(exportable(), null, 2)], { type: "application/json" })), a = document.createElement("a");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(exportable(), conClave, 2)], { type: "application/json" })), a = document.createElement("a");
     a.href = url; a.download = "partida.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (e) { log(`No se pudo exportar la partida (${esc(e && e.name || "error de archivo")}).`, true); }
 };
 $("btnImp").onclick = () => $("archivo").click();
-$("archivo").onchange = async e => { const previo = estado, f = e.target.files[0]; e.target.value = ""; if (!f) return; try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.tokens)) throw new Error("faltan las fichas"); dpRogueMetaImportar(d); if (Array.isArray(d.tableros) && d.tableros.length > MAX_TABLEROS) throw new Error(`la partida supera el límite de ${MAX_TABLEROS} mapas`); const ed = d.edicionesDatos; delete d.edicionesDatos; const master = d.master; delete d.master; estado = d; sincCreaciones(); asegurarTableros(); aplicarGeometria(); depurar(); estado.tokens.forEach(normalizar); dibujar(); if (master && window.masterImportar) await window.masterImportar(master);
+$("archivo").onchange = async e => { const previo = estado, f = e.target.files[0]; e.target.value = ""; if (!f) return; try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.tokens)) throw new Error("faltan las fichas"); resolverClaves(d); dpRogueMetaImportar(d); if (Array.isArray(d.tableros) && d.tableros.length > MAX_TABLEROS) throw new Error(`la partida supera el límite de ${MAX_TABLEROS} mapas`); const ed = d.edicionesDatos; delete d.edicionesDatos; const master = d.master; delete d.master; estado = d; sincCreaciones(); asegurarTableros(); aplicarGeometria(); depurar(); estado.tokens.forEach(normalizar); dibujar(); if (master && window.masterImportar) await window.masterImportar(master);
     if (ed && typeof ed === "object") { let hoy = {}; try { const bruto = localStorage.getItem("tableroCambiosHTML"); hoy = bruto ? JSON.parse(bruto) : {}; if (!hoy || typeof hoy !== "object" || Array.isArray(hoy)) hoy = {}; } catch (_) { hoy = {}; }
       if (JSON.stringify(ed) !== JSON.stringify(hoy) && await uiConfirmar("Esta partida trae cambios de datos (estadísticas, ataques…). ¿Aplicarlos y recargar?")) {
         try { localStorage.setItem("tableroCambiosHTML", JSON.stringify(ed)); }
@@ -37268,9 +37284,27 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     return p;
   }
   const TRES = [["Jovanni Jost", fichaJovanni, ["Siniestro"], "Francotirador"], ["Polo (PF)", fichaPoloPF, ["Psiquico", "Hada"], "Insonorizar"], ["Corilar (PF)", fichaCorilarPF, ["Agua", "Acero"], "Muro especial"]];
+  // Reparación (una sola vez) de partidas en las que las fichas quedaron cruzadas
+  let reparar = false; try { reparar = !localStorage.getItem("pfReparadoV1"); } catch (e) {}
+  if (reparar) try { localStorage.setItem("copiaAntesDeReparar", JSON.stringify({ partida: localStorage.getItem("tableroCoso"), creaciones: localStorage.getItem("tableroCreaciones") })); } catch (e) {}
+  const razas = new Map(TRES.map(([n, hacer]) => [hacer().raza, n]));
+  if (CREA && reparar) {
+    const mias = () => CREA.ent.filter(e => e.propia && !e.borrado);
+    mias().forEach(e => {
+      const real = e.pf && razas.get(e.pf.raza);
+      if (!real || real === e.n || mias().filter(x => x.n === e.n).length < 2 || mias().some(x => x.n === real)) return;
+      const [, , tipos, h] = TRES.find(x => x[0] === real);
+      Object.assign(e, { n: real, t: tipos.slice(), h: [h, h, h] }); delete e.ficha;
+    });
+    TRES.forEach(([n, hacer]) => {
+      const l = mias().filter(e => e.n === n); l.slice(1).forEach(e => e.borrado = true);
+      const e = l[0], p = e && ((e.ficha && e.ficha.pf) || e.pf), de = p && razas.get(p.raza);
+      if (de && de !== n) { e.pf = hacer(); delete e.ficha; }
+    });
+  }
   if (CREA) {
     TRES.forEach(([n, hacer, tipos, h]) => {
-      if (CREA.ent.some(c => c.propia && c.n === n)) return;
+      if (CREA.ent.some(c => c.propia && !c.borrado && c.n === n)) return;
       crear(hacer(), n, "tipoCrear");
       Object.assign(CREA.ent[CREA.ent.length - 1], { propia: true, t: tipos, h: [h, h, h] });
     });
@@ -37681,6 +37715,33 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     estado.tokens.filter(t => !antes.has(t.id) && esPF(t)).forEach(t => { preparar(t); t.vida = t.vidaMax; });
     dibujar(); return res;
   };
+  function repararFichas() {
+    const nombres = [...razas.values()].flatMap(n => [n, n.split(" ")[0]]);
+    const buscaPropia = n => CRIT.findIndex(c => c.propia && !c.borrado && c.n === n);
+    let hay = false;
+    recorrerFichas(estado, t => {
+      const c = CRIT[t.ci], quien = t.f.pf && razas.get(t.f.pf.raza);
+      let i = -1;
+      if (quien) {                                       // la hoja dice de quién es la ficha
+        const corto = quien.split(" ")[0];
+        if (quien === "Jovanni Jost") hay = true;
+        if (c && !c.borrado && (c.n === quien || c.n === corto || (quien !== "Jovanni Jost" && /^(pol ia|corilar)/i.test(c.n) && c.n.slice(0, 3) === quien.slice(0, 3)))) return;
+        i = t.nombre === corto ? CRIT.findIndex(x => x.g === "Aliado" && x.n === corto) : buscaPropia(quien);
+        if (i >= 0 && nombres.includes(t.nombre) && t.nombre !== corto) t.nombre = quien;
+      } else {                                           // si no, manda el nombre
+        if (c && !c.borrado && c.n === t.nombre) return;
+        i = CRIT.findIndex(x => !x.borrado && x.n === t.nombre);
+      }
+      if (i < 0 || i === t.ci) return;
+      const n = CRIT[i]; t.ci = i; t.tipos = n.t.filter(Boolean); t.f.base = n.s.slice(); t.f.hab = (n.h || [])[0] || ""; delete t.f.statsAliado;
+      if (!quien) delete t.f.pf;
+      recalcular(t); t.vida = Math.min(t.vida, t.vidaMax);
+    });
+    let tenia = false; try { tenia = !!localStorage.getItem("pfTresFichas"); } catch (e) {}
+    if (tenia && !hay && estado.equipos[0]) { const i = buscaPropia("Jovanni Jost"); if (i >= 0) crearToken(i, estado.equipos[0].id); }
+    guardar(); try { localStorage.setItem("pfReparadoV1", "1"); } catch (e) {}
+  }
+  if (reparar) repararFichas();
   (estado.tokens || []).concat(estado.caja || []).forEach(preparar);
   listarCrit(); listarCaja();
   // personajes que ya estuvieran en la partida al abrir la página
