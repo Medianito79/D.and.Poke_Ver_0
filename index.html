@@ -18236,6 +18236,7 @@ function tirarIniciativa(auto) {
   if (auto !== true) { estado.tokens.forEach(reiniciarFasesToken); estado.fasesPendientes = []; }
   if (auto !== true) {
     estado.rastreo = false; estado.bajasTurno = []; estado.bajasUltimoTurno = [];
+    estado.fotoTurnos = [];   // combate nuevo: Reinicio temporal no puede volver al anterior
     estado.tokens.forEach(t => { delete t.danoVenganza; if (t.est) delete t.est.venganza; });
   }
   if (auto !== true) {
@@ -21709,6 +21710,7 @@ $("btnReiniciar").onclick = async () => {                      // vuelve al esta
     delete t.danoVenganza; if (t.est) delete t.est.venganza;
     t.ini = null; delete t.iniPend; delete t.bonusKO; delete t.bonusKOPuesto; t.movido = false;
   });
+  estado.fotoTurnos = [];
   estado.turnoId = null; estado.actuadosRondaInicializados = false; estado.tokens.forEach(t => { delete t.eco; delete t.regresionUsada; delete t.momentoR; delete t.relojParado; delete t.vestigio; delete t.inicioPos; delete t.reinicioUsado; delete t.oportunidad; delete t.fintaR; delete t.desprevenido; delete estado.fotoTurnos; delete t.teleUsado; delete t.actuadoRonda; delete t.rondaCambio; delete t.cdPrio; delete t.cdBrom; delete t.yaUso; delete t.turnosFuera; }); delete estado.turnoBloqueadoId; estado.ronda = 0; estado.ultimoMov = null; limpiarEfectosCombate();
   estado.rastreo = false; estado.bajasTurno = []; estado.bajasUltimoTurno = [];
   delete estado.reflejo; delete estado.pantallaLuz; delete estado.canon;
@@ -37460,16 +37462,11 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       a.relojParado = true; estadoA(a, o.filter(t => t.vida > 0 && (distPies(a, t) <= m.a1 || (vestigioDe(a) && distPies(vestigioDe(a), t) <= m.a1))).slice(0, 3), "amedrentado"); }),
     "salto temporal": E("Tiempo", "Usuario", 0, "Xiara se desvanece y reaparece donde estaba antes, en la casilla de su vestigio.", a => volverAlVestigio(a))
   });
-  CONJUROS["reinicio temporal"] = E("Tiempo", "Usuario", 0, "El reloj del combate entero gira hacia atrás. Todas las criaturas vuelven a como estaban al empezar el turno anterior: PS, estados, mejoras, escudos y posiciones (1 vez por combate).", a => {
+  CONJUROS["reinicio temporal"] = E("Tiempo", "Usuario", 0, "El reloj del combate entero gira hacia atrás. Todas las criaturas vuelven a como estaban al empezar el turno anterior: PS, estados, mejoras, escudos y posiciones, y las criaturas derrotadas regresan (1 vez por combate).", a => {
     if (a.reinicioUsado) return log("Reinicio temporal ya se ha usado en este combate.", true);
     const foto = estado.fotoTurnos && estado.fotoTurnos[0]; if (!foto) return log("Aún no hay un turno al que volver.", true);
+    rebobinarCombate(foto, a);
     a.reinicioUsado = true;
-    foto.fichas.forEach(g => {
-      const t = buscar(g.id); if (!t) return;
-      const c = JSON.parse(JSON.stringify(g));
-      Object.assign(t, { x: c.x, y: c.y, vida: Math.min(c.vida, t.vidaMax), est: c.est, temporales: c.temporales, capas: c.capas });
-      t.f.mej = c.mej; recalcular(t);
-    });
     relojAtras(); log(`⏪ <b>${esc(a.nombre)}</b> usa Reinicio temporal: todo vuelve al turno anterior.`, true); });
   const completarTurnoVestigio = completarTurno;
   completarTurno = function (q) {
@@ -37500,12 +37497,47 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
       const t = rival(a, o); if (t) { t.desprevenido = (estado.ronda || 1) + 1; log(`🤸 ${esc(t.nombre)} queda desprevenido.`, true); } }),
     "parada": E("Acero", "Usuario", 0, "Se prepara para desviar con la hoja el próximo ataque que reciba.", (a, m) => proteger(a, m, [a]))
   });
+  // Reinicio temporal: foto completa del combate (fichas, reservas, terreno, clima y partida)
+  const CLAVES_REINICIO = ["tokens", "caja", "areas", "fasesPendientes", "barreras", "paredes", "terrenos", "altitudes", "puertas", "trampasTerreno", "portales",
+    "trampas", "trampolines", "campos", "zonas", "clima", "climaHasta", "gravedad", "zonaMagicaHasta", "pantallaLuz", "reflejo", "anticura", "chorro", "lodo", "plasma",
+    "vientoAfin", "premoniciones", "danzaLunar", "cerrojo", "canon", "megaUsadas", "teraUsadas", "megaUsuarios", "teraUsuarios", "trampaEq", "bajasTurno",
+    "bajasUltimoTurno", "turnoExtra", "siguienteId", "sigCaja", "sigBarrera", "sigZona", "dpGame"];
+  // El orden de turnos no retrocede (Xiara sigue en el suyo) y lo que ya gastó no se recupera
+  const CLAVES_TURNO = ["ini", "iniPend", "actuadoRonda", "turnosJugados", "deidadExtra", "usoTurno", "zawardoTurnoExtra", "iniciativaProximaRonda",
+    "iniciativaProximaTiradaRonda", "bonusKO", "bonusKOPuesto", "reinicioUsado", "relojParado", "momentoR", "regresionUsada"];
+  const copiaJSON = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  function fotoCombate() {
+    const datos = {};
+    CLAVES_REINICIO.forEach(k => { if (estado[k] !== undefined) datos[k] = estado[k]; });
+    return { tab: estado.tabAct, datos: copiaJSON(datos) };
+  }
+  // Sustituye el contenido sin cambiar el objeto, para no romper las referencias que siguen en uso
+  const volcar = (destino, origen) => { Object.keys(destino).forEach(k => delete destino[k]); return Object.assign(destino, origen); };
+  function rebobinarCombate(foto, lanzador) {
+    const datos = copiaJSON(foto.datos), actuales = new Map(estado.tokens.map(t => [t.id, t]));
+    const fichas = datos.tokens.map(g => {
+      const t = actuales.get(g.id); if (!t) return g;               // retirada o sustituida: vuelve al tablero
+      CLAVES_TURNO.forEach(k => { if (t[k] === undefined) delete g[k]; else g[k] = t[k]; });
+      if (t === lanzador) g.f = { ...t.f, mej: g.f.mej };            // Xiara conserva sus puntos y conjuros gastados
+      return volcar(t, g);
+    });
+    CLAVES_REINICIO.forEach(k => {
+      if (k === "tokens") estado.tokens = fichas;
+      else if (k === "dpGame" && estado.dpGame && datos.dpGame) volcar(estado.dpGame, datos.dpGame);
+      else if (datos[k] === undefined) delete estado[k];
+      else estado[k] = datos[k];
+    });
+    cambiosKO.clear(); relevoRemoto.clear();                         // ya no hay relevos pendientes por las caídas deshechas
+    estado.ultimoMov = null;
+    estado.tokens.forEach(t => recalcular(t));
+  }
   const inicioTurnoEco = inicioTurno;
   inicioTurno = function (t) {
     const r = estado.ronda || 1, primeras = [];
-    let fotos = estado.fotoTurnos || [];
-    if (fotos.length && fotos[fotos.length - 1].r > r) { fotos = []; estado.tokens.forEach(o => delete o.reinicioUsado); }
-    estado.fotoTurnos = [...fotos, { r, fichas: JSON.parse(JSON.stringify(estado.tokens.map(o => ({ id: o.id, x: o.x, y: o.y, vida: o.vida, est: o.est || {}, mej: o.f.mej, temporales: o.temporales || [], capas: o.capas || [] })))) }].slice(-2);
+    let fotos = (estado.fotoTurnos || []).filter(f => f.datos);
+    if (fotos.length && (fotos[fotos.length - 1].r > r || fotos[fotos.length - 1].tab !== estado.tabAct)) { fotos = []; estado.tokens.forEach(o => delete o.reinicioUsado); }
+    const hayXiara = estado.tokens.some(o => CRIT[o.ci] && CRIT[o.ci].n === "Xiara" && !o.reinicioUsado);   // solo se guarda si puede hacer falta
+    estado.fotoTurnos = hayXiara ? [...fotos, { r, ...fotoCombate() }].slice(-2) : [];
     vivos().forEach(o => {
       if (o.eco && o.eco[o.eco.length - 1].r > r) { delete o.eco; delete o.regresionUsada; delete o.momentoR; delete o.relojParado; delete o.vestigio; }   // combate nuevo
       const nuevo = !o.eco;
