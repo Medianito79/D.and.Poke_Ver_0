@@ -212,7 +212,7 @@
 <!-- #endregion -->
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
 <title>D_And_Poke</title>
 <style>
 /* #region BASE · variables, reset y distribución general */
@@ -3022,6 +3022,7 @@ body.sin-anim .barra i,body.sin-anim .ini .hp i,body.sin-anim .tk-barra i,body.s
   }
 
   body:not(.modo-controles) #zoomCtl{
+    flex-direction:row;
     height:46px;
     align-items:center;
     border:1px solid #4b515b;
@@ -4720,11 +4721,11 @@ window.alert = texto => { uiCuadro("aviso", texto); };
 // PANTALLA: en escritorio todo se diseña a 1696×917 y se escala a la ventana. Ctrl + / - amplía o reduce; Ctrl 0 vuelve a ajustar.
 window.pantalla = (() => {
   const ANCHO = 1696, ALTO = 917, escritorio = matchMedia("(min-width:1025px)");
-  let usuario = 1, z = 1;
+  let usuario = 1, z = 1, zr = 1;   // zr = cuánto aplica este navegador el zoom a getBoundingClientRect (z, o 1 en Safari antiguo)
   try { usuario = +localStorage.getItem("zoomPantalla") || 1; } catch (e) {}
   // Con zoom CSS el navegador da posiciones en píxeles de pantalla: se convierten a los del diseño para que clics y arrastres cuadren
   const rect = Element.prototype.getBoundingClientRect;
-  Element.prototype.getBoundingClientRect = function () { const r = rect.call(this); return new DOMRect(r.x / z, r.y / z, r.width / z, r.height / z); };
+  Element.prototype.getBoundingClientRect = function () { const r = rect.call(this); return new DOMRect(r.x / zr, r.y / zr, r.width / zr, r.height / zr); };
   for (const p of ["clientX", "clientY"]) {
     const d = Object.getOwnPropertyDescriptor(MouseEvent.prototype, p);
     Object.defineProperty(MouseEvent.prototype, p, { configurable: true, get() { const v = d.get.call(this); return this.isTrusted ? v / z : v; } });
@@ -4737,6 +4738,10 @@ window.pantalla = (() => {
     z = escritorio.matches ? Math.min(innerWidth / ANCHO, innerHeight / ALTO) * usuario : 1;
     const b = document.body.style;
     b.zoom = z === 1 ? "" : z;
+    const sonda = document.body.appendChild(document.createElement("div"));
+    sonda.style.cssText = "position:absolute;left:0;top:0;width:100px;height:1px;visibility:hidden";
+    zr = z === 1 ? 1 : rect.call(sonda).width / 100 || 1;
+    sonda.remove();
     const raiz = document.documentElement.style;                        // 1vh y 1vw medidos en píxeles del diseño
     for (const [n, v] of [["--vh", innerHeight], ["--vw", innerWidth]]) z === 1 ? raiz.removeProperty(n) : raiz.setProperty(n, v / z / 100 + "px");
     b.height = escritorio.matches ? Math.max(ALTO, innerHeight / z) + "px" : "";
