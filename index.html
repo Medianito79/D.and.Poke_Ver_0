@@ -4720,7 +4720,10 @@ window.alert = texto => { uiCuadro("aviso", texto); };
 <script>
 // PANTALLA: en escritorio todo se diseña a 1696×917 y se escala a la ventana. Ctrl + / - amplía o reduce; Ctrl 0 vuelve a ajustar.
 window.pantalla = (() => {
-  const ANCHO = 1696, ALTO = 917, escritorio = matchMedia("(min-width:1025px)");
+  const ANCHO = 1696, ALTO = 917, mqPC = matchMedia("(min-width:1025px)");
+  // Tablet táctil (no móvil ni PC): usa su propia distribución a tamaño real, sin encoger la de PC
+  const esTablet = () => matchMedia("(pointer:coarse)").matches && Math.min(screen.width, screen.height) >= 600 && Math.min(screen.width, screen.height) <= 1100 && innerWidth >= 700;
+  const escritorio = { get matches() { return mqPC.matches && !esTablet(); } };
   let usuario = 1, z = 1, zr = 1;   // zr = cuánto aplica este navegador el zoom a getBoundingClientRect (z, o 1 en Safari antiguo)
   try { usuario = +localStorage.getItem("zoomPantalla") || 1; } catch (e) {}
   // Con zoom CSS el navegador da posiciones en píxeles de pantalla: se convierten a los del diseño para que clics y arrastres cuadren
@@ -4735,6 +4738,7 @@ window.pantalla = (() => {
     Document.prototype[n] = function (x, y) { return f.call(this, x * z, y * z); };
   }
   function ajustar() {
+    document.body.classList.toggle("tablet", esTablet());
     z = escritorio.matches ? Math.min(innerWidth / ANCHO, innerHeight / ALTO) * usuario : 1;
     const b = document.body.style;
     b.zoom = z === 1 ? "" : z;
@@ -36300,7 +36304,7 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
 <script>
 (() => {                                                  // arrastrar la tabla de iniciativa (mapa amplio)
   const caja = document.getElementById("inferior"), clave = "tableroIniPos";
-  const activo = () => document.body.classList.contains("mapa-amplio") && !document.body.classList.contains("modo-controles") && innerWidth > 1024;
+  const activo = () => document.body.classList.contains("mapa-amplio") && !document.body.classList.contains("modo-controles") && !document.body.classList.contains("tablet") && innerWidth > 1024;
   const escala = () => caja.getBoundingClientRect().width / caja.offsetWidth || 1;   // la interfaz puede ir con zoom
   const colocar = (x, y) => {                             // nunca se sale de la pantalla
     const k = escala();
@@ -40975,5 +40979,51 @@ body.rg-debug #btnRogueSaveSettings,body.rg-debug #btnRogueFile{display:none!imp
 })();
 </script>
 <!-- #endregion -->
+<style id="layout-tablet">
+html body.tablet:not(.modo-controles){--nav:calc(64px + env(safe-area-inset-bottom,0px));--atk:190px;display:block;overflow:hidden;width:auto;min-width:0;height:100dvh;min-height:0;padding:0}
+html body.tablet:not(.modo-controles).explorando,html body.tablet:not(.modo-controles):has(#ataques[hidden]){--atk:0px}
+html body.tablet:not(.modo-controles) #zona{position:fixed;inset:0 0 var(--nav) 0;display:grid;width:auto;height:auto;min-width:0;padding:6px;gap:8px;overflow:hidden}
+html body.tablet:not(.modo-controles) #colTab{grid-area:map;position:relative;display:flex;flex-direction:column;width:auto;height:auto;min-width:0;min-height:0;padding:0;box-shadow:none}
+html body.tablet:not(.modo-controles) #visor{flex:1 1 0;width:100%;height:auto!important;min-height:0!important;max-height:none!important}
+html body.tablet:not(.modo-controles) #zoomCtl{right:10px;bottom:10px}
+html body.tablet:not(.modo-controles) #ataques:not([hidden]){grid-area:atk;display:flex;flex-direction:column;width:auto;height:auto!important;min-width:0;min-height:0;max-height:none;margin:0;padding:6px 8px;overflow:hidden}
+html body.tablet:not(.modo-controles).explorando #ataques{display:none}
+html body.tablet:not(.modo-controles) #ataques .aq-lista{display:flex;flex:1 1 0;min-height:0;max-height:none;gap:8px;overflow:auto;scrollbar-width:none}
+html body.tablet:not(.modo-controles) #ataques .aq-card{flex:0 0 232px;max-width:232px;overflow-y:auto}
+html body.tablet:not(.modo-controles) #inferior{grid-area:ini;position:static;display:flex;flex-direction:column;width:auto;height:auto;min-width:0;min-height:0;margin:0;gap:8px;overflow-y:auto;overscroll-behavior:contain}
+html body.tablet:not(.modo-controles) #inferior .caja{flex:none;min-height:0;max-height:none;padding:8px}
+html body.tablet:not(.modo-controles) #orden{max-height:none}
+html body.tablet:not(.modo-controles) #cajaIni .fila{display:flex;flex-direction:column;gap:6px}
+html body.tablet:not(.modo-controles) #cajaIni .fila button{width:100%;min-height:48px}
+html body.tablet:not(.modo-controles) .dados-rapidos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+html body.tablet:not(.modo-controles) .dados-rapidos button{min-width:0;min-height:44px}
+html body.tablet:not(.modo-controles) #panel{position:fixed;container-type:normal;backdrop-filter:none;width:auto;min-width:0;height:auto;margin:0;padding:8px 10px 70px;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--linea);border-left:1px solid var(--linea)}
+html body.tablet:not(.modo-controles) #panel #registro{height:auto;min-height:200px;max-height:none}
+html body.tablet:not(.modo-controles) #panel button:not(#pestanas *),html body.tablet:not(.modo-controles) #panel select{min-height:44px}
+html body.tablet:not(.modo-controles) #panel input,html body.tablet:not(.modo-controles) #panel select,html body.tablet:not(.modo-controles) #panel textarea,html body.tablet:not(.modo-controles) #inferior input{font-size:16px}
+html body.tablet:not(.modo-controles) #pestanas{position:fixed;z-index:45;display:flex;margin:0;gap:4px;padding:4px;background:#14171c;scrollbar-width:none}
+html body.tablet:not(.modo-controles) #pestanas button,html body.tablet:not(.modo-controles) #pestanas button[aria-selected=true]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;padding:3px 2px;font-size:10.5px;line-height:1.1;border-radius:12px;white-space:nowrap}
+html body.tablet:not(.modo-controles) #pestanas button[hidden]{display:none}
+html body.tablet:not(.modo-controles) #pestanas button::before{font-size:21px}
+html body.tablet:not(.modo-controles) #btnMapa{display:none!important}
+html body.tablet:not(.modo-controles) #infoBtn,html body.tablet:not(.modo-controles) #edDBtn{bottom:calc(var(--nav) + 8px)!important}
+html body.tablet:not(.modo-controles) #infoBtn{right:10px!important}
+html body.tablet:not(.modo-controles) #edDBtn{right:90px!important}
+@media (orientation:portrait){
+html body.tablet:not(.modo-controles) #zona{grid-template-columns:42% minmax(0,1fr);grid-template-rows:46dvh var(--atk) minmax(0,1fr);grid-template-areas:"map map" "atk atk" "ini ."}
+html body.tablet:not(.modo-controles) #panel{left:42%;right:0;bottom:var(--nav);top:calc(46dvh + var(--atk) + 22px)}
+html body.tablet:not(.modo-controles) #pestanas{left:0;right:0;top:auto;bottom:0;height:var(--nav);flex-direction:row;overflow:auto hidden;padding-bottom:calc(4px + env(safe-area-inset-bottom,0px))}
+html body.tablet:not(.modo-controles) #pestanas button{flex:1 0 62px}
+}
+@media (orientation:landscape){
+html body.tablet:not(.modo-controles){--nav:0px;--riel:76px;--pw:clamp(290px,30vw,390px)}
+html body.tablet:not(.modo-controles) #zona{right:calc(var(--pw) + var(--riel));grid-template-columns:clamp(160px,17vw,220px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--atk);grid-template-areas:"ini map" "ini atk"}
+html body.tablet:not(.modo-controles) #panel{top:0;bottom:0;left:auto;right:var(--riel);width:var(--pw);border-top:0}
+html body.tablet:not(.modo-controles) #pestanas{top:0;bottom:0;right:0;left:auto;width:var(--riel);height:auto;flex-direction:column;overflow:hidden auto;border:0;border-left:1px solid var(--linea)}
+html body.tablet:not(.modo-controles) #pestanas button{flex:1 0 52px;width:100%}
+html body.tablet:not(.modo-controles) #infoBtn{right:calc(var(--riel) + 10px)!important}
+html body.tablet:not(.modo-controles) #edDBtn{right:calc(var(--riel) + 90px)!important}
+}
+</style>
 </body>
 </html>
