@@ -25140,9 +25140,31 @@ function habSalta(t) {                                 // Pereza: actúa 1 de ca
 //#region 23. PARTIDAS GUARDADAS, TARJETAS Y ACCESO RÁPIDO A ATAQUES
 // Limpieza de partidas antiguas al arrancar, tarjetas de criatura (lo que ve cada jugador) y la fila de ataques bajo el tablero.
 //#region 23.1 Partidas guardadas · depurar y normalizar
+// Repara criaturas que quedaron con las estadísticas base de su preevolución o de su megaevolución (partidas guardadas tras el fallo al recargar)
+function repararBaseHeredada(x) {
+  const c = x && CRIT[x.ci], b = c && x.f && x.f.base;
+  if (!c || !Array.isArray(b) || x.mega || x.transformOrig) return;
+  const igual = (s, desde) => !!s && b.slice(desde, 6).every((v, i) => v === s[desde + i]);
+  if (igual(c.s, 1)) return;
+  const previas = [], vistos = new Set();
+  let dex = c.dex;
+  while (dex != null && !vistos.has(dex)) {
+    vistos.add(dex);
+    const previa = [...DP_ROGUE_LEVEL_EVOLUTIONS].find(([, reglas]) => reglas.some(r => r.dex === dex));
+    if (!previa) break;
+    dex = previa[0];
+    previas.push(...CRIT.filter(o => o.g === c.g && o.dex === dex));
+  }
+  const origen = previas.find(o => igual(o.s, 0)) || (b[0] === c.s[0] && formasMega(x.ci).map(i => CRIT[i]).find(o => igual(o.s, 1)));
+  if (!origen) return;
+  const hueco = (origen.h || []).indexOf(x.f.hab);
+  if (hueco >= 0 && !(c.h || []).includes(x.f.hab)) x.f.hab = c.h[hueco] || c.h[0] || x.f.hab;
+  x.f.base = c.s.slice();
+}
 function depurar() {                             // quita de partidas guardadas lo que ya no está en las hojas
   asegurarEquipos();
   if (!Array.isArray(estado.areas)) estado.areas = [];
+  if (Array.isArray(estado.caja)) estado.caja.forEach(repararBaseHeredada);
   if (!Array.isArray(estado.tokens)) estado.tokens = [];
   if (!Array.isArray(estado.caja)) estado.caja = [];
   if (!Array.isArray(estado.equipos)) estado.equipos = equiposBase();
@@ -25188,6 +25210,7 @@ function normalizar(t) {                          // adapta partidas guardadas a
   if (c && c.g === "Aliado") t.ulti = Math.max(0, Math.min(100, Number(t.ulti) || 0)); else delete t.ulti;
   if (!t.est || typeof t.est !== "object") t.est = {};
   Object.keys(t.est).forEach(k => { if (!ESTADOS[k]) delete t.est[k]; });   // partidas guardadas con estados que ya no existen
+  repararBaseHeredada(t);
   recalcular(t);
 }
 
@@ -28129,11 +28152,6 @@ try {
     localStorage.setItem(claveInicioLimpio, "1");
   }
 } catch (e) {}
-// Cambios de estadísticas hechos desde la ficha se consideran temporales al recargar (los estados especiales, no).
-// Se conserva una instantánea por pestaña; el resto del estado y el mapa siguen guardándose con normalidad.
-const claveEstadisticasSesion = "tableroEstadisticasBaseSesionV1";
-let baseEstadisticas = null;
-try { baseEstadisticas = JSON.parse(sessionStorage.getItem(claveEstadisticasSesion)); } catch (e) {}
 if (!cargar()) setTimeout(() => {      // partida nueva: se crean al terminar de cargar todo el programa
   const idx = n => CRIT.findIndex(c => c.n === n);
   [["Bulbasaur", "a"], ["Charmander", "e"]].forEach(([n, b]) => { if (idx(n) >= 0) crearToken(idx(n), b); });
@@ -28143,29 +28161,6 @@ if (!cargar()) setTimeout(() => {      // partida nueva: se crean al terminar de
 if (!buscar(estado.sel) && estado.tokens.length) estado.sel = estado.tokens[0].id;   // Estadísticas abre ya con una criatura
 estado.zoomUI = Number.isFinite(+estado.zoomUI) ? Math.max(0.3, Math.min(2.5, +estado.zoomUI)) : 1;
 ZOOM_VISTA = estado.zoomUI;
-const fichaRestaurada = (base, actual) => {
-  const f = JSON.parse(JSON.stringify(base));
-  ["sp", "caAmpliada", "sinLimite"].forEach(k => { if (actual && actual[k] !== undefined) f[k] = actual[k]; });
-  return f;
-};
-if (baseEstadisticas && !hayOtraPestana) {   // con otra pestaña abierta manda la partida actual
-  const fichasBase = new Map((baseEstadisticas.tokens || []).filter(x => x && x.id != null).map(x => [x.id, x.f]));
-  const cajaBase = new Map((baseEstadisticas.caja || []).filter(x => x && x.id != null).map(x => [x.id, x.f]));
-  if (Array.isArray(estado.tokens)) estado.tokens.forEach(t => {
-    if (t && fichasBase.has(t.id) && fichasBase.get(t.id)) t.f = fichaRestaurada(fichasBase.get(t.id), t.f);
-  });
-  if (Array.isArray(estado.caja)) estado.caja.forEach(p => {
-    if (p && cajaBase.has(p.id) && cajaBase.get(p.id)) p.f = fichaRestaurada(cajaBase.get(p.id), p.f);
-  });
-} else {
-  try {
-    const snapshot = {
-      tokens: (estado.tokens || []).filter(t => t && t.f).map(t => ({ id: t.id, f: JSON.parse(JSON.stringify(t.f)) })),
-      caja: (estado.caja || []).filter(p => p && p.f).map(p => ({ id: p.id, f: JSON.parse(JSON.stringify(p.f)) }))
-    };
-    sessionStorage.setItem(claveEstadisticasSesion, JSON.stringify(snapshot));
-  } catch (e) {}
-}
 equilibrarAlcance(AJ.equilibrio !== false);   // al final de la carga: otras secciones retocan alcances de ataques antes de llegar aquí
 asegurarTableros(); aplicarGeometria();   // antes de normalizar: las posiciones se ajustan a la rejilla de este tablero
 depurar();
