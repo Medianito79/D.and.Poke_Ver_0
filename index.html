@@ -29694,7 +29694,14 @@ function dpRogueClearLevelEffects(kind, target) {
 }
 // Experiencia como en los juegos: curva «media» (nivel³)
 function dpRogueXp(f) { return Math.max(Number(f.xp) || 0, (Number(f.nivel) || 5) ** 3); }   // function: se usa al recargar, antes de llegar aquí
-function dpRogueNivelSiguiente(f) { return Math.min(100, Math.floor(Math.cbrt(dpRogueXp(f)) + 1e-9)); }
+// Level cap: 5 por encima del rival de más nivel al que te has enfrentado. La experiencia se guarda y se aplica al subir el cap.
+var DP_CAP_MARGEN = 5;
+function dpRogueCap() {
+  const g = estado.dpGame;
+  return Math.min(100, ((g && g.nivelEnemigo) || dpRogueCombatLevel((g && g.floor) || 1)) + DP_CAP_MARGEN);
+}
+function dpRogueNivelXp(f) { return Math.min(100, Math.floor(Math.cbrt(dpRogueXp(f)) + 1e-9)); }          // nivel que daría su experiencia
+function dpRogueNivelSiguiente(f) { return Math.max(Number(f.nivel) || 5, Math.min(dpRogueCap(), dpRogueNivelXp(f))); }   // nunca baja a nadie
 function dpRogueDarXp(game) {                             // todo el equipo (también debilitados y reservas) gana la misma experiencia
   const equipo = dpRogueMembers(game), lineas = [];
   const nvMedio = Math.round(equipo.reduce((n, m) => n + (Number(m.f.nivel) || 5), 0) / (equipo.length || 1));
@@ -29706,7 +29713,7 @@ function dpRogueDarXp(game) {                             // todo el equipo (tam
     const techo = (Math.min(100, esperado + 6) + 1) ** 3 - 1;   // la victoria nunca deja a nadie más de 6 niveles por delante
     f.xp = Math.max(antes, Math.min(1e6, techo, antes + Math.round(xp * freno)));
     const sube = dpRogueNivelSiguiente(f);
-    lineas.push(`${esc(m.name)}: +${f.xp - antes} exp.${sube > nv ? ` · sube al nivel <b>${sube}</b>` : ""}`);
+    lineas.push(`${esc(m.name)}: +${f.xp - antes} exp.${sube > nv ? ` · sube al nivel <b>${sube}</b>` : ""}${dpRogueNivelXp(f) > sube ? ` · en el level cap (${dpRogueCap()}), la experiencia queda guardada` : ""}`);
   });
   delete game.rivales;
   if (lineas.length) log("✨ Experiencia ganada:" + det(lineas), true);
@@ -29907,14 +29914,14 @@ function dpRogueApplyReward(game, reward) {
       const nivel = Number(target.f.nivel) || 5;
       target.f.rogueLv ??= nivel;                          // lo que aprenda en esos niveles se ofrece al continuar
       target.f.xp = Math.min(1e6, dpRogueXp(target.f) + (nivel + 1) ** 3 - nivel ** 3);
-      target.f.nivel = Math.min(100, nivel + 1);
+      target.f.nivel = Math.max(nivel, Math.min(dpRogueCap(), nivel + 1));   // en el cap, solo guarda la experiencia
       dpRogueEntrenar(target, target.f.nivel - nivel);
     } else if (reward.type === "mega") dpRogueMegaPermanente(kind, target, reward.forma);
     else if (reward.type === "habilidad") target.f.hab = reward.hab;
     else target.f[campoNat] = reward.nat;
     dpRogueRefreshMemberStats(kind, target, oldMax, hp);
     return reward.type === "mega" ? `${target.nombre} ha megaevolucionado para siempre.`
-      : reward.type === "caramelo" ? `${target.nombre} sube al nivel ${target.f.nivel}.`
+      : reward.type === "caramelo" ? (target.f.nivel >= dpRogueCap() && dpRogueNivelXp(target.f) > target.f.nivel ? `${target.nombre} está en el level cap (${dpRogueCap()}): la experiencia queda guardada.` : `${target.nombre} sube al nivel ${target.f.nivel}.`)
       : reward.type === "habilidad" ? `${target.nombre} ahora tiene ${reward.hab}.` : campoNat === "nat2" ? `${target.nombre} gana la 2ª naturaleza ${reward.nat}.` : `${target.nombre} es ahora de naturaleza ${reward.nat}.`;
   }
   if (reward.type === "move" || reward.type === "mt") {
@@ -30008,7 +30015,7 @@ function dpRogueRewardEffect(rw, member) {
   if (rw.type === "object") { const ya = objsFicha(member.f || {}); return `${member.name} llevará ${rw.item}${ya.length >= 3 ? ` (sustituye a ${ya[0]})` : ya.length ? ` (además de ${ya.join(", ")})` : ""}.`; }
   if (rw.type === "mega") return `${member.name} pasa a ser ${nombreFormaMega(member.ci, rw.forma)} para siempre.`;
   if (rw.type === "tera") return `${member.name} cambia su teratipo${member.f && member.f.tera ? ` de ${member.f.tera}` : ""} a ${rw.tera}.`;
-  if (rw.type === "caramelo") return `${member.name} sube del nivel ${member.f.nivel} al ${Math.min(100, Number(member.f.nivel) + 1)}.`;
+  if (rw.type === "caramelo") return `${member.name} sube del nivel ${member.f.nivel} al ${Math.max(Number(member.f.nivel), Math.min(dpRogueCap(), Number(member.f.nivel) + 1))} (level cap ${dpRogueCap()}).`;
   if (rw.type === "habilidad") return `${member.name} cambia ${member.f.hab || "su habilidad"} por ${rw.hab}.`;
   if (rw.type === "menta") return member.f.nat2 ? `${member.name} pasa de naturaleza ${member.f.nat} a ${rw.nat}.` : `${member.name} gana la 2ª naturaleza ${rw.nat}.`;
   if (rw.type === "ev") return `${member.name} gana ${rw.amount} puntos de esfuerzo en ${st}.`;
@@ -30060,7 +30067,7 @@ function dpRogueEscaparate(rw, m, reward) {
       `<div class="rg-mov">${dpTiposChips(forma.t)}<span class="rg-chip">${esc((forma.h || [])[0] || m.f.hab || "")}</span></div>`;
   }
   if (rw.type === "tera") return cabeza + dpRogueAntesDespues(f.tera ? dpTipoChip(f.tera) : "—", dpTipoChip(rw.tera), "Teratipo", "Teratipo");
-  if (rw.type === "caramelo") return cabeza + dpRogueAntesDespues(`Nv ${esc(f.nivel)}`, `Nv ${Math.min(100, Number(f.nivel) + 1)}`);
+  if (rw.type === "caramelo") return cabeza + dpRogueAntesDespues(`Nv ${esc(f.nivel)}`, `Nv ${Math.max(Number(f.nivel), Math.min(dpRogueCap(), Number(f.nivel) + 1))}`);
   if (rw.type === "habilidad") return cabeza + dpRogueAntesDespues(esc(f.hab || "—"), esc(rw.hab), esc(dpRogueHabDesc(f.hab)), esc(dpRogueHabDesc(rw.hab))) +
       `<h4>Elige la habilidad</h4><div class="rg-opciones">${dpRogueHabs(m.ci).map(h => `<button type="button" class="rg-op" data-hab="${esc(h)}" style="--c:#c77dff" aria-pressed="${h === rw.hab}"${h === f.hab ? " disabled" : ""}><b>${esc(h)}</b><small>${h === f.hab ? "Actual" : dpRogueHabOculta(m.ci, h) ? "Oculta" : "De su especie"}</small></button>`).join("")}</div>`;
   if (rw.type === "menta") {
@@ -32906,6 +32913,7 @@ function dpRogueStartWave(game) {
   if (solo) enemies.length = Math.min(solo, enemies.length);
   game.rivales = enemies.map(m => ({ ci: m.ci, level: m.level }));
   dpRoguePrepareCombat(game);
+  game.nivelEnemigo = Math.max(game.nivelEnemigo || 0, ...game.rivales.map(r => r.level));   // sube el cap para después de este combate
   estado.turnoId = null;
   dpUnoPorJugador(game);
   for (const p of dpReservasJugador(game)) {             // los huecos (caídos o vacíos) se cubren con reservas sanas
