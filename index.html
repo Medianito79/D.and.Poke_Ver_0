@@ -17099,11 +17099,11 @@ function resolverBase(att, m, objetivos, nota) {
     enOla = true;
     const { set, radio } = casillasHiper(att, m, objetivos);
     if (m.ar === "Area") {                              // se repite el ataque centrado en quien recibió el hipercrítico
-      const tam = ((zonaForma && zonaForma.att === att.id ? zonaForma : formaDe(m, att)) || { tam: 1 }).tam;
+      const base = (zonaForma && zonaForma.att === att.id ? zonaForma : formaDe(m, att)) || { tipo: "circulo", tam: 1 };
       while (repeticiones.length) {                     // las repeticiones pueden añadir más a la cola
-        const origen = repeticiones.shift(), c = centro(origen), zona = new Set();
-        for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++)
-          if (Math.hypot(x + 0.5 - c.x, y + 0.5 - c.y) <= tam) zona.add(x + "," + y);
+        const origen = repeticiones.shift(), c = centro(origen);
+        // misma forma y tamaño que el ataque, centrada en una casilla de quien recibió el hipercrítico
+        const zona = new Set(celdasArea({ ...base, att: att.id, x: Math.floor(c.x) + 0.5, y: Math.floor(c.y) + 0.5 }));
         for (let i = 0; i < origen.anc * origen.anc; i++)   // las casillas de quien origina siempre cuentan
           zona.add((Math.round(origen.x) + i % origen.anc) + "," + (Math.round(origen.y) + Math.floor(i / origen.anc)));
         const alcanzados = filtrarObjetivos(att, m, enCasillas(att, zona), E).filter(t => !barreraBloqueaAtaque(att, t));
