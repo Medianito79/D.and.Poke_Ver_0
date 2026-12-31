@@ -11075,7 +11075,7 @@ const fps30 = () => +AJ.fps !== 60;
 // A 30 FPS, la curva de una animación se convierte en escalones de 1/30 s: se redibuja la mitad de veces.
 const curvas30 = new Map();
 function curvaAnim(curva, ms) {
-  if (!fps30()) return curva;
+  return curva;   // sin escalones: se veían a saltos
   const n = Math.max(2, Math.round(ms * 30 / 1000)), clave = curva + n;
   if (!curvas30.has(clave)) {
     const [x1, y1, x2, y2] = curva === "ease-out" ? [0, 0, .58, 1] : curva === "linear" ? [0, 0, 1, 1] : curva.match(/-?[\d.]+/g).slice(-4).map(Number);
@@ -11090,6 +11090,7 @@ function curvaAnim(curva, ms) {
 // Las animaciones y transiciones de CSS siguen el mismo ajuste: a 30 FPS avanzan en escalones de 1/30 s.
 // (Las creadas desde el código ya usan curvaAnim.)
 function limitarFps(animaciones) {
+  return;   // las animaciones de CSS van fluidas, sin escalones
   for (const a of animaciones) {
     if (!(window.CSSAnimation && a instanceof CSSAnimation) && !(window.CSSTransition && a instanceof CSSTransition)) continue;
     const tiempo = a.effect?.getTiming(), ms = tiempo?.duration;
@@ -12332,7 +12333,7 @@ function fxFotograma(ms) {
   if (ms - (FX.ult || 0) < 32) return;
   FX.ult = ms;
   if ($("ficha").open) return;                             // la ficha tapa el tablero
-  if (ms - FX.ultimo < (ligero() ? 100 : fps30() ? 66 : 33)) return;   // clima: 15 veces por segundo (30 en modo 60 FPS, 10 si el equipo va justo)
+  if (ms - FX.ultimo < (ligero() ? 66 : 0)) return;   // clima: 30 veces por segundo (15 si el equipo va justo)
   FX.ultimo = ms; fxPintar(ms / 1000 * velAnim());
 }
 function fxPoner(lienzo, claves, w, h) {
@@ -15306,9 +15307,9 @@ function movVisto(att, m) {
   return m.el === "Normal" || a === "normalidad" ? { ...m, el: tera } : m;
 }
 const claseTera = (att, base) => base && att && att.f && att.f.teraOn && !esDoble(base) && movVisto(att, base).el !== base.el ? " mvtera" : "";
-function tipoEfectivo(att, m) {
+function tipoEfectivo(att, m, previa) {
   if (esDoble(m) && att && (att.tipos || []).some(Boolean)) return conTiposPropios(att, m);   // nada cambia sus tipos
-  m = habTipoMov(att, m);
+  m = habTipoMov(att, m, previa);
   if (m && m.n === "Poder oculto" && att.f && TIPOS[att.f.tipoOculto]) m = { ...m, el: att.f.tipoOculto };                       // Electrificación y Puños plasma cambian el tipo del ataque a eléctrico
   if (m && m.n === "Teraexplosión" && att.f && att.f.teraOn && att.f.tera) return { ...m, el: att.f.tera };
   if (m && m.el === "Normal" && att.f && att.f.teraOn && att.f.tera && TIPOS[att.f.tera] && HACEN_DANO.includes(m.c) && m.d > 0) m = { ...m, el: att.f.tera };   // teracristalizado: sus ataques de tipo Normal pasan a ser de su teratipo (y reciben el bonus de mismo tipo)
@@ -15321,8 +15322,8 @@ function tipoEfectivo(att, m) {
     if (tipo) return { ...m, el: tipo };
   }
   if (!m || m.el === "Electrico" || !HACEN_DANO.includes(m.c) || !(m.d > 0)) return m;
-  if (tiene(att, "electrificado")) { delete att.est.electrificado; recalcular(att); log(`🔌 ${esc(att.nombre)} está electrificado: <b>${esc(m.n)}</b> pasa a ser de tipo Eléctrico.`, true); return { ...m, el: "Electrico" }; }
-  if (estado.plasma && estado.plasma === (estado.ronda || 1)) { log(`⚡ Puños plasma: <b>${esc(m.n)}</b> pasa a ser de tipo Eléctrico durante este turno.`, true); return { ...m, el: "Electrico" }; }
+  if (tiene(att, "electrificado")) { if (previa) return { ...m, el: "Electrico" }; delete att.est.electrificado; recalcular(att); log(`🔌 ${esc(att.nombre)} está electrificado: <b>${esc(m.n)}</b> pasa a ser de tipo Eléctrico.`, true); return { ...m, el: "Electrico" }; }
+  if (estado.plasma && estado.plasma === (estado.ronda || 1)) { previa || log(`⚡ Puños plasma: <b>${esc(m.n)}</b> pasa a ser de tipo Eléctrico durante este turno.`, true); return { ...m, el: "Electrico" }; }
   return m;
 }
 function tipoRuedaAural(att, m) {
@@ -16897,7 +16898,7 @@ function resolverCopia(att, origen, objetivos, nombre, movimiento) {
   return "fin";
 }
 function resolverDanoFijo(att, m, objetivos, E) {
-  const prob = m.pr ? Math.min(100, Math.round(m.pr * 100) * (["dicha", "suertudo"].includes(habAct(att)) ? 2 : 1)) : 100;
+  const prob = m.pr ? Math.min(100, Math.round(m.pr * 100) * (["dicha", "suertudo"].includes(habAct(att)) ? 2 : 1)) : m.sinSec ? 0 : 100;
   const golpeados = []; let total = 0;
   log(cabeceraAtaque(att, m) + det(["Daño fijo", `Probabilidad del efecto: ${prob}%`]), true);
   objetivos.filter(t => t.id !== att.id && t.vida > 0 && !mismoBando(t, att)).forEach(t => {
@@ -19653,7 +19654,7 @@ function probAcierto(att, m, t) {                    // % de acertar este ataque
 function eficacia(a, t) {                             // [clase, texto] según el tipo del ataque apuntado contra t; null si no hace daño
   const att = buscar(a.att); let m = MOV[a.mi];
   if (!att || !m || att.id === t.id) return null;
-  m = tipoEfectivo(att, tipoRuedaAural(att, m));
+  m = tipoEfectivo(att, tipoRuedaAural(att, m), true);
   const E = reglaMov(att, m) || {};
   if (E.categoria) m = { ...m, ...E.categoria(att, m) };
   if (!HACEN_DANO.includes(m.c) || !(m.d > 0 || E.danoFijo)) return null;
@@ -19666,9 +19667,10 @@ function eficacia(a, t) {                             // [clase, texto] según e
 /* Estimación del golpe apuntado, con las mismas cuentas que resolverBase pero sin tirar ni gastar nada.
    Devuelve { min, max (sin crítico), ko (probabilidad de debilitar si el golpe acierta, de 0 a 1), capa }. */
 function estimarGolpe(a, t) {
-  const att = buscar(a.att); let m = MOV[a.mi];
+  let att = buscar(a.att), m = MOV[a.mi];
   if (!att || !m || att.id === t.id) return null;
-  m = tipoEfectivo(att, tipoRuedaAural(att, m));
+  m = tipoEfectivo(att, tipoRuedaAural(att, m), true);
+  if (["libero", "mutatipo"].includes(habAct(att)) && !att.habLib && m.el) att = { ...att, tipos: elsMov(m) };
   const E = reglaMov(att, m) || {};
   if (E.categoria) m = { ...m, ...E.categoria(att, m) };
   if (E.curaAliado && mismoBando(t, att)) return null;
@@ -25152,17 +25154,17 @@ HAB_ABSORBE["piel seca"] = { tipo: "agua", cura: true };                 // se c
 HAB_ABSORBE["surcavientos"] = { tipo: "viento", st: 1, d: 1 };            // los de viento no le dañan y sube +1 Ataque
 const statAlta = t => { const s = (CRIT[t.ci] && CRIT[t.ci].s) || []; let b = 1; for (let i = 2; i <= 5; i++) if ((s[i] || 0) > (s[b] || 0)) b = i; return b; };
 
-function habTipoMov(att, m) {                          // Líbero/Mutatipo, pieles, Normalidad, Voz fluida y Potencia bruta
+function habTipoMov(att, m, previa) {                  // Líbero/Mutatipo, pieles, Normalidad, Voz fluida y Potencia bruta (previa: solo calcula, sin registro ni cambios)
   const a = habAct(att); if (!a || !m) return m;
-  if ((a === "libero" || a === "mutatipo") && !att.habLib && m.el) { att.habLib = true; att.tiposOrig ||= att.tipos.slice(); att.tipos = elsMov(m); log(`${habPre(att)}: pasa a ser de tipo ${esc(tiposMov(m))} (el de su primer movimiento).`, true); }
+  if ((a === "libero" || a === "mutatipo") && !att.habLib && m.el && !previa) { att.habLib = true; att.tiposOrig ||= att.tipos.slice(); att.tipos = elsMov(m); log(`${habPre(att)}: pasa a ser de tipo ${esc(tiposMov(m))} (el de su primer movimiento).`, true); }
   if (!HACEN_DANO.includes(m.c) || !(m.d > 0)) return m;
-  if (a === "piel acerrica" && m.el === "Normal") { log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Acero.`, true); return { ...m, el: "Acero" }; }
-  if (a === "luz divina" && m.el === "Siniestro") { log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Luz y hace 50% más de daño.`, true); return { ...m, el: "Luz", d: m.d * 1.5 }; }
+  if (a === "piel acerrica" && m.el === "Normal") { previa || log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Acero.`, true); return { ...m, el: "Acero" }; }
+  if (a === "luz divina" && m.el === "Siniestro") { previa || log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Luz y hace 50% más de daño.`, true); return { ...m, el: "Luz", d: m.d * 1.5 }; }
   const piel = { "piel celeste": "Volador", "piel dragontina": "Hada", "piel feerica": "Hada", "piel electrica": "Electrico", "piel helada": "Hielo" }[a];
-  if (piel && m.el === "Normal") { log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo ${esc(piel)} y hace un 30% más de daño.`, true); return { ...m, el: piel, d: m.d * 1.3 }; }
-  if (a === "normalidad" && m.el !== "Normal") { log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Normal y hace un 20% más de daño.`, true); return { ...m, el: "Normal", d: m.d * 1.2 }; }
-  if (a === "voz fluida" && RE_SONIDO.test(sinTilde(m.n))) { log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Agua.`, true); return { ...m, el: "Agua" }; }
-  if (a === "potencia bruta" && m.e && m.pr) { log(`${habPre(att)}: <b>${esc(m.n)}</b> hace un 30% más de daño pero pierde su efecto secundario.`, true); return { ...m, d: m.d * 1.3, pr: 0 }; }
+  if (piel && m.el === "Normal") { previa || log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo ${esc(piel)} y hace un 30% más de daño.`, true); return { ...m, el: piel, d: m.d * 1.3 }; }
+  if (a === "normalidad" && m.el !== "Normal") { previa || log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Normal y hace un 20% más de daño.`, true); return { ...m, el: "Normal", d: m.d * 1.2 }; }
+  if (a === "voz fluida" && RE_SONIDO.test(sinTilde(m.n))) { previa || log(`${habPre(att)}: <b>${esc(m.n)}</b> pasa a ser de tipo Agua.`, true); return { ...m, el: "Agua" }; }
+  if (a === "potencia bruta" && m.e && m.pr > 0 && m.pr < 1) { previa || log(`${habPre(att)}: <b>${esc(m.n)}</b> hace un 30% más de daño pero pierde su efecto secundario.`, true); return { ...m, d: m.d * 1.3, pr: 0, sinSec: true }; }
   return m;
 }
 function habBloqueo(att, m) {                          // Monotema: solo puede usar el primer ataque que elija
@@ -33493,7 +33495,7 @@ function dpCpuObjetivoValido(att, move, target) {
   if (E.valido && E.valido(att, efectivo, target)) return false;
   if (!mismoBando(att, target)) {
     const d = habDef(target), ab = HAB_ABSORBE[d], nombre = sinTilde(efectivo.n);
-    if (ab && ab.tipo === sinTilde(tipoEfectivo(att, efectivo).el)) return false;
+    if (ab && ab.tipo === sinTilde(tipoEfectivo(att, efectivo, true).el)) return false;
     if ((d === "insonoriar" || d === "insonorizar" || conHabDef(target, "insonorizar")) && RE_SONIDO.test(nombre)) return false;
     if (d === "funda" && /polvo|espora|somnifero|paralizador/.test(nombre)) return false;
   }
