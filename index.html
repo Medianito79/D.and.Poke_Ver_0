@@ -24405,9 +24405,15 @@ var OBJ_COMBATE = [   // var: así pintarObjCombate puede llamarse antes de lleg
   { n: "X Precisión",        ic: "🎯", c: "mej", etapa: [{ st: [6], d: 2 }], d: "+2 Precisión." },
   { n: "Directo",            ic: "💥", c: "mej", crit: true, d: "Triplica la probabilidad de crítico (como Foco energía)." },
   { n: "Protección especial", ic: "🌫️", c: "mej", neb: 5,    d: "Los rivales no pueden bajarle las estadísticas durante 5 rondas (Neblina)." },
-  { n: "Poké Ball",          ic: "🔴", c: "cap", bola: 1,   d: "Captura a un rival a 15 pies o menos que tenga menos de la mitad de sus PS." },
+  { n: "Poké Ball",          ic: "🔴", c: "cap", bola: 1,   d: "Captura a un rival a 15 pies o menos. Cuantos menos PS le queden, más fácil." },
   { n: "Super Ball",         ic: "🔵", c: "cap", bola: 1.5, d: "Más eficaz que la Poké Ball (×1,5)." },
-  { n: "Ultra Ball",         ic: "🟡", c: "cap", bola: 2,   d: "La más eficaz (×2)." }
+  { n: "Ultra Ball",         ic: "🟡", c: "cap", bola: 2,   d: "La más eficaz (×2)." },
+  { n: "Malla Ball",   ic: "🕸️", c: "cap", bola: 1, d: "×3 contra Pokémon de Agua o Bicho.", mul: o => CRIT[o.ci].t.some(x => x === "Agua" || x === "Bicho") ? 3 : 1 },
+  { n: "Veloz Ball",   ic: "⚡", c: "cap", bola: 1, d: "×4 en la primera ronda del combate.", mul: () => (estado.ronda || 1) === 1 ? 4 : 1 },
+  { n: "Turno Ball",   ic: "⏱️", c: "cap", bola: 1, d: "Mejora cada ronda: +0,3 (máximo ×4).", mul: () => Math.min(4, 1 + .3 * ((estado.ronda || 1) - 1)) },
+  { n: "Nido Ball",    ic: "🪺", c: "cap", bola: 1, d: "Mejor cuanto menor sea el nivel del rival (hasta ×4).", mul: o => Math.max(1, Math.min(4, (41 - (o.f.nivel || 40)) / 10)) },
+  { n: "Sana Ball",    ic: "💗", c: "cap", bola: 1, sana: true, d: "El capturado llega con todos sus PS." },
+  { n: "Master Ball",  ic: "🟣", c: "cap", bola: 255, master: true, d: "Captura siempre." }
 ];
 const ocClave = t => { const e = eqDe(t.bando), p = padreDe(e), j = e.jugador || (p && p.jugador); return j ? "j" + j : "e" + raiz(t.bando); };   // de quién es la mochila que usa esta criatura
 const ocRogue = () => !!(estado.dpGame && estado.dpGame.mode === "rogue");
@@ -24477,29 +24483,57 @@ function dpCapturaNo(o) {                              // por qué este rival no
   if (!c || c.g !== "Pokémon" || !Number.isInteger(c.dex)) return "no es un Pokémon";
   if (o.rgObjeto && !o.rgIlusion) return "no es un Pokémon de verdad";
   if (o.rgInmune) return "ahora es invulnerable";
-  if (o.vida >= o.vidaMax / 2) return "bájalo de la mitad de sus PS";
   if (o.mega) return "está megaevolucionado";
   if (mono && !c.t.includes(mono)) return "tu aventura es de un solo tipo";
   return "";
 }
 const dpCapturaRivales = t => estado.tokens.filter(o => o.dpGameId === t.dpGameId && o.dpCpu && o.vida > 0 && distPies(t, o) <= DP_CAPTURA_ALCANCE);
-function dpCapturaTirada(o, bola) {                    // fórmula de los juegos (3.ª-4.ª generación): 4 comprobaciones = 3 sacudidas y el cierre
-  const indice = Number(DP_INDICE_CAPTURA.split(",")[CRIT[o.ci].dex - 1]) || 45,
-    estadoBono = tiene(o, "dormido") || tiene(o, "congelado") ? 2.5 : ["paralizado", "quemado", "envenenado", "toxico"].some(k => tiene(o, k)) ? 1.5 : 1,
-    jefe = dpCapturaJefe(o);
-  if (o.rgIlusion) return dpRand(4);                   // un doble falso nunca se captura
-  if (jefe) {                                          // jefes: difíciles; mejora con menos PS, mejor ball y estados
-    const p = 0.08 * bola * (1 + (0.5 - o.vida / o.vidaMax) * 2) * estadoBono * (DP_LEGENDARIOS.has(CRIT[o.ci].dex) ? 0.5 : 1);
-    return dpRand(10000) < Math.min(0.5, p) * 10000 ? 4 : dpRand(4);
+function dpFlanqueado(o) {                              // dos enemigos pegados a él en lados opuestos
+  const d = x => [x.x + x.anc / 2 - (o.x + o.anc / 2), x.y + x.anc / 2 - (o.y + o.anc / 2)];
+  const l = vivos().filter(x => x.id !== o.id && !mismoBando(x, o) && distPies(x, o) <= 5).map(d);
+  return l.some(([ax, ay], i) => l.slice(i + 1).some(([bx, by]) => (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1) <= -0.7));
+}
+// Efectos que facilitan la captura: se multiplican entre sí. Para añadir otro, una línea más.
+var DP_CAPTURA_EFECTOS = [
+  ["Flanqueado", 1.5, o => dpFlanqueado(o)],
+  ["Derribado", 1.3, o => tiene(o, "derribado")],
+  ["Atrapado", 1.3, o => tiene(o, "atrapado")],
+  ["Amedrentado", 1.3, o => tiene(o, "amedrentado")],
+  ["Confuso", 1.3, o => tiene(o, "confuso")],
+  ["Enamorado", 1.3, o => tiene(o, "enamorado")],
+  ["Desprevenido", 1.3, o => o.desprevenido >= (estado.ronda || 1)],
+  ["Drenadoras", 1.2, o => tiene(o, "drenadoras")],
+  ["Red viscosa", 1.2, o => tiene(o, "red")]
+];
+function dpCapturaCalculo(o, obj) {                     // probabilidad (0 a 1) y de dónde salen las ventajas
+  const motivos = [], mulBola = obj.mul ? obj.mul(o) : 1, bola = obj.bola * mulBola;
+  let bono = 1;
+  if (tiene(o, "dormido") || tiene(o, "congelado")) { bono = 2.5; motivos.push("Dormido o congelado ×2,5"); }
+  else if (["paralizado", "quemado", "envenenado", "toxico"].some(k => tiene(o, k))) { bono = 1.5; motivos.push("Estado ×1,5"); }
+  DP_CAPTURA_EFECTOS.forEach(([n, m, si]) => { if (si(o)) { bono *= m; motivos.push(`${n} ×${String(m).replace(".", ",")}`); } });
+  if (obj.master) return { p: 1, motivos: [] };
+  const parte = Math.min(1, o.vida / o.vidaMax), jefe = dpCapturaJefe(o);
+  if (jefe) {                                           // jefes: difíciles y nunca por encima del 50 %
+    const porPs = parte > 0.5 ? 1.5 - parte : 2 - 2 * parte;
+    return { p: Math.min(0.5, 0.08 * bola * porPs * bono * (DP_LEGENDARIOS.has(CRIT[o.ci].dex) ? 0.5 : 1)), motivos, jefe };
   }
-  const a = (3 * o.vidaMax - 2 * o.vida) * indice * bola / (3 * o.vidaMax) * estadoBono;
-  if (a >= 255) return 4;
+  const indice = Number(DP_INDICE_CAPTURA.split(",")[CRIT[o.ci].dex - 1]) || 45,
+    a = (3 * o.vidaMax - 2 * Math.min(o.vida, o.vidaMax)) * indice * bola / (3 * o.vidaMax) * bono;
+  if (a >= 255) return { p: 1, motivos };
   const b = 1048560 / Math.sqrt(Math.sqrt(16711680 / Math.max(1, a)));
-  let n = 0; while (n < 4 && dpRand(65536) < b) n++;
+  return { p: Math.pow(Math.min(1, b / 65536), 4), motivos, b };
+}
+function dpCapturaTirada(o, obj) {                      // 4 comprobaciones = 3 sacudidas y el cierre
+  if (o.rgIlusion) return dpRand(4);                    // un doble falso nunca se captura
+  const c = dpCapturaCalculo(o, obj);
+  if (c.p >= 1) return 4;
+  if (c.jefe) return dpRand(10000) < c.p * 10000 ? 4 : dpRand(4);
+  let n = 0; while (n < 4 && dpRand(65536) < c.b) n++;
   return n;
 }
-function dpCapturar(t, o) {                            // el rival pasa a las reservas del equipo
-  const game = estado.dpGame, c = CRIT[o.ci], f = JSON.parse(JSON.stringify(o.f)), parte = o.vida / o.vidaMax;
+const dpPct = p => p >= 1 ? "100 %" : p < 0.01 ? "<1 %" : Math.min(99, Math.round(p * 100)) + " %";
+function dpCapturar(t, o, sana) {                            // el rival pasa a las reservas del equipo
+  const game = estado.dpGame, c = CRIT[o.ci], f = JSON.parse(JSON.stringify(o.f)), parte = sana ? 1 : o.vida / o.vidaMax;
   delete f.jefeVida; delete f.rgMul; delete f.sp; delete f.teraPorFase; delete f.dpJug;
   f.teraOn = false; f.mej = (f.mej || []).map(() => 0); f.rogueLv = f.nivel; f.rogueNuevo = true;
   if (t.f.dpJug) f.dpJug = t.f.dpJug;
@@ -24523,9 +24557,9 @@ function usarBola(nombre, idRival) {
   const inv = ocInv(k, true);
   inv[o.n]--; if (inv[o.n] <= 0) delete inv[o.n];
   const desde = puntoFicha(t.id), hacia = puntoFicha(r.id); let aviso = "";   // antes de que el capturado salga del mapa
-  const accion = cuentaAcciones(t), nombreRival = esc(r.nombre), sacudidas = dpCapturaTirada(r, o.bola), ok = sacudidas === 4;
+  const accion = cuentaAcciones(t), nombreRival = esc(r.nombre), sacudidas = dpCapturaTirada(r, o), ok = sacudidas === 4;
   log(`${o.ic} ${esc(t.nombre)} lanza una <b>${esc(o.n)}</b> a ${nombreRival}${accion ? " (1 acción)" : ""}…`, true);
-  if (ok) { log(`🎉 ¡Ya está! <b>${nombreRival}</b> ha sido capturado y se une a tus reservas.`, true); dpCapturar(t, r); aviso = `¡Has capturado a ${r.nombre}!`; }
+  if (ok) { log(`🎉 ¡Ya está! <b>${nombreRival}</b> ha sido capturado y se une a tus reservas.`, true); dpCapturar(t, r, o.sana); aviso = `¡Has capturado a ${r.nombre}!`; }
   else {
     const frase = ["¡Se ha escapado!", "La ball se agitó una vez, pero se ha escapado.", "La ball se agitó dos veces, pero se ha escapado.", "¡Casi! La ball se agitó tres veces."][sacudidas];
     log(`💨 ${frase}`, true); aviso = frase;
@@ -24574,7 +24608,10 @@ async function animarBola(icono, de, a, sacudidas, ok, fin) {
 }
 function dpBolaTarjeta(t, o, n, por) {
   const rivales = dpCapturaRivales(t), no = por || dpCapturaBloqueo(t) || (rivales.length ? "" : `No hay rivales a ${DP_CAPTURA_ALCANCE} pies.`);
-  const botones = no ? "" : rivales.map(r => { const x = dpCapturaNo(r); return `<button type="button" data-oc-bola="${esc(o.n)}" data-oc-rival="${r.id}"${x ? ` disabled title="${esc(x)}"` : ""}>Lanzar a ${esc(r.nombre)} · ${r.vida}/${r.vidaMax} PS${x ? ` (${esc(x)})` : ""}</button>`; }).join("");
+  const botones = no ? "" : rivales.map(r => {
+    const x = dpCapturaNo(r), c = x ? null : dpCapturaCalculo(r, o);
+    return `<button type="button" data-oc-bola="${esc(o.n)}" data-oc-rival="${r.id}"${x ? ` disabled title="${esc(x)}"` : ""}>Lanzar a ${esc(r.nombre)} · ${r.vida}/${r.vidaMax} PS${x ? ` (${esc(x)})` : ` · ${dpPct(c.p)} de captura`}</button>${c && c.motivos.length ? `<small>${esc(c.motivos.join(", "))}</small>` : ""}`;
+  }).join("");
   return `<div class="oc-card${no ? " off" : ""}" style="--cc:${OC_COL[o.c]}"><span class="oc-ic">${o.ic}</span><span class="oc-q">×${n}</span><b>${esc(o.n)}</b><small>${esc(o.d)}</small>${botones}${no ? `<em class="oc-por">${esc(no)}</em>` : ""}</div>`;
 }
 //#endregion
@@ -24617,7 +24654,7 @@ function pintarObjCombate() {
   ocSelVisto = estado.sel;
   if (!ocDuenoSel || !duenos.some(d => d.k === ocDuenoSel)) ocDuenoSel = duenos[0] ? duenos[0].k : null;
   const firma = JSON.stringify([inv, t && [t.id, t.nombre, t.vida, t.vidaMax, clavesEst(t), t.f && t.f.mej, t.prec, t.accUsadas, t.objTurno, t.est && t.est.critx3 ? 1 : 0], estado.turnoId, estado.objCombate,
-    ocDuenoSel, duenos.map(d => d.nombre), estado.dpGame && estado.dpGame.capturas, estado.tokens.map(x => [x.id, x.x, x.y, x.vida]), enCombate(), estado.dpGame ? 1 : 0, red && red.miJug, [...ocCerradas]]);
+    ocDuenoSel, duenos.map(d => d.nombre), estado.dpGame && estado.dpGame.capturas, estado.tokens.map(x => [x.id, x.x, x.y, x.vida, clavesEst(x), x.desprevenido]), estado.ronda, enCombate(), estado.dpGame ? 1 : 0, red && red.miJug, [...ocCerradas]]);
   if (firma === ocFirma) return; ocFirma = firma;
   let h = "<h2>🧪 Objetos de combate</h2>";
   if (!t) h += '<div class="oc-vacio"><span>🧪</span>Selecciona una criatura del tablero para usar sus objetos.</div>';
@@ -29507,7 +29544,7 @@ function dpRogueRewards(game) {
   if (tera && Math.random() < 0.5) choices.push(tera);
   const sinBalls = !Object.entries(game.mochila || {}).some(([n, c]) => n.endsWith(" Ball") && c > 0);
   if (!dpRogueModo("sinObjetos", game) && (sinBalls || Math.random() < 0.5)) {   // Balls: seguro si no quedan
-    const bola = dpRogueBola(game);
+    const bola = Math.random() < 0.5 ? dpRogueBolaEspecial() : dpRogueBola(game);
     choices.push({ type: "lote", bolas: true, items: [bola, bola, bola], rareza: "comun", title: `3 ${bola}`, detail: "Para capturar Pokémon. Van a la mochila." });
   }
   const urgente = pool.find(r => r.urgente);
@@ -30933,6 +30970,7 @@ const DP_ROGUE_DURA = 3;                                   // ya no hay desgaste
 const dpRogueDur = (f, h) => f.rgDur && f.rgDur[h] && f.rgDur[h].o === f[h] ? f.rgDur[h].n : DP_ROGUE_DURA;
 const DP_ROGUE_TIENDA_HUECOS = 8;                           // ofertas que se ven a la vez en la tienda
 const dpRogueBola = game => game.floor > 20 ? "Ultra Ball" : game.floor > 10 ? "Super Ball" : "Poké Ball";
+const dpRogueBolaEspecial = () => ["Malla Ball", "Veloz Ball", "Turno Ball", "Nido Ball", "Sana Ball"][dpRand(5)];
 const dpRogueUnaVez = id => /^(gen:|reliquia$|x:(proteina|suero|intensivo)$)/.test(id);   // mejoras: una sola compra cada vez que se abre la tienda
 function dpRogueSurtidoTienda(game) {                      // ofertas al azar; cada una se puede comprar una sola vez
   const equipo = dpRogueMembers(game), sacar = (lista, n) => { const l = lista.slice(), r = []; while (l.length && r.length < n) r.push(l.splice(dpRand(l.length), 1)[0]); return r; };
@@ -30945,7 +30983,7 @@ function dpRogueSurtidoTienda(game) {                      // ofertas al azar; c
     ...sacar(["caramelos:0", "caja:0", ...(dpRogueModo("sinObjetos") ? [] : ["lote:0"])], 2), ...sacar(dpRogueReliquiasLibres(game), 1).map(k => "rel:" + k),
     ...(dpRogueModo("sinObjetos") ? [] : sacar(["Superpoción", "Hiperpoción", "Poción máxima", "Leche mu-mu", "Cura total", "Antídoto", "Despertar", "X Ataque", "X Ataque esp.", "X Defensa", "X Velocidad", "Directo", "Protección especial", "Restaurar todo"], 3).map(o => "uso:" + o)), ...sacar(largas, 2),
     ...sacar(dpRogueOpcionesEvo(game).map(dpRogueIdEvo), 2), ...dpRogueObjetosForma(game).slice(0, 1).map(o => "obj:" + o)];
-  const fijas = ["teralito:" + dpRogueElegir(DP_TERA_TYPES), ...(dpRogueModo("sinObjetos") ? [] : ["uso:" + dpRogueBola(game)])];   // siempre en el escaparate
+  const fijas = ["teralito:" + dpRogueElegir(DP_TERA_TYPES), ...(dpRogueModo("sinObjetos") ? [] : ["uso:" + dpRogueBola(game), "uso:" + dpRogueBolaEspecial()])];   // siempre en el escaparate
   const elegidas = new Set(sacar(todas.filter(o => !(dpRogueUnaVez(o) && game.surtido && game.surtido.piso === game.floor && game.surtido.vendidas.includes(o))), DP_ROGUE_TIENDA_HUECOS - fijas.length));   // entre todas las candidatas, solo unas pocas a la vez
   return [...todas.filter(o => elegidas.has(o)), ...fijas];
 }
@@ -30963,7 +31001,7 @@ function dpRogueOferta(id) {                               // datos de la carta 
   }
   if (tipo === "obj" && FORMAS_OBJETO_BATALLA.some(r => r.objeto === val)) return { id, item: val, p: 200, ic: "💎", n: val, d: "Objeto de forma especial: equípalo y al siguiente nivel cambia de forma.", chip: "Permanente", clase: "epico" };
   if (tipo === "obj") { const raro = DP_ROGUE_OBJETOS_RAROS.includes(val); return { id, item: val, p: raro ? 150 : 80, ic: dpRogueIconoObj(val), n: val, d: OBJ.get(val.toLowerCase()) || "Objeto equipable.", chip: "♾️ No se gasta", clase: raro ? "epico" : "comun" }; }
-  if (tipo === "uso") return { id, uso: val, p: { "Superpoción": 60, "Hiperpoción": 100, "Poción máxima": 130, "Leche mu-mu": 90, "Cura total": 50, "Restaurar todo": 150, "Poké Ball": 50, "Super Ball": 100, "Ultra Ball": 180 }[val] || 40, ic: "🧪", n: val, d: "Va a la mochila para usarlo en combate.", chip: "1 uso", clase: "comun" };
+  if (tipo === "uso") return { id, uso: val, p: { "Superpoción": 60, "Hiperpoción": 100, "Poción máxima": 130, "Leche mu-mu": 90, "Cura total": 50, "Restaurar todo": 150, "Poké Ball": 50, "Super Ball": 100, "Ultra Ball": 180, "Malla Ball": 100, "Veloz Ball": 120, "Turno Ball": 120, "Nido Ball": 90, "Sana Ball": 80 }[val] || 40, ic: "🧪", n: val, d: "Va a la mochila para usarlo en combate.", chip: "1 uso", clase: "comun" };
   if (tipo === "gen") { const m = DP_ROGUE_MEJORAS_GEN[val], [ic, ...n] = m.n.split(" "); return { id, gen: val, p: 150 + 100 * dpRogueGen(val), ic, n: `${n.join(" ")} ${dpRogueGen(val)}/5`, d: m.d, chip: "Toda la aventura", clase: "raro" }; }
   return { id, quien: id === "menta", ...{
     centro: { p: 180, ic: "🏥", n: "Curar todo", d: "PS al máximo para todo el equipo.", chip: "Servicio", clase: "raro" },
@@ -33178,7 +33216,7 @@ function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
     log(`${quien}🎒 Encuentras <b>${o}</b>.`, true);
   }
   if (!dpRogueModo("sinObjetos") && Math.random() < 0.35) {
-    const bola = game.floor > 20 ? "Ultra Ball" : game.floor > 10 ? "Super Ball" : "Poké Ball";
+    const bola = Math.random() < 0.03 ? "Master Ball" : Math.random() < 0.4 ? dpRogueBolaEspecial() : dpRogueBola(game);
     mochila[bola] = (mochila[bola] || 0) + 1;
     log(`${quien}🎒 Encuentras <b>${bola}</b>.`, true);
   }
