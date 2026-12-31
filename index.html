@@ -35846,7 +35846,7 @@ body.mst-colocando #tablero,body.mst-colocando #tablero *{cursor:crosshair!impor
   function pintar() { pintarPartida(); pintarListas(); pintarDiario(); }
   window.masterTrasGuardar = () => {
     if (bloqueado()) return;
-    if (!espera) espera = setTimeout(apuntar, 400);          // varios guardados seguidos cuentan como un solo paso
+    if (!espera) trasAtaque(apuntar, 400, id => espera = id);          // varios guardados seguidos cuentan como un solo paso
     if (visible() && firmaActual() !== firma) pintarPartida();
   };
   window.masterExportar = () => clon({ notas: M.notas, encuentros: M.encuentros, listas: M.listas, diario: M.diario, relojes: M.relojes });
@@ -35866,7 +35866,7 @@ body.mst-colocando #tablero,body.mst-colocando #tablero *{cursor:crosshair!impor
 <div id="contadorFps" aria-hidden="true" style="position:fixed;left:calc(6px + env(safe-area-inset-left,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));z-index:2147483647;pointer-events:none;padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.65);color:#a7e4b7;font:600 11px/1.4 monospace;font-variant-numeric:tabular-nums">-- FPS · -- ms</div>
 <script>
 (() => {                                                    // FPS y milisegundos por fotograma, actualizados dos veces por segundo
-  const caja = document.getElementById("contadorFps"); let desde = performance.now(), n = 0, lentos = 0, sobrados = 0;
+  const caja = document.getElementById("contadorFps"); let desde = performance.now(), n = 0, lentos = 0, sobrados = 0, caidas = 0;
   requestAnimationFrame(function medir(ahora) {
     n++;
     const t = ahora - desde;
@@ -35874,8 +35874,8 @@ body.mst-colocando #tablero,body.mst-colocando #tablero *{cursor:crosshair!impor
       if (t < 2000) {                                       // se ignora la pausa al volver de otra pestaña
         const real = n * 1000 / t, clases = document.body.classList;
         lentos = real < 29 ? lentos + 1 : 0; sobrados = real > 50 ? sobrados + 1 : 0;
-        if (lentos >= 2) clases.add("ligero");              // un segundo por debajo de 30: modo ligero
-        if (sobrados >= 30) clases.remove("ligero");        // 15 segundos holgado: vuelven los adornos
+        if (lentos >= 2 && !clases.contains("ligero")) { clases.add("ligero"); caidas++; }              // un segundo por debajo de 30: modo ligero
+        if (sobrados >= 30 && caidas < 2) clases.remove("ligero");        // 15 segundos holgado: vuelven los adornos
         caja.textContent = `${Math.round(real)} FPS · ${(t / n).toFixed(1)} ms · anim. ${typeof AJ !== "undefined" && +AJ.fps === 60 ? 60 : 30}${clases.contains("ligero") ? " · ligero" : ""}`;
       }
       desde = ahora; n = 0;
