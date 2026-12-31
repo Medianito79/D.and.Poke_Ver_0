@@ -20424,6 +20424,7 @@ function dpRogueContador() {
 }
 function dibujar() {
   dpRogueContador();
+  dpRogueVerAbandonar();
   rgAnimarPendientes();
   nivelarTokens();
   redibujoDebido = false;
@@ -30320,17 +30321,20 @@ function dpRogueShowMoveReward(game, targetIndex = -1, selectedMove = "") {
 // Abandonar la run: termina la partida y reparte las recompensas de final (puntos). Pide una segunda pulsación.
 function dpRogueVerAbandonar() {
   const g = estado && estado.dpGame, ver = !!g && g.mode === "rogue" && !g.rogueOver && !(red && red.rol === "invitado");
-  document.querySelectorAll("[data-rg-abandonar]").forEach(b => { b.hidden = !ver; });
+  document.querySelectorAll("[data-rg-abandonar]").forEach(b => {
+    b.hidden = !ver;
+    if (ver && !b.dataset.seguro) b.textContent = `🏳️ Abandonar run · +${dpRoguePuntosAbandono(g)} puntos`;
+  });
 }
 function dpRogueAbandonar(boton) {
   const game = estado.dpGame;
   if (!game || game.mode !== "rogue" || game.rogueOver || (red && red.rol === "invitado")) return;
   if (!boton.dataset.seguro) {                               // sin confirm(): algunos visores lo bloquean
-    boton.dataset.seguro = "1"; boton.textContent = "⚠️ Pulsa otra vez para abandonar";
-    setTimeout(() => { delete boton.dataset.seguro; boton.textContent = "🏳️ Abandonar run"; }, 4000);
+    boton.dataset.seguro = "1"; boton.textContent = `⚠️ Pulsa otra vez: +${dpRoguePuntosAbandono(game)} puntos`;
+    setTimeout(() => { delete boton.dataset.seguro; dpRogueVerAbandonar(); }, 4000);
     return;
   }
-  delete boton.dataset.seguro; boton.textContent = "🏳️ Abandonar run";
+  delete boton.dataset.seguro;
   const superado = game.awaitingReward || /superado/.test(game.result || "");   // entre niveles, el actual ya cuenta
   clearTimeout(dpCpuTimer); clearTimeout(dpMenuT); clearTimeout(saltoT); clearTimeout(finTurnoT);
   dpCpuTimer = saltoT = finTurnoT = 0;
@@ -30344,6 +30348,7 @@ function dpRogueAbandonar(boton) {
   dpRogueShowEnd();
 }
 document.querySelectorAll("[data-rg-abandonar]").forEach(b => { b.onclick = () => dpRogueAbandonar(b); });
+new MutationObserver(() => dpRogueVerAbandonar()).observe($("dpBody"), { childList: true });   // los puntos del botón se ponen al día al cambiar de nivel
 function dpRogueShowEnd() {
   const game = estado.dpGame;
   if (!game || game.mode !== "rogue" || !game.rogueOver) return;
@@ -30969,10 +30974,16 @@ function dpRoguePuntosDe(game) {                           // puntos que deja un
   const mult = dpRogueMultPuntos(m) * (1 + 0.1 * dpRoguePermGen("puntos", game));
   return { niveles, mult, puntos: Math.round((niveles * 10 + Math.floor(niveles / 10) * 50) * mult) };
 }
+const dpRogueExtraRecord = (niveles, meta) => Math.max(0, niveles - (meta.mejor || 0)) * 5;   // premio por llegar más lejos que nunca
+function dpRoguePuntosAbandono(game) {                    // lo que se cobraría abandonando ahora
+  const r = dpRoguePuntosDe(game), m = dpRogueMeta();
+  if (game.debug) return r.puntos;
+  return !game.id || m.pagadas.includes(game.id) ? 0 : r.puntos + dpRogueExtraRecord(r.niveles, m);
+}
 function dpRoguePagarPuntos(game) {                        // cada aventura se cobra una sola vez
   const r = dpRoguePuntosDe(game), m = dpRogueMeta();
   if (!game.id || m.pagadas.includes(game.id)) return r;
-  const record = Math.max(0, r.niveles - (m.mejor || 0)) * 5;        // premio por llegar más lejos que nunca
+  const record = dpRogueExtraRecord(r.niveles, m);
   m.mejor = Math.max(m.mejor || 0, r.niveles);
   r.puntos += record;
   m.puntos += r.puntos; m.total += r.puntos;
@@ -37114,7 +37125,8 @@ body.sin-anim .golpe,body.sin-anim .barra .rastro{display:none}
     pintarClima(); pintarEquipos(); listarCrit(); listarCaja(); aplicarRolPestanas(); dibujar(); guardar();
   }
   async function eliminar(p) {
-    const aviso = p.tipo && p.modo === "rogue" ? " La aventura se dará por abandonada y cobrarás sus puntos." : "";
+    const run = p.tipo && p.modo === "rogue" ? parse(p.datos)?.state?.dpGame : null;
+    const aviso = p.tipo && p.modo === "rogue" ? ` La aventura se dará por abandonada y cobrarás ${run ? `+${dpRoguePuntosAbandono(run)} puntos` : "sus puntos"}.` : "";
     if (!await uiConfirmar(`¿Borrar «${p.nombre}»?${aviso}`)) return;
     if (aviso) {
       const s = parse(p.datos); if (s?.state?.dpGame) dpRoguePagarPuntos(s.state.dpGame);
