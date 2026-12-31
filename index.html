@@ -29326,6 +29326,7 @@ function dpRogueWaveTeam(floor, exclude = [], mod = {}) {
   }
   return pool.slice(0, cantidad).map(x => dpRogueMon(x.i, nivel, floor <= 4, movimientos, floor, true)).filter(Boolean);
 }
+const dpTope = () => window.mpTope ? window.mpTope() : 6;   // Pokémon por jugador
 function dpRogueMembers(game) {
   const tokens = estado.tokens.filter(t => t.dpGameId === game.id && !t.dpCpu),
     desplegados = new Set(tokens.map(t => t.cajaId).filter(id => id != null)),
@@ -29446,7 +29447,7 @@ function dpRogueRecluta(game, members) {
   if (!pool.length) return null;
   const mon = dpRogueMon(dpRogueElegir(pool).i, level, false, 4, game.floor);
   return mon && dpRogueCanRecruit(game, mon)
-    ? { type: "pokemon", rareza: "raro", title: `Nuevo Pokémon: ${CRIT[mon.ci].n}`, detail: members.length >= 6 ? `Nivel ${mon.level}. Tendrás que cambiarlo por uno de tu equipo.` : `Se une a tus reservas en el nivel ${mon.level}.`, mon } : null;
+    ? { type: "pokemon", rareza: "raro", title: `Nuevo Pokémon: ${CRIT[mon.ci].n}`, detail: members.length >= dpTope() ? `Nivel ${mon.level}. Tendrás que cambiarlo por uno de tu equipo.` : `Se une a tus reservas en el nivel ${mon.level}.`, mon } : null;
 }
 function dpRogueRewards(game) {
   const members = dpRogueMembers(game);
@@ -29834,7 +29835,7 @@ function dpRogueApplyReward(game, reward) {
   if (reward.type === "pokemon") {
     const members = dpRogueMembers(game),
       sale = reward.reemplaza && members.find(m => m.kind === reward.reemplaza.kind && m.id === reward.reemplaza.id);
-    if (members.length >= 6 && !sale) return "El equipo está completo.";
+    if (members.length >= dpTope() && !sale) return "El equipo está completo.";
     reward.mon.ficha.rogueNuevo = true;
     const id = dpGuardarReserva(reward.mon, game.id);
     game.rogueSpecies.push(CRIT[reward.mon.ci].dex);
@@ -32997,7 +32998,7 @@ function dpRogueChooseReward(index) {
     guardar(); dpRogueShowRewards();
     return;
   }
-  if (reward.type === "pokemon" && dpRogueMembers(game).length >= 6) return dpRogueShowReplace(game, index);
+  if (reward.type === "pokemon" && dpRogueMembers(game).length >= dpTope()) return dpRogueShowReplace(game, index);
   const message = dpRogueApplyReward(game, reward);
   log(`🎁 ${esc(message)}`, true);
   dpRogueMejoraHecha(game, index);
@@ -40492,7 +40493,7 @@ if (window.BroadcastChannel) (() => {
   // ───────────── Menús del roguelike: cada jugador hace los suyos en su dispositivo, como en 1 jugador ─────────────
   const PROPIOS = ["monedas", "inventario", "mochila", "reliquias", "mejorasGen", "surtido", "rerolls", "dadoPiso", "mejorasQuedan", "premioRonda", "rewardChoices",
     "moveRewardIndex", "selectingMoveReward", "pendingShop", "pendingEvent", "pendingEvolution", "pendingMoves", "evoElegidas", "movElegidos", "mod", "evento",
-    "eventoPiso", "tiendaPiso", "reclutaZona", "paso", "voto", "regalos", "vale", "contrato", "cartasVistas"];
+    "eventoPiso", "tiendaPiso", "reclutaZona", "paso", "voto", "regalos", "dados", "idos", "vale", "contrato", "cartasVistas"];
   const copia = o => o === undefined ? o : JSON.parse(JSON.stringify(o));
   const tomar = g => Object.fromEntries(PROPIOS.filter(k => g[k] !== undefined).map(k => [k, copia(g[k])]));
   const poner = (g, d) => PROPIOS.forEach(k => { if (d[k] === undefined) delete g[k]; else g[k] = copia(d[k]); });
@@ -40610,7 +40611,7 @@ if (window.BroadcastChannel) (() => {
     g.mp = { clave: g.id + ":" + g.floor, plan };
     estado.dpCoop.jugs.forEach(id => {
       const c = cartera(g, id);
-      ["pendingShop", "pendingEvent", "pendingEvolution", "pendingMoves", "selectingMoveReward", "premioRonda", "evoElegidas", "movElegidos", "mod", "evento", "voto", "surtido", "regalos"].forEach(k => delete c[k]);
+      ["pendingShop", "pendingEvent", "pendingEvolution", "pendingMoves", "selectingMoveReward", "premioRonda", "evoElegidas", "movElegidos", "mod", "evento", "voto", "surtido", "regalos", "dados", "idos"].forEach(k => delete c[k]);
       Object.assign(c, { paso: "premios", mejorasQuedan: DP_ROGUE_MEJORAS + (c.vale || 0), rewardChoices: [] });
       delete c.vale;
     });
@@ -40729,7 +40730,7 @@ if (window.BroadcastChannel) (() => {
       log(`🗺️ Zona elegida por el grupo: <b>${MAPA_TEMAS[zona.tema].nombre}</b>.`, true);
     }
     todos.forEach(c => {
-      ["mod", "voto", "paso", "evento", "surtido", "regalos", "mejorasQuedan", "premioRonda"].forEach(k => delete c[k]);
+      ["mod", "voto", "paso", "evento", "surtido", "regalos", "dados", "idos", "mejorasQuedan", "premioRonda"].forEach(k => delete c[k]);
       Object.assign(c, { pendingShop: false, pendingEvent: false, pendingEvolution: false, pendingMoves: false, selectingMoveReward: false, rewardChoices: [], evoElegidas: c.evoElegidas || {}, movElegidos: c.movElegidos || {} });
     });
     if (mods.length) g.mod = { nivel: Math.max(0, ...mods.map(m => m.nivel || 0)), extra: Math.max(0, ...mods.map(m => m.extra || 0)), mutador: mods.find(m => m.mutador)?.mutador, botin: Math.max(0, ...mods.map(m => m.botin || 0)), premio: mods.some(m => m.premio) };
@@ -40766,6 +40767,19 @@ if (window.BroadcastChannel) (() => {
     const antes = cartera(g, id), nueva = m.g;
     (antes.regalos || []).forEach(r => {          // un regalo que aún no le había llegado no se pierde
       if (!(nueva.regalos || []).some(x => x.rid === r.rid)) { meter(nueva, r); (nueva.regalos ||= []).push(r); }
+    });
+    // Los Pokémon dados mandan sobre la copia que aún tenga el invitado
+    nueva.idos = antes.idos || [];
+    const idos = new Set(nueva.idos), pon = (l, x) => l.filter(y => y.id !== x.id).concat(x);
+    m.tokens = m.tokens.filter(t => !idos.has("t" + t.id));
+    m.caja = m.caja.filter(p => !idos.has("c" + p.id));
+    m.reservas = (m.reservas || []).filter(r => !idos.has("c" + r));
+    (antes.dados || []).forEach(r => {           // uno recibido que aún no le había llegado no se pierde
+      if ((nueva.dados || []).some(x => x.rid === r.rid)) return;
+      if (r.t) m.tokens = pon(m.tokens, r.t);
+      if (r.p) m.caja = pon(m.caja, r.p);
+      if (r.res) m.reservas.push(r.p.id);
+      (nueva.dados ||= []).push(r);
     });
     g.jug[id] = nueva;
     const suyasAntes = new Set(estado.caja.filter(p => esDe(p, g, id)).map(p => p.id));
@@ -40809,13 +40823,54 @@ if (window.BroadcastChannel) (() => {
     else enviar({ op: "dar", para, r });
     guardar();
   }
+  // ── Dar Pokémon (lo decide siempre el anfitrión) ──
+  window.mpTope = () => hayGrupo() ? 8 : 6;
+  const cuantosTiene = id => comoJugador(id, g => dpRogueMembers(g).length);
+  function darPoke(de, para, kind, pid) {
+    if (!duenos().includes(para) || para === de) return;
+    const g = estado.dpGame, t = kind === "token" ? estado.tokens.find(x => x.id === pid && esDe(x, g, de)) : null;
+    const p = estado.caja.find(x => x.id === (t ? t.cajaId : pid) && esDe(x, g, de));
+    if (!t && !p) return;
+    if (cuantosTiene(para) >= 8) return log(`👥 ${esc(nombreDe(para))} ya tiene 8 Pokémon.`, true);
+    if (cuantosTiene(de) <= 1) return log(`👥 ${esc(nombreDe(de))} no puede dar su último Pokémon.`, true);
+    [t, p].forEach(x => { if (x) x.f.dpJug = para; });
+    const ids = [t && "t" + t.id, p && "c" + p.id].filter(Boolean);
+    if (de !== "master") {
+      const c = cartera(g, de);
+      c.idos = [...(c.idos || []), ...ids];
+      c.dados = (c.dados || []).filter(r => !(t && r.t && r.t.id === t.id) && !(p && r.p && r.p.id === p.id));
+      aJugador(de, { op: "pokeFuera", ids });
+    }
+    if (para !== "master") {
+      const c = cartera(g, para);
+      c.idos = (c.idos || []).filter(i => !ids.includes(i));
+      if (enFase()) {
+        const r = { rid: Math.random().toString(36).slice(2), t: copia(t), p: copia(p), res: !!p && (g.reservePlayer || []).includes(p.id) };
+        (c.dados ||= []).push(r); aJugador(para, { op: "poke", r });
+      }
+    }
+    log(`🤝 ${esc(nombreDe(de))} le da <b>${esc((t || p).nombre)}</b> a ${esc(nombreDe(para))}.`, true);
+    guardar(); dibujar();
+  }
+  function pedirDarPoke(para, kind, pid) {
+    if (!invitado()) return darPoke("master", para, kind, pid);
+    if (faseInv) mandarParte(true);              // primero, que el anfitrión tenga mi equipo al día
+    enviar({ op: "darPoke", para, kind, pid });
+  }
+  function htmlDarPoke() {
+    const mios = dpRogueMembers(estado.dpGame).filter(m => deQuien(m.f) === yo());
+    return `<h4>🎁 Dar un Pokémon (máx. 8 por jugador)</h4>${mios.length > 1 ? `<div class="mp-pasar"><select aria-label="Pokémon">${mios.map(m => `<option value="${m.kind}|${m.id}">${esc(m.name)}</option>`).join("")}</select>
+      <div>${duenos().filter(id => id !== yo()).map(id => { const n = cuantosTiene(id); return `<button type="button" data-mp-poke="${esc(id)}" ${n >= 8 ? "disabled" : ""}>➜ ${esc(nombreDe(id))} (${n}/8)</button>`; }).join("")}</div></div>` : "<p>No puedes dar tu último Pokémon.</p>"}`;
+  }
   function htmlPasar(c) {
     const otros = duenos().filter(id => id !== yo());
     const cosas = [...(c.inventario || []).map(x => ["obj", x.o]), ...Object.entries(c.mochila || {}).filter(x => x[1] > 0).map(([o, n]) => ["uso", o, n])];
-    return `<h4>🤝 Pasar a un compañero</h4>${cosas.length ? `<div class="mp-pasar"><select aria-label="Objeto">${cosas.map(([t, o, n]) => `<option value="${t}|${esc(o)}">${esc(o)}${n ? ` ×${n}` : ""}</option>`).join("")}</select>
+    return htmlDarPoke() + `<h4>🤝 Pasar a un compañero</h4>${cosas.length ? `<div class="mp-pasar"><select aria-label="Objeto">${cosas.map(([t, o, n]) => `<option value="${t}|${esc(o)}">${esc(o)}${n ? ` ×${n}` : ""}</option>`).join("")}</select>
       <div>${otros.map(id => `<button type="button" data-mp-dar="${esc(id)}">➜ ${esc(nombreDe(id))}</button>`).join("")}</div></div>` : "<p>No tienes nada sin equipar para pasar.</p>"}`;
   }
   function pulsarPasar(e) {
+    const q = e.target.closest("[data-mp-poke]");
+    if (q) { const [kind, pid] = q.parentElement.previousElementSibling.value.split("|"); pedirDarPoke(q.dataset.mpPoke, kind, +pid); return true; }
     const b = e.target.closest("[data-mp-dar]"); if (!b) return false;
     const [tipo, o] = b.parentElement.previousElementSibling.value.split("|");
     dar(b.dataset.mpDar, { tipo, o });
@@ -40910,6 +40965,22 @@ if (window.BroadcastChannel) (() => {
         const g = estado.dpGame;
         if (!(g.regalos || []).some(x => x.rid === m.r.rid)) { meter(g, m.r); (g.regalos ||= []).push(m.r); log(`🎁 Te llega <b>${esc(m.r.o)}</b>.`, true); guardar(); if (g.paso === "listo") verEspera(); }
       }
+      else if (m.op === "poke" && faseInv) {
+        const g = estado.dpGame, r = m.r, pon = (l, x) => l.filter(y => y.id !== x.id).concat(x);
+        if (!(g.dados || []).some(x => x.rid === r.rid)) {
+          if (r.t) estado.tokens = pon(estado.tokens, r.t);
+          if (r.p) estado.caja = pon(estado.caja, r.p);
+          if (r.res) g.reservePlayer = [...new Set([...(g.reservePlayer || []), r.p.id])];
+          (g.dados ||= []).push(r); guardar(); dibujar(); if (g.paso === "listo") verEspera();
+        }
+      }
+      else if (m.op === "pokeFuera" && faseInv) {
+        const g = estado.dpGame;
+        estado.tokens = estado.tokens.filter(t => !m.ids.includes("t" + t.id));
+        estado.caja = estado.caja.filter(p => !m.ids.includes("c" + p.id));
+        g.reservePlayer = (g.reservePlayer || []).filter(r => !m.ids.includes("c" + r));
+        guardar(); dibujar(); if (g.paso === "listo") verEspera();
+      }
       else if (m.op === "zonas0") votarInicio(m);
       else return false;
       return true;
@@ -40918,6 +40989,7 @@ if (window.BroadcastChannel) (() => {
     const i = red.conns.get(conn);
     if (m.op === "parte") { if (i && i.jug && hayGrupo()) recibirParte(m, i.jug); }
     else if (m.op === "tactica") { if (i && i.jug && hayGrupo()) window.rgxTactica(m.k); }
+    else if (m.op === "darPoke") { if (i && i.jug && hayGrupo()) darPoke(i.jug, m.para, m.kind, +m.pid); }
     else if (m.op === "dar") {
       if (!i || !i.jug || !hayGrupo() || !duenos().includes(m.para) || !m.r || !["obj", "uso"].includes(m.r.tipo)) return true;
       const r = { tipo: m.r.tipo, o: String(m.r.o), n: m.r.n };
