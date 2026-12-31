@@ -33459,6 +33459,16 @@ function dpProgramarReemplazoCPU(id, gameId) {
     dpComprobarResultado(); guardar();
   }, 0);
 }
+// Red de seguridad: si un rival quedó debilitado y nadie pidió su relevo (golpe de un invitado, partida recargada
+// en ese momento, PS puestos a 0 sin pasar por el daño…), la CPU lo saca igualmente.
+function dpRevisarRelevosCPU() {
+  const game = typeof estado !== "undefined" && estado && estado.dpGame;
+  if (!game || game.result || game.awaitingReward || game.rogueOver || !(game.reserveCpu || []).length || preparandoAtaque) return;
+  estado.tokens.forEach(t => {
+    if (t.dpGameId === game.id && t.dpCpu && t.vida <= 0 && !t.rgObjeto && !t.rgInvocado && !t.rgLider) dpProgramarReemplazoCPU(t.id, game.id);
+  });
+}
+if (!location.hash.startsWith("#vista")) setInterval(dpRevisarRelevosCPU, 1000);
 function dpProgramarTurnoCPU() {
   if (red.rol === "invitado" /* la máquina solo la mueve el anfitrión */ || !estado.dpGame || estado.dpGame.result || dpCpuTimer || estado.turnoId == null) return;
   const att = buscar(estado.turnoId);
