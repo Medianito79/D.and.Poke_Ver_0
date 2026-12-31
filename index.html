@@ -41506,20 +41506,22 @@ body.tactil #tablero .estados span,body.tactil #tablero .barra,body.tactil #tabl
 
   if (!/^https?:$/.test(location.protocol)) return;          // abierto como archivo no hay de dónde descargar
   const url = location.href.split("#")[0];
-  const firma = async () => {
-    const r = await fetch(url, { method: "HEAD", cache: "no-store" });
-    if (!r.ok) return null;
-    return r.headers.get("etag") || r.headers.get("last-modified") && r.headers.get("last-modified") + r.headers.get("content-length");
-  };
-  let base = null, ocupado = false, ultima = 0;
+  // Se compara el contenido, no la fecha del archivo: solo cuenta como versión nueva si algo ha cambiado
+  let actual = null, rechazada = null, ocupado = false, ultima = 0;
   const CADA = 10 * 60000;
+  const bajar = async modo => {
+    const r = await fetch(url, { cache: modo });
+    if (!r.ok) return null;
+    const t = await r.text();
+    return t.trimEnd().endsWith("</html>") ? t : null;       // descarga a medias: no vale
+  };
   const tranquilo = () => !document.querySelector("dialog[open]") && !preparandoAtaque && restoAnim() <= 0 &&
     !document.activeElement?.matches("input,textarea,select,[contenteditable=true]");
   const recargar = () => {
     if (!tranquilo()) return setTimeout(recargar, 2000);
     escribirGuardado();
     const rogue = estado?.dpGame?.mode === "rogue";
-    if (falloEscritura || (rogue && red.rol !== "invitado" && !dpRogueAutoSave())) return;   // sin guardar no se recarga
+    if (falloEscritura || (rogue && red.rol !== "invitado" && !dpRogueAutoSave())) { ocupado = false; return; }   // sin guardar no se recarga
     try {
       sessionStorage.setItem(CLAVE, JSON.stringify({ pendiente: true, cuando: Date.now(), rogue, rol: red.rol,
         pestana: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p,
@@ -41527,19 +41529,22 @@ body.tactil #tablero .estados span,body.tactil #tablero .barra,body.tactil #tabl
     } catch (e) { return; }
     location.reload();
   };
+  const preguntar = nueva => {
+    if (!tranquilo()) return setTimeout(preguntar, 2000, nueva);
+    uiConfirmar("Hay una nueva versión, ¿quieres actualizar?").then(si => {
+      if (si) recargar();
+      else { rechazada = nueva; ocupado = false; }           // no insiste hasta que haya otra distinta
+    });
+  };
   const mirar = async () => {
     if (ocupado || document.hidden) return;
     ultima = Date.now();
     try {
-      const f = await firma();
-      if (!f) return;
-      if (!base) { base = f; return; }
-      if (f === base || Date.now() - (leer()?.cuando || 0) < 120000) return;
-      const texto = await (await fetch(url, { cache: "reload" })).text();
-      if (!texto.trimEnd().endsWith("</html>")) return;       // descarga a medias: se reintenta luego
+      if (actual === null) { actual = await bajar("force-cache"); return; }   // la versión que está abierta
+      const nueva = await bajar("no-cache");
+      if (!nueva || nueva === actual || nueva === rechazada) return;
       ocupado = true;
-      log("⬇️ Actualización lista: se recargará en cuanto termines lo que estás haciendo.", true);
-      setTimeout(recargar, 3000);
+      preguntar(nueva);
     } catch (e) {}                                            // sin conexión: se reintenta
   };
   mirar(); setInterval(mirar, CADA);
