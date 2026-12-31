@@ -20393,7 +20393,7 @@ const DP_ROGUE_MUTADORES = {                               // condiciones al aza
   sorpresa: { n: "😴 Desprevenidos", d: "Los rivales iniciales empiezan con el 75% de sus PS.", vida: 0.75, paga: 1 }
 };
 const dpRogueTiene = id => !!(estado.dpGame && (estado.dpGame.reliquias || []).includes(id));
-const dpRoguePrecio = a => Math.round(a.precio * (dpRogueTiene("cupon") ? 0.75 : 1));
+const dpRoguePrecio = a => Math.round(a.precio * (dpRogueTiene("cupon") ? 0.75 : 1) * (1 - 0.03 * dpRoguePermGen("regateo")));
 function dpRogueRecord(piso = 0) {                         // nivel más alto alcanzado
   let r = 0;
   try { r = Number(localStorage.getItem("tableroCosoRogueRecord")) || 0; if (piso > r) localStorage.setItem("tableroCosoRogueRecord", r = piso); } catch (e) {}
@@ -22580,6 +22580,10 @@ function sincVidasCaja() {                          // la vida (y Animax/Ulti) d
 }
 window.sincronizacionUiLista = true;
 let guardadoT = 0, falloEscritura = false;
+// El guardado bloquea la página: se espera a que termine el ataque en curso (como mucho 4 s).
+function trasAtaque(fn, espera, apuntar, desde = Date.now()) {
+  apuntar(setTimeout(() => (preparandoAtaque || enResolucion) && Date.now() - desde < 4000 ? trasAtaque(fn, 150, apuntar, desde) : fn(), espera));
+}
 function escribirGuardado() {
   if (!guardadoT) return;
   clearTimeout(guardadoT); guardadoT = 0;
@@ -22588,6 +22592,10 @@ function escribirGuardado() {
   catch (e) { if (!falloEscritura) { falloEscritura = true; log(`No se pudo guardar en este dispositivo (${esc(e && e.name || "error de almacenamiento")}). Exporta la partida para no perder los cambios.`, true); } }
 }
 addEventListener("pagehide", escribirGuardado);
+var rogueGuardadoT;                                        // el autoguardado del roguelike se agrupa: serializar la partida en cada acción daba tirones
+function escribirRogue() { if (!rogueGuardadoT) return; clearTimeout(rogueGuardadoT); rogueGuardadoT = 0; dpRogueAutoSave(); }
+addEventListener("pagehide", escribirRogue);
+document.addEventListener("visibilitychange", () => { if (document.hidden) { escribirGuardado(); escribirRogue(); } });
 // Poder oculto: al equiparlo se elige su tipo; al quitarlo se olvida, para volver a elegir.
 let eligiendoTipoOculto = false;
 function revisarPoderOculto() {
@@ -22636,9 +22644,9 @@ function guardar() {
   if (viajesPortalPendientes) return;                       // el cambio se publica atómicamente tras resolver el viaje al otro tablero
   sincVidasCaja();
   if (!(red && red.rol === "invitado") && !window.aplicandoPestana) {
-    clearTimeout(guardadoT); guardadoT = setTimeout(escribirGuardado, 250);
+    clearTimeout(guardadoT); trasAtaque(escribirGuardado, 250, id => guardadoT = id);
   }
-  if (typeof dpRogueAutoSave === "function" && !location.hash.startsWith("#vista")) dpRogueAutoSave();
+  if (typeof dpRogueAutoSave === "function" && !location.hash.startsWith("#vista")) { clearTimeout(rogueGuardadoT); trasAtaque(escribirRogue, 600, id => rogueGuardadoT = id); }
   if (window.redEnviar) window.redEnviar();
   if (window.masterTrasGuardar) window.masterTrasGuardar();
 }   // el invitado no pisa su partida local
@@ -28765,9 +28773,9 @@ function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, rival = f
   return mon;
 }
 function dpRogueMapSize(floor, vertical = false) {
-  // Empieza en 13 × 11 y gana 1 de ancho y 1 de alto cada 3 niveles.
-  const sube = Math.floor((Math.max(1, Math.floor(Number(floor) || 1)) - 1) / 3), extra = dpRogueN() - 2;   // más Pokémon, más sitio
-  const largo = Math.min(MAPA_MAX, 13 + 2 * extra + sube), ancho = Math.min(MAPA_MAX, 11 + extra + sube);
+  // Empieza en 13 × 11 y gana 1 de ancho y 1 de alto cada 6 niveles (máx. +10).
+  const sube = Math.floor((Math.max(1, Math.floor(Number(floor) || 1)) - 1) / 6), extra = dpRogueN() - 2;   // más Pokémon, más sitio
+  const largo = Math.min(MAPA_MAX, 13 + 2 * extra + Math.min(10, sube)), ancho = Math.min(MAPA_MAX, 11 + extra + Math.min(10, sube));
   return vertical ? { cols: ancho, filas: largo } : { cols: largo, filas: ancho };
 }
 // Ajusta el zoom para que el mapa de la aventura llene la ventana, por pequeño que sea.
@@ -29782,7 +29790,7 @@ function dpRoguePrepareCombat(game) {
       aprendidos.push(mv[i] ? `${n} (olvida ${mv[i]})` : n); mv[i] = n;
     });
     target.f.mv = mv;
-    dpRogueRefreshMemberStats(member.kind, target, member.maxHp, member.hp > 0 || !dpRogueTiene("fenix") ? member.hp : Math.ceil(member.maxHp * 0.15), dpRogueModo("sinCura") ? 0 : (dpRogueTiene("venda") ? 0.5 : 0.3) + 0.05 * dpRogueGen("cura") + (dpRogueTiene("cantimplora") ? 0.1 : 0));
+    dpRogueRefreshMemberStats(member.kind, target, member.maxHp, member.hp > 0 || !dpRogueTiene("fenix") ? member.hp : Math.ceil(member.maxHp * 0.15), dpRogueModo("sinCura") ? 0 : (dpRogueTiene("venda") ? 0.5 : 0.3) + 0.05 * dpRogueGen("cura") + 0.03 * dpRoguePermGen("cura") + (dpRogueTiene("cantimplora") ? 0.1 : 0));
     if (member.kind === "token") { target.noActua = false; ajustarSitio(target); }
     if (evolution) log(`✨ ${esc(evolution.from)} evoluciona a <b>${esc(evolution.to)}</b>.`, true);
     const max = member.kind === "token" ? target.vidaMax : vidaCaja(target).max;
@@ -30663,8 +30671,9 @@ function dpRogueEventosPosibles(piso, previo) {
   });
 })();
 function dpRogueReliquiasLibres(game) {                  // en Nuzlocke no salen las que levantan debilitados
+  const tiposEquipo = new Set(dpRogueMembers(game).flatMap(m => CRIT[m.ci].t));
   return Object.keys(DP_ROGUE_RELIQUIAS).filter(k => !(game.reliquias || []).includes(k) && !(dpRogueModo("nuzlocke", game) && (k === "botiquin" || k === "fenix"))
-    && !(DP_ROGUE_RELIQUIAS[k].tipo && !dpRogueMembers(game).some(m => CRIT[m.ci].t.includes(DP_ROGUE_RELIQUIAS[k].tipo)))
+    && !(DP_ROGUE_RELIQUIAS[k].tipo && !tiposEquipo.has(DP_ROGUE_RELIQUIAS[k].tipo))
     && !(DP_ROGUE_RELIQUIAS[k].sinObj && dpRogueModo("sinObjetos", game)));
 }
 function dpRogueDarReliquia(game) {
@@ -30897,15 +30906,17 @@ const dpRogueGen = k => (estado.dpGame && estado.dpGame.mejorasGen || {})[k] || 
 // --- Mejoras permanentes: se compran antes de empezar con los puntos que dejan las aventuras terminadas ---
 const DP_ROGUE_META_KEY = "dueloPokemonRogueMetaV1";
 const DP_ROGUE_PERM_GEN = {
-  ps: { ic: "❤️", n: "Vitalidad", d: "+3% PS a todo el equipo.", max: 5, coste: 40, i: [0] },
-  atk: { ic: "⚔️", n: "Fuerza", d: "+3% Ataque y At. especial.", max: 5, coste: 40, i: [1, 3] },
-  def: { ic: "🛡️", n: "Aguante", d: "+3% Defensa y Def. especial.", max: 5, coste: 40, i: [2, 4] },
-  vel: { ic: "💨", n: "Agilidad", d: "+3% Velocidad.", max: 5, coste: 40, i: [5] },
+  ps: { ic: "❤️", n: "Vitalidad", d: "+3% PS a todo el equipo.", max: 10, coste: 40, i: [0] },
+  atk: { ic: "⚔️", n: "Fuerza", d: "+3% Ataque y At. especial.", max: 10, coste: 40, i: [1, 3] },
+  def: { ic: "🛡️", n: "Aguante", d: "+3% Defensa y Def. especial.", max: 10, coste: 40, i: [2, 4] },
+  vel: { ic: "💨", n: "Agilidad", d: "+3% Velocidad.", max: 10, coste: 40, i: [5] },
   xp: { ic: "📚", n: "Estudio", d: "+2% experiencia.", max: 5, coste: 30 },
   oro: { ic: "💰", n: "Botín", d: "+8% monedas al ganar.", max: 5, coste: 30 },
   monedas: { ic: "👛", n: "Ahorros", d: "Empiezas con 60 monedas más.", max: 5, coste: 30 },
   mochila: { ic: "🎒", n: "Provisiones", d: "Empiezas con 1 Superpoción más.", max: 3, coste: 50 },
   reliquia: { ic: "🏺", n: "Herencia", d: "Empiezas con una segunda reliquia.", max: 1, coste: 300 },
+  cura: { ic: "🛌", n: "Descanso", d: "+3% de PS recuperados entre combates.", max: 5, coste: 40 },
+  regateo: { ic: "🤝", n: "Regateo", d: "La tienda cuesta un 3% menos.", max: 5, coste: 40 },
   puntos: { ic: "🌟", n: "Legado", d: "+10% puntos al terminar.", max: 5, coste: 60 }
 };
 const DP_ROGUE_PERM_MON = {
@@ -30959,6 +30970,9 @@ function dpRoguePuntosDe(game) {                           // puntos que deja un
 function dpRoguePagarPuntos(game) {                        // cada aventura se cobra una sola vez
   const r = dpRoguePuntosDe(game), m = dpRogueMeta();
   if (!game.id || m.pagadas.includes(game.id)) return r;
+  const record = Math.max(0, r.niveles - (m.mejor || 0)) * 5;        // premio por llegar más lejos que nunca
+  m.mejor = Math.max(m.mejor || 0, r.niveles);
+  r.puntos += record;
   m.puntos += r.puntos; m.total += r.puntos;
   m.pagadas = [...m.pagadas, game.id].slice(-50);
   if (dpRogueGuardarMeta(m) && r.puntos) log(`🌟 Ganas <b>${r.puntos}</b> puntos para mejoras permanentes.`, true);
@@ -33306,6 +33320,18 @@ function dpRogueBajasNuzlocke(game) {
 // Botín de una victoria. En multijugador se llama una vez por jugador, con su equipo, sus reliquias y su cartera.
 function dpRogueBotinReliquia(game) {
   if (game.floor % 5 === 0) dpRogueDarReliquia(game);
+  if (game.floor % 10 === 0) dpRogueHito(game);
+}
+function dpRogueHito(game) {                               // premio fijo por cada jefe superado
+  const k = dpRogueElegir(Object.keys(DP_ROGUE_MEJORAS_GEN).filter(x => ((game.mejorasGen || {})[x] || 0) < 5));
+  if (k) (game.mejorasGen ||= {})[k] = (game.mejorasGen[k] || 0) + 1;
+  const oro = 100 + 5 * game.floor;
+  game.monedas = (game.monedas || 0) + oro;
+  if (!dpRogueModo("sinCura", game)) dpRogueMembers(game).forEach(m => {
+    if (m.hp <= 0 && dpRogueModo("nuzlocke", game)) return;
+    const t = dpRogueFindMember(game, m); if (t) t.vida = m.maxHp;
+  });
+  log(`🏁 <b>Jefe superado</b>: +${oro} monedas${k ? `, sube ${DP_ROGUE_MEJORAS_GEN[k].n}` : ""}${dpRogueModo("sinCura", game) ? "" : " y el equipo se recupera"}.`, true);
 }
 function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
   const quien = window.mpQuien ? window.mpQuien() : "";
@@ -41816,5 +41842,10 @@ body.tactil #tablero .estados span,body.tactil #tablero .barra,body.tactil #tabl
   document.addEventListener("visibilitychange", () => { if (Date.now() - ultima >= CADA) mirar(); });
 })();
 </script>
+<style>
+body.ligero *, body.ligero *::before, body.ligero *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.ligero #tablero *, body.ligero #tablero *::before, body.ligero #tablero *::after { animation-iteration-count: 1 !important; }
+</style>
+<script>if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("ligero");</script>
 </body>
 </html>
