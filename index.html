@@ -2754,6 +2754,22 @@ body.ligero .capa-crit *{box-shadow:none!important;filter:none!important}
 @keyframes pulsoSelSprite{0%,100%{filter:drop-shadow(0 0 2px var(--laton)) drop-shadow(0 0 4px var(--laton))}50%{filter:drop-shadow(0 0 3px var(--laton)) drop-shadow(0 0 12px var(--laton))}}
 @keyframes pulsoTurnoSprite{0%,100%{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px #fff8)}50%{filter:drop-shadow(0 0 4px #fff) drop-shadow(0 0 14px #fff)}}
 @keyframes flotaSprite{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.04)}}
+/* sprites de los juegos: grandes, con contorno y peana del color del equipo */
+.token.pokemon-sprite-activo{--pie:calc(max(7px,calc(11px*var(--k,1))) + 4px);background:none;border:0;box-shadow:none}
+.token.pokemon-sprite-activo:not(.tera,.mega,.jefe)::before{content:"";position:absolute;left:4%;right:4%;bottom:var(--pie);height:28%;border-radius:50%;
+  background:radial-gradient(closest-side,#000a 20%,color-mix(in srgb,var(--eq,#888) 65%,transparent));
+  border:2px solid var(--eq,#888);box-shadow:0 2px 4px #0008;pointer-events:none}
+.token.pokemon-sprite-activo.sel:not(.tera,.mega,.jefe)::before{border-color:var(--laton);box-shadow:0 0 10px 3px var(--laton)}
+.token.pokemon-sprite-activo.activo:not(.tera,.mega,.jefe)::before{border-color:#fff;box-shadow:0 0 12px 4px #fffc}
+.token.pokemon-sprite-activo .pokemon-sprite-token{inset:auto auto calc(var(--pie) + 8%) -8%;width:116%;height:96%;object-position:50% 100%;
+  filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}
+.token.pokemon-sprite-activo.sel .pokemon-sprite-token{filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 4px var(--laton))}
+.token.pokemon-sprite-activo.activo .pokemon-sprite-token{filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #fff)}
+.token .pokemon-sprite-token[src$=".png"]{scale:1.4;transform-origin:50% 80%}
+.rg-spr,.dp-fighter-sprite{filter:drop-shadow(0 0 1px #000) drop-shadow(0 3px 2px #0008)}
+.rg-spr[src$=".gif"]{padding:8%;box-sizing:border-box}
+.rg-spr[src$=".png"],.dp-fighter-sprite[src$=".png"]{scale:1.3}
+.dp-dialog .dp-fighter-sprite,.dp-fighter-sprite{width:68px;height:68px}
 body.sin-anim .giro-eq b,body.sin-anim .giro-tipos b,body.sin-anim .token,body.sin-anim .token .cara,body.sin-anim .token .cara::before,body.sin-anim .token .cara::after,body.sin-anim .token .barra::after,body.sin-anim .token .capa::after,body.sin-anim .token .pokemon-sprite-token{animation:none!important}
 /* varios tipos: colores aún más intensos y menos velo blanco */
 .token .cara.multi{background:var(--ca)!important;filter:brightness(1) contrast(1.2) saturate(1.8)}
@@ -10984,10 +11000,13 @@ const opcionesCat = (lista, ataque, todas, sel = "") => `<option value="">${toda
 
 const habTxt = t => sinTilde(t && t.f && t.f.hab);
 const esPokemon = t => !!(t && CRIT[t.ci] && CRIT[t.ci].g === "Pokémon");
+const SPRITE_BASE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
+const SIN_GIF = new Set([990,991,992,993,994,995,1006,1008,1010,1017,1022,1023,1024,1025]);
+const spriteFijo = u => u.replace("other/showdown/", "").replace(/\.gif$/, ".png");
 const pokemonSpriteUrlForCi = ci => {
   const c = Number.isInteger(ci) ? CRIT[ci] : null;
   return AJ.spritesPokemon === true && c && Number.isInteger(c.dex) && c.dex > 0
-    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${c.dex}.png`
+    ? SPRITE_BASE + (SIN_GIF.has(c.dex) || document.body.classList.contains("sin-anim") ? `${c.dex}.png` : `other/showdown/${c.dex}.gif`)
     : "";
 };
 const pokemonSpriteUrl = t => pokemonSpriteUrlForCi(t && t.ci);
@@ -15465,7 +15484,7 @@ function fxCuerpo(capa, att, de, p, m, cac, V) {
   caja.style.cssText = `position:absolute;left:${de.x - de.w / 2}px;top:${de.y - de.w / 2}px;width:${de.w}px;height:${de.w}px;z-index:3`;
   caja.appendChild(copia);
   const oculta = document.createElement("style"), sel = `#tablero .token[data-id="${att.id}"]`;
-  oculta.textContent = `${sel}>:is(.cara,.pokemon-sprite-token,.giro-eq,.tera-gema){visibility:hidden!important}${sel}{background:transparent!important;border-color:transparent!important}`;
+  oculta.textContent = `${sel}>:is(.cara,.pokemon-sprite-token,.giro-eq,.tera-gema){visibility:hidden!important}${sel}::before{opacity:0}${sel}{background:transparent!important;border-color:transparent!important}`;
   capa.append(oculta, caja);
   const dx = p.x - de.x, dy = p.y - de.y, largo = Math.hypot(dx, dy) || 1, ux = dx / largo, uy = dy / largo;
   const en = (d, lado = 0, alto = 0, extra = "") => fxMov(ux * d - uy * lado, uy * d + ux * lado - alto, extra);
@@ -20407,6 +20426,7 @@ function dibujar() {
     decorarToken(el, t);
     const spriteImg = el.querySelector("img.pokemon-sprite-token");
     if (spriteImg) spriteImg.onerror = () => {
+      if (spriteImg.src.endsWith(".gif")) { spriteImg.src = spriteFijo(spriteImg.src); return; }
       spriteImg.outerHTML = caraHtml;
       el.classList.remove("pokemon-sprite-activo");
     };
@@ -29013,8 +29033,8 @@ function dpRogueStarterPool() {
     !DP_LEGENDARIOS.has(c.dex) && dpRogueBst(c) <= (conEvolucion.has(c.dex) ? 420 : 430) && dpRogueBst(c) >= (conEvolucion.has(c.dex) ? 0 : 300) &&
     dpMoveList(i).length >= 6 && dpRogueAvailableMoves(i, 5, 1).some(m => !["Teletransporte", "Salpicadura"].includes(m.n)));
 }
-function dpRogueStarterTeam(elegidos) {
-  const meta = dpRogueModos.puro ? null : dpRogueMeta();
+function dpRogueStarterTeam(elegidos, propia) {
+  const meta = dpRogueModos.puro ? null : propia || dpRogueMeta();
   return elegidos.map(i => dpRogueMon(i, 5 + (dpRoguePermMon(meta, i).nivel || 0), true, 3, 1)).filter(Boolean);
 }
 const DP_ROGUE_GENERACIONES = [[151, "Kanto"], [251, "Johto"], [386, "Hoenn"], [493, "Sinnoh"], [649, "Teselia"], [721, "Kalos"], [809, "Alola"], [905, "Galar y Hisui"], [Infinity, "Paldea"]];
@@ -30439,7 +30459,7 @@ function dpRogueDarReliquia(game) {
 }
 function dpRogueSprite(ci) {                              // solo si los sprites están activados en Ajustes
   const u = pokemonSpriteUrlForCi(ci);
-  return u ? `<img class="rg-spr" loading="lazy" decoding="async" src="${u}" alt="" onerror="this.remove()">` : "";
+  return u ? `<img class="rg-spr" loading="lazy" decoding="async" src="${u}" alt="" onerror="if(this.src.endsWith('.gif'))this.src=spriteFijo(this.src);else this.remove()">` : "";
 }
 function dpRogueRuta(actual) {                             // camino de niveles; los rombos son eventos
   const ini = Math.max(1, actual - 2);
@@ -30698,7 +30718,9 @@ function dpRogueFamilia(dex) {                             // nº de la primera 
   return dex;
 }
 const dpRoguePermCoste = (def, nv) => def.coste * (nv + 1);
-const dpRoguePermGen = (k, game = estado.dpGame) => game && game.meta && game.meta.gen[k] || 0;
+const dpRogueMetaJug = (game, id = (window.mpSolo && window.mpSolo()) || (window.mpYo && window.mpYo())) =>
+  game && game.meta ? (id && game.metas && game.metas[id]) || game.meta : null;
+const dpRoguePermGen = (k, game = estado.dpGame) => { const m = dpRogueMetaJug(game); return m && m.gen[k] || 0; };
 const dpRoguePermMon = (meta, ci) => meta && CRIT[ci] && meta.mon[dpRogueFamilia(CRIT[ci].dex)] || {};
 function dpRogueMetaInicio(game) {                         // se copian al empezar: comprar después no cambia una aventura en marcha
   if (game.modos && game.modos.puro) return;
@@ -30817,9 +30839,9 @@ function dpRogueSurtido() {                              // 4 ofertas al azar + 
 function dpRogueAplicarMejoras(game) {                    // mejoras de la aventura + permanentes (generales y por Pokémon)
   const propios = [...estado.tokens, ...estado.caja].filter(x => x.dpGameId === game.id && !x.dpCpu && x.f && !(window.mpSolo && window.mpSolo() && (x.f.dpJug || "master") !== window.mpSolo()));
   propios.forEach(x => {
-    const enTablero = estado.tokens.includes(x), perm = dpRoguePermMon(game.meta, x.ci), mul = [1, 1, 1, 1, 1, 1];
+    const enTablero = estado.tokens.includes(x), suya = dpRogueMetaJug(game, x.f.dpJug || (window.mpYo && window.mpYo()) || "master"), perm = dpRoguePermMon(suya, x.ci), mul = [1, 1, 1, 1, 1, 1];
     Object.entries(game.mejorasGen || {}).forEach(([k, nv]) => DP_ROGUE_MEJORAS_GEN[k].i.forEach(i => { mul[i] *= 1 + 0.05 * nv; }));
-    Object.entries(DP_ROGUE_PERM_GEN).forEach(([k, def]) => (def.i || []).forEach(i => { mul[i] *= 1 + 0.03 * dpRoguePermGen(k, game); }));
+    Object.entries(DP_ROGUE_PERM_GEN).forEach(([k, def]) => (def.i || []).forEach(i => { mul[i] *= 1 + 0.03 * (suya && suya.gen[k] || 0); }));
     Object.entries(DP_ROGUE_PERM_MON).forEach(([k, def]) => (def.i || []).forEach(i => { mul[i] *= 1 + 0.04 * (perm[k] || 0); }));
     const maxAntes = enTablero ? x.vidaMax : estadisticas(x.f).vidaMax, ps = enTablero ? x.vida : vidaCaja(x).actual;
     [["estandarte", [1, 3], 0.08], ["coraza", [2, 4], 0.08], ["botas", [5], 0.1], ["corazon", [0], 0.1],
@@ -30827,7 +30849,7 @@ function dpRogueAplicarMejoras(game) {                    // mejoras de la avent
       if (dpRogueTiene(r)) stats.forEach(i => { mul[i] *= 1 + v; });
     });
     x.f.rgMul = mul;
-    if (perm.iv && !x.f.rgIv) {                              // los IV se suman una sola vez
+    if (perm.iv && !x.f.rgIv && !dpRogueCoopNueva) {   // en cooperativo, cuando ya tienen dueño                              // los IV se suman una sola vez
       x.f.iv = x.f.iv.map(v => Math.min(31, (Number(v) || 0) + 5 * perm.iv));
       x.f.rgIv = true;
     }
@@ -33629,7 +33651,7 @@ function dpRenderBattle() {
     <div class="dp-log" aria-live="polite">${b.log.map(x => `<p>${x}</p>`).join("") || "<p>¡Comienza el combate!</p>"}</div>`;
   if (dpPending) dpRenderTargets();
   $("dpBody").querySelectorAll("img.dp-fighter-sprite").forEach(img => {
-    img.onerror = () => img.remove();
+    img.onerror = () => { if (img.src.endsWith(".gif")) img.src = spriteFijo(img.src); else img.remove(); };
   });
 }
 function dpSetAction(slot, action) {
@@ -40176,7 +40198,7 @@ if (window.BroadcastChannel) (() => {
     vista = "mejoras"; dlg.close(); dpOpen();
     const d = $("dpDialog"); if (!d.open) d.showModal();
     d.addEventListener("close", () => { if (!sala) return; pintarSala(); actualizarSala(); if (!dlg.open) dlg.showModal(); }, { once: true });
-    dpRogueShowPermanentes(() => d.close());
+    dpRogueShowPermanentes(() => { d.close(); enviarMeta(); });
     $("dpTitle").textContent = "Mejoras permanentes"; $("dpSubtitle").textContent = "Se aplican a todo el grupo al empezar";
   }
   function pintarMios() {
@@ -40209,6 +40231,15 @@ if (window.BroadcastChannel) (() => {
     const b = document.getElementById("mpEmpezar"), m = document.getElementById("mpMotivo");
     if (b) b.disabled = !!motivo;
     if (m) m.textContent = motivo || (b ? "✔ Todo listo: podéis empezar." : "✔ Todo listo. Empieza el anfitrión.");
+  }
+  let metasSala = {};                             // anfitrión: mejoras permanentes de cada invitado
+  function enviarMeta() {
+    if (soyAnfitrion() || !red.host || !red.host.open) return;
+    const m = dpRogueMeta(); red.host.send({ t: "mp", op: "meta", meta: { gen: m.gen, mon: m.mon } });
+  }
+  function limpiarMeta(m) {
+    const niveles = (o, defs) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => Object.hasOwn(defs, k)).map(([k, v]) => [k, Math.max(0, Math.min(defs[k].max, Math.floor(v) || 0))]));
+    return { gen: niveles(m && m.gen, DP_ROGUE_PERM_GEN), mon: Object.fromEntries(Object.entries(m && m.mon || {}).map(([dex, o]) => [dex, niveles(o, DP_ROGUE_PERM_MON)])) };
   }
   function anunciarEquipo() {                     // el equipo solo cuenta cuando está completo
     const completo = mios.length === cuantos() ? mios.slice() : [];
@@ -40247,8 +40278,8 @@ if (window.BroadcastChannel) (() => {
     const duenos = js.flatMap(j => Array(porJugador).fill(j.id)), previos = dpRogueModos;
     dpOpen();
     dpRogueModos = { ...previos, dificultad: previos.dificultad || dpDifficulty, formato: picks.length };
-    const equipo = picks.map(p => {
-      const mon = dpRogueStarterTeam([p.ci])[0]; if (!mon) return null;
+    const equipo = picks.map((p, k) => {
+      const mon = dpRogueStarterTeam([p.ci], metasSala[duenos[k]])[0]; if (!mon) return null;
       mon.mv = [...p.mv, "", "", "", "", "", ""].slice(0, 6); mon.ficha.mv = mon.mv.slice(); if (p.hab) mon.ficha.hab = p.hab; return mon;
     });
     if (equipo.some(m => !m)) { dpRogueModos = previos; return alert("No se pudo crear algún Pokémon."); }
@@ -40263,6 +40294,8 @@ if (window.BroadcastChannel) (() => {
       estado.dpCoop = { jugs: js.slice(1).map(j => j.id), usadas: {}, pide: {} };
       try { localStorage.setItem("dpCoop2", JSON.stringify(estado.dpCoop)); } catch (e) {}
       carterasIniciales();
+      dpRogueAplicarMejoras(g);                    // ahora que cada Pokémon tiene dueño
+      estado.tokens.filter(t => t.dpGameId === g.id && !t.dpCpu).forEach(t => { t.vida = t.vidaMax; });
       window.coopReforzar();
       dpRogueModos = previos; elegidos = {}; mios = []; mio = { ci: null, mv: [] };
       guardar(); dibujar(); difundir({ t: "mp", op: "sala", abierta: false });
@@ -40315,6 +40348,8 @@ if (window.BroadcastChannel) (() => {
         red.pend.delete(conn); red.conns.set(conn, { nombre: j.nombre, jug: j.id });
         guardar(); conn.send({ t: "bienvenida", gz: GZ, ref: 2, jug: j.id, s: (red.ultimo = redCarga()) });
         redAvisarPendientes(); pintarRed(); actualizarSala();
+      } else if (m.op === "meta") {
+        const i = red.conns.get(conn); if (i) metasSala[i.jug] = limpiarMeta(m.meta);
       } else if (m.op === "elijo") {
         const i = red.conns.get(conn);
         const vale = e => {
@@ -40328,6 +40363,7 @@ if (window.BroadcastChannel) (() => {
       }
     } else if (red.rol === "invitado" && conn === red.host && m.op === "sala") {
       if (!m.abierta) { if (dlg.open) dlg.close(); vista = ""; sala = null; return; }
+      enviarMeta();
       if (!sala && $("dpDialog").open) $("dpDialog").close();
       if (sala && sala.n !== m.n) mios = [];
       const a = sala && sala.m, b = m.m || {};
@@ -40433,6 +40469,7 @@ if (window.BroadcastChannel) (() => {
     return cartera(g, id).mochila ||= {};
   };
   window.mpSolo = () => solo_;
+  window.mpYo = () => invitado() ? red.miJug : null;
   window.mpPremiosPropios = () => hayGrupo();
 
   // Cada Pokémon nuevo es de quien lo consigue
@@ -40856,8 +40893,12 @@ if (window.BroadcastChannel) (() => {
   function carterasIniciales() {                  // mismas monedas y mochila de salida; reliquias propias
     const g = estado.dpGame;
     g.jug = {}; g.anfitrion = nombre || "Anfitrión";
+    if (g.meta) g.metas = Object.fromEntries(estado.dpCoop.jugs.filter(id => metasSala[id]).map(id => [id, copia(metasSala[id])]));
     estado.dpCoop.jugs.forEach(id => {
-      g.jug[id] = { monedas: g.monedas || 0, mochila: copia(g.mochila || { "Poción": 3, "Cura total": 1 }), inventario: [], reliquias: [], mejorasGen: {} };
+      const dif = k => g.metas && g.metas[id] ? (g.metas[id].gen[k] || 0) - (g.meta.gen[k] || 0) : 0;
+      const mochila = copia(g.mochila || { "Poción": 3, "Cura total": 1 });
+      if (dif("mochila") && !dpRogueModo("sinObjetos", g)) mochila["Superpoción"] = Math.max(0, (mochila["Superpoción"] || 0) + dif("mochila"));
+      g.jug[id] = { monedas: (g.monedas || 0) + 60 * dif("monedas"), mochila, inventario: [], reliquias: [], mejorasGen: {} };
       comoJugador(id, () => { dpRogueDarReliquia(g); if (!dpRogueModo("puro", g) && dpRoguePermGen("reliquia", g)) dpRogueDarReliquia(g); });
     });
   }
