@@ -30927,6 +30927,7 @@ const DP_ROGUE_DURA = 3;                                   // ya no hay desgaste
 const dpRogueDur = (f, h) => f.rgDur && f.rgDur[h] && f.rgDur[h].o === f[h] ? f.rgDur[h].n : DP_ROGUE_DURA;
 const DP_ROGUE_TIENDA_HUECOS = 8;                           // ofertas que se ven a la vez en la tienda
 const dpRogueBola = game => game.floor > 20 ? "Ultra Ball" : game.floor > 10 ? "Super Ball" : "Poké Ball";
+const dpRogueUnaVez = id => /^(gen:|reliquia$|x:(proteina|suero|intensivo)$)/.test(id);   // mejoras: una sola compra cada vez que se abre la tienda
 function dpRogueSurtidoTienda(game) {                      // ofertas al azar; cada una se puede comprar una sola vez
   const equipo = dpRogueMembers(game), sacar = (lista, n) => { const l = lista.slice(), r = []; while (l.length && r.length < n) r.push(l.splice(dpRand(l.length), 1)[0]); return r; };
   const servicios = ["centro", "revive", "caramelo", "menta"].filter(id => id === "revive" ? equipo.some(m => m.hp <= 0) : id === "centro" ? equipo.some(m => m.hp < m.maxHp) : true);
@@ -30939,7 +30940,7 @@ function dpRogueSurtidoTienda(game) {                      // ofertas al azar; c
     ...(dpRogueModo("sinObjetos") ? [] : sacar(["Superpoción", "Hiperpoción", "Poción máxima", "Leche mu-mu", "Cura total", "Antídoto", "Despertar", "X Ataque", "X Ataque esp.", "X Defensa", "X Velocidad", "Directo", "Protección especial", "Restaurar todo"], 3).map(o => "uso:" + o)), ...sacar(largas, 2),
     ...sacar(dpRogueOpcionesEvo(game).map(dpRogueIdEvo), 2), ...dpRogueObjetosForma(game).slice(0, 1).map(o => "obj:" + o)];
   const fijas = ["teralito:" + dpRogueElegir(DP_TERA_TYPES), ...(dpRogueModo("sinObjetos") ? [] : ["uso:" + dpRogueBola(game)])];   // siempre en el escaparate
-  const elegidas = new Set(sacar(todas, DP_ROGUE_TIENDA_HUECOS - fijas.length));   // entre todas las candidatas, solo unas pocas a la vez
+  const elegidas = new Set(sacar(todas.filter(o => !(dpRogueUnaVez(o) && game.surtido && game.surtido.piso === game.floor && game.surtido.vendidas.includes(o))), DP_ROGUE_TIENDA_HUECOS - fijas.length));   // entre todas las candidatas, solo unas pocas a la vez
   return [...todas.filter(o => elegidas.has(o)), ...fijas];
 }
 function dpRogueOferta(id) {                               // datos de la carta de cada oferta
@@ -30985,7 +30986,7 @@ function dpRogueTienda(game) {                             // escaparate de DP_R
   tienda.querySelector("[data-renovar]").onclick = () => {
     if (!quedan || oro() < renovar) return;
     game.monedas -= renovar;
-    game.surtido = { piso: game.floor, ofertas: dpRogueSurtidoTienda(game), vendidas: [], cambios: s.cambios + 1 };
+    game.surtido = { piso: game.floor, ofertas: dpRogueSurtidoTienda(game), vendidas: s.vendidas.filter(dpRogueUnaVez), cambios: s.cambios + 1 };   // renovar no devuelve las mejoras ya compradas
     fin();
   };
   tienda.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
