@@ -30989,15 +30989,17 @@ function dpRogueTienda(game) {                             // escaparate de DP_R
   const tienda = sec.lastElementChild;
   const pagar = a => { game.monedas -= precio(a); s.vendidas.push(a.id); };
   const fin = () => { guardar(); pintarCaja(); dibujar(); dpRogueShowRewards(); };
+  // Si la partida se ha sustituido (otra pestaña, cooperativo, deshacer), esta tienda está caducada: no se compra, se vuelve a pintar
+  const caducada = () => { if (estado.dpGame === game && game.surtido === s) return false; log("🛒 La tienda se ha actualizado: vuelve a elegir.", true); dpRogueShowRewards(); return true; };
   tienda.querySelector("[data-renovar]").onclick = () => {
-    if (!quedan || oro() < renovar) return;
+    if (caducada() || !quedan || oro() < renovar) return;
     game.monedas -= renovar;
     game.surtido = { piso: game.floor, ofertas: dpRogueSurtidoTienda(game), vendidas: s.vendidas.filter(dpRogueUnaVez), cambios: s.cambios + 1 };   // renovar no devuelve las mejoras ya compradas
     fin();
   };
   tienda.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
     const a = cat[b.dataset.c];
-    if (!sirve(a) || oro() < precio(a)) return;
+    if (caducada() || !sirve(a) || oro() < precio(a)) return;
     if (a.quien) {                                          // objetos y naturalezas: eliges quién lo recibe
       const zona = tienda.querySelector("[data-quien]");
       zona.innerHTML = `<p>¿Quién recibe ${esc(a.n)}?</p>`;
@@ -31007,7 +31009,7 @@ function dpRogueTienda(game) {                             // escaparate de DP_R
         const lleno = a.item && OBJ_HUECOS.every(h => m.f[h] && m.f[h] !== "Nada");
         const x = document.createElement("button"); x.type = "button";
         x.textContent = m.name + (a.tera ? ` (Tera ${m.f.tera || "—"})` : a.item ? (lleno ? ` (sustituye ${m.f[dpRogueHuecoObj(m.f)]})` : "") : ` (${[m.f.nat, m.f.nat2].filter(Boolean).join(" + ")})`);
-        const comprar = extra => { pagar(a); log(`🛒 ${esc(dpRogueApplyReward(game, { ...rw, ...extra, target: { kind: m.kind, id: m.id } }))}`, true); fin(); };
+        const comprar = extra => { if (caducada() || !sirve(a) || oro() < precio(a)) return; pagar(a); log(`🛒 ${esc(dpRogueApplyReward(game, { ...rw, ...extra, target: { kind: m.kind, id: m.id } }))}`, true); fin(); };
         x.onclick = () => {
           if (a.item || a.tera) return comprar();
           zona.innerHTML = `<p>Elige la naturaleza de ${esc(m.name)}${m.f.nat2 ? ` (sustituye a ${esc(m.f.nat)})` : " (será su 2ª naturaleza)"}</p>
