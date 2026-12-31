@@ -28496,18 +28496,24 @@ const dpRogueCurva = floor => {
   return {
     masRivales: Math.max(0, Math.floor((f - 3) / 7)),      // un rival más en los niveles 10, 17, 24 y 31 (máx. 6 en total)
     menosNivel: f <= 4 ? 2 : f <= 8 ? 1 : 0,               // arranque suave: rivales con menos nivel
-    refuerzo: Math.min(1, 0.75 + tramo(3, 0.025, 0.25)) * (1 + tramo(12, 0.012, 0.3) + tramo(20, 0.004, 0.2) + tramo(45, 0.008, 0.7)),  // 75% en los niveles 1-3, 100% desde el 13  // estadísticas extra; tras el nivel 45 la aventura sigue apretando
-    jefeVida: 2.5 + tramo(10, 0.06, 7.5),   // primeros jefes suaves: ×2,5 en el 10, ×3,1 en el 20, ×3,7 en el 30, ×4,3 en el 40 (tope ×10)
-    jefeTope: Math.min(720, 490 + f * 4, 420 + f * 7),                  // estadísticas base del jefe: 530, 570, 610, 650...
+    refuerzo: Math.min(1, 0.75 + tramo(3, 0.025, 0.25)) * (1 + tramo(9, 0.015, 0.4) + tramo(20, 0.007, 0.3) + tramo(45, 0.008, 0.7)),  // 75% en los niveles 1-3, 100% desde el 13  // estadísticas extra; tras el nivel 45 la aventura sigue apretando
+    jefeVida: 5.5 + tramo(10, 0.2, 14.5),  // ×5,5 en el 10, ×7,5 en el 20, ×9,5 en el 30, ×11,5 en el 40 (tope ×20)
+    jefeTope: Math.min(780, 510 + f * 5, 430 + f * 8),                  // estadísticas base del jefe: 530, 570, 610, 650...
     segundoEstado: tramo(25, 0.01, 0.5)                    // probabilidad de un segundo estado especial
   };
 };
+// Los rivales crecen también con lo que acumulas: +0,8% por reliquia y +0,6% por rango de mejora (máx. 15% cada uno)
+function dpRogueEmpuje(game) {
+  const carteras = [game, ...Object.values(game.jug || {})], mayor = fn => Math.max(0, ...carteras.map(fn));
+  return (1 + Math.min(0.15, 0.008 * mayor(c => (c.reliquias || []).length)))
+    * (1 + Math.min(0.15, 0.006 * mayor(c => Object.values(c.mejorasGen || {}).reduce((a, b) => a + b, 0))));
+}
 // Ajuste suave según cómo vaya tu equipo: si se queda muy atrás los rivales bajan hasta 3 niveles; si se adelanta mucho, suben hasta 3.
 function dpRogueAjuste(game, floor) {
   const equipo = game ? dpRogueMembers(game) : [];
   if (!equipo.length) return 0;
   const dif = equipo.reduce((n, m) => n + (Number(m.f.nivel) || 5), 0) / equipo.length - dpRogueCombatLevel(floor);
-  return dif < -3 ? Math.max(-3, Math.round(dif + 3)) : dif > 5 ? Math.min(3, Math.round((dif - 5) / 2)) : 0;
+  return dif < -3 ? Math.max(-3, Math.round(dif + 3)) : dif > 1 ? Math.min(10, Math.round(dif - 1)) : 0;
 }
 function dpRogueAvailableMoves(ci, level, floor = 1) {
   const learnedAt = dpRogueMoveLevelMap(ci),
@@ -32989,7 +32995,7 @@ function dpRogueStartWave(game) {
   [...estado.tokens, ...estado.caja].filter(x => x.dpGameId === game.id && x.f).forEach(x => { x.f.teraOn = false; delete x.f.teraPorFase; });
   dpRogueSortearLado(game);
   // Vida extra del que entra como Jefe (0 = este nivel no tiene ninguno).
-  const vidaJefe = mut.titan ? 2 : floor % 10 === 0 ? dpRogueCurva(floor).jefeVida : especial === "cabecilla" ? 3 : 0;
+  const vidaJefe = mut.titan ? 2 : floor % 10 === 0 ? dpRogueCurva(floor).jefeVida : especial === "cabecilla" ? 4.5 : 0;
   dpRogueApplyMapSize(floor, vidaJefe ? dpRogueAncJefe(enemies[0]) : 0, dpLadoVertical(game));
   const cpu = enemies.slice(0, Math.min(solo || dpRogueN(game), dpRogueN(game))).map((mon, i) => {
     const t = crearToken(mon.ci, game.rival, dpBoardPlan(mon));
@@ -33022,7 +33028,7 @@ function dpRogueStartWave(game) {
     if (p) { t.x = p.x; t.y = p.y; fijarAncla(t); }
     t.noActua = false;
   });
-  const extraRival = dpRogueCurva(floor).refuerzo;   // tarde en la aventura compensan tus reliquias y mejoras
+  const extraRival = dpRogueCurva(floor).refuerzo * dpRogueEmpuje(game);   // tarde en la aventura compensan tus reliquias y mejoras
   if (extraRival !== 1) cpu.forEach(t => { t.f.rgMul = Array(6).fill(extraRival); recalcular(t); t.vida = t.vidaMax; });
   estado.tokens.filter(t => t.dpGameId === game.id).forEach(t => {
     t.capas = (t.capas || []).filter(c => c.id !== "rogue");
