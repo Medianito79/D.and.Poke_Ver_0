@@ -40058,6 +40058,7 @@ if (window.BroadcastChannel) (() => {
     redUnirse(true);
   }
   const volverMesa = el("button", "", $("redInicio")); volverMesa.type = "button"; volverMesa.style.width = "100%"; volverMesa.hidden = true; volverMesa.onclick = continuarInvitado;
+  window.mpVolver = continuarInvitado;
   let guardadaUltima = "";
   setInterval(() => {
     if (red.rol === "invitado" && red.codigo) {
@@ -41476,6 +41477,70 @@ body.tactil #tablero .estados span,body.tactil #tablero .barra,body.tactil #tabl
   };
   document.addEventListener("load", e => { if (e.target.matches?.(SEL)) ajustar(e.target); }, true);
   document.querySelectorAll(SEL).forEach(i => i.complete && ajustar(i));
+})();
+</script>
+<script>
+/* Si se publica una versión nueva del juego, la descarga, espera a un momento tranquilo, recarga y te devuelve donde estabas */
+(() => {
+  const CLAVE = "actualizacionVolver", leer = () => { try { return JSON.parse(sessionStorage.getItem(CLAVE)); } catch (e) { return null; } };
+
+  // Al volver de una actualización
+  const antes = leer();
+  if (antes && antes.pendiente) addEventListener("load", () => setTimeout(async () => {
+    try { sessionStorage.setItem(CLAVE, JSON.stringify({ cuando: antes.cuando })); } catch (e) {}
+    if (location.hash.startsWith("#vista")) return;
+    try {
+      if (antes.rol === "invitado") window.mpVolver?.();
+      else {
+        if (antes.rogue) dpRogueLoad();
+        if (antes.rol === "anfitrion" && !red.rol) redAlojar();
+      }
+      if (antes.pestana) abrirPestana(antes.pestana);
+      requestAnimationFrame(() => antes.scroll.forEach(([id, x, y]) => $(id)?.scrollTo(x, y)));
+      log("✨ Juego actualizado. Sigues donde estabas.", true);
+    } catch (e) { console.error("No se pudo volver a donde estabas", e); }
+  }, 300));
+
+  if (!/^https?:$/.test(location.protocol)) return;          // abierto como archivo no hay de dónde descargar
+  const url = location.href.split("#")[0];
+  const firma = async () => {
+    const r = await fetch(url, { method: "HEAD", cache: "no-store" });
+    if (!r.ok) return null;
+    return r.headers.get("etag") || r.headers.get("last-modified") && r.headers.get("last-modified") + r.headers.get("content-length");
+  };
+  let base = null, ocupado = false, ultima = 0;
+  const CADA = 10 * 60000;
+  const tranquilo = () => !document.querySelector("dialog[open]") && !preparandoAtaque && restoAnim() <= 0 &&
+    !document.activeElement?.matches("input,textarea,select,[contenteditable=true]");
+  const recargar = () => {
+    if (!tranquilo()) return setTimeout(recargar, 2000);
+    escribirGuardado();
+    const rogue = estado?.dpGame?.mode === "rogue";
+    if (falloEscritura || (rogue && red.rol !== "invitado" && !dpRogueAutoSave())) return;   // sin guardar no se recarga
+    try {
+      sessionStorage.setItem(CLAVE, JSON.stringify({ pendiente: true, cuando: Date.now(), rogue, rol: red.rol,
+        pestana: document.querySelector("#pestanas button[aria-selected=true]")?.dataset.p,
+        scroll: ["visor", "panel"].map(id => [id, $(id)?.scrollLeft || 0, $(id)?.scrollTop || 0]) }));
+    } catch (e) { return; }
+    location.reload();
+  };
+  const mirar = async () => {
+    if (ocupado || document.hidden) return;
+    ultima = Date.now();
+    try {
+      const f = await firma();
+      if (!f) return;
+      if (!base) { base = f; return; }
+      if (f === base || Date.now() - (leer()?.cuando || 0) < 120000) return;
+      const texto = await (await fetch(url, { cache: "reload" })).text();
+      if (!texto.trimEnd().endsWith("</html>")) return;       // descarga a medias: se reintenta luego
+      ocupado = true;
+      log("⬇️ Actualización lista: se recargará en cuanto termines lo que estás haciendo.", true);
+      setTimeout(recargar, 3000);
+    } catch (e) {}                                            // sin conexión: se reintenta
+  };
+  mirar(); setInterval(mirar, CADA);
+  document.addEventListener("visibilitychange", () => { if (Date.now() - ultima >= CADA) mirar(); });
 })();
 </script>
 </body>
