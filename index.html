@@ -17142,7 +17142,7 @@ function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = n
   if (t.vida === 0 && n > 0 && t.rgVidas > 0) dpRogueNuevaFase(t);
   if (t.vida === 0 && n > 0 && t.rgTesoro && estado.dpGame) { estado.dpGame.monedas = (estado.dpGame.monedas || 0) + 2 * t.rgTesoro; log(`🪙 Recuperas ${2 * t.rgTesoro} monedas.`, true); delete t.rgTesoro; }
   if (t.vida === 0 && n > 0 && t.rgIlusion) { delete t.rgIlusion; log("🎭 ¡Era una ilusión!", true); estado.tokens.filter(o => o.dpGameId === t.dpGameId && !o.dpCpu && o.vida > 0 && dpRogueDist(t, o) <= 1).forEach(o => perderVida(o, Math.ceil(o.vidaMax * 0.15), "la ilusión")); }
-  if (t.vida === 0 && n > 0 && t.rgDestino) { delete t.rgDestino; log("👻 <b>¡Mismo Destino!</b>", true); estado.tokens.filter(o => o.dpGameId === t.dpGameId && !o.dpCpu && o.vida > 0 && dpRogueDist(t, o) <= 2).forEach(o => perderVida(o, Math.ceil(o.vidaMax * 0.3), "Mismo Destino")); }
+  if (t.vida === 0 && n > 0 && t.rgDestino) { delete t.rgDestino; log("👻 <b>¡Mismo Destino!</b>", true); estado.rgJefeFx = [...(estado.rgJefeFx || []).slice(-3), { id: Date.now() + 1, ic: "👻", n: "Mismo Destino", col: "#7b4fa3", frase: "Se lleva por delante a quien esté cerca.", p: [], nuevasZonas: [], viejas: [{ x: t.x - 2, y: t.y - 2, w: t.anc + 4, h: t.anc + 4 }], celdas: [], marcado: null, lider: null }]; estado.tokens.filter(o => o.dpGameId === t.dpGameId && !o.dpCpu && o.vida > 0 && dpRogueDist(t, o) <= 2).forEach(o => perderVida(o, Math.ceil(o.vidaMax * 0.3), "Mismo Destino")); }
   const danoReal = Math.max(0, antes - t.vida);
   if (origenId != null && origenId !== id && danoReal > 0) {
     t.danoVenganza ||= [];
@@ -19356,7 +19356,7 @@ function usarMov(i, donde, aplicado = false, attId = estado.sel, sonambulo = fal
 
 //#region 14. ALTURA, ALCANCE Y ÁREAS DE ATAQUE
 /* Las zonas funcionan por casillas: se colocan en el centro de una casilla y afectan a las casillas que tocan. */
-const cacheCeldas = new WeakMap();
+const cacheCeldas = new WeakMap(), celdasTarea = new Map();
 //#region 14.1 Forma de cada zona de ataque (se saca de la columna «Area» del movimiento)
 function formaDe(m, att) {
   const a1 = m.alcMov && att ? att.mov * 5 * (m.alcFactor || 1) : m.a1 > 10 && habAct(att) === "francotirador" ? m.a1 + 10 : m.a1;
@@ -19430,7 +19430,11 @@ function puntoEnArea(a, px, py) {                     // ¿está este punto dent
 function celdasForma(a) {                             // casillas que toca la forma (se guarda el resultado mientras no cambie)
   const nivel = nivelTiro(buscar(a.att)), k = [nivel, JSON.stringify(estado.altitudes || {}), a.tipo, a.modo, a.tam, a.x, a.y, a.ang, a.inicioX, a.inicioY, a.finX, a.finY, barrerasActivas().map(z => z.celdas.join(",")).join(";")].join("|"), c = cacheCeldas.get(a);
   if (c && c.k === k) return c.set;
+  const kt = `${k}|${COLUMNAS}x${FILAS}`, ya = celdasTarea.get(kt);      // memoria de usar y tirar: se vacía al terminar la tarea
+  if (ya) { cacheCeldas.set(a, { k, set: ya }); return ya; }
+  if (!celdasTarea.size) setTimeout(() => celdasTarea.clear(), 0);
   const set = new Set(), P = [0.1, 0.3, 0.5, 0.7, 0.9];
+  celdasTarea.set(kt, set);
   if (a.tipo === "linea" && a.modo === "tramo") {
     if (a.inicioX != null && a.inicioY != null) {
       const pasos = a.finX == null || a.finY == null ? 0 : Math.max(Math.abs(a.finX - a.inicioX), Math.abs(a.finY - a.inicioY));
@@ -19976,14 +19980,20 @@ const pintarTerrenos = () => {
 // Las animaciones del terreno están en pausa y avanzan aquí: VEL_TERRENO = velocidad; 20 pasos por segundo (5 en equipos lentos).
 // A 60 habría que repintar el mapa en cada fotograma.
 const VEL_TERRENO = 0.22;
+let latido = { n: -1, primera: null, ultima: null, anims: [] };
 const latirTerreno = () => {
   if (document.body.classList.contains("tactil")) return;   // en tablet el terreno está quieto, y getAnimations obliga a recalcular toda la página
   const ahora = performance.now();
-  document.getAnimations().forEach(a => { const n = a.effect && a.effect.target; if (n && n.classList.contains("ta")) a.currentTime = ahora * VEL_TERRENO; });
+  const casillas = document.getElementsByClassName("ta"), n = casillas.length;
+  if (!n) { latido = { n: 0, primera: null, ultima: null, anims: [] }; return; }
+  // getAnimations() sobre toda la página es muy caro: se guarda la lista y solo se renueva al redibujar (o cada 2 s)
+  if (n !== latido.n || casillas[0] !== latido.primera || casillas[n - 1] !== latido.ultima || ahora - latido.hecho > 2000)
+    latido = { n, primera: casillas[0], ultima: casillas[n - 1], hecho: ahora, anims: document.getAnimations().filter(a => a.effect?.target?.classList.contains("ta")) };
+  latido.anims.forEach(a => { a.currentTime = ahora * VEL_TERRENO; });
 };
 const pasoTerreno = () => {
   if (!document.hidden && !pincelTerreno && !$("ficha").open) latirTerreno();   // quietas mientras se pinta
-  setTimeout(pasoTerreno, ligero() ? 200 : 50);
+  setTimeout(pasoTerreno, ligero() ? 200 : estado?.dpGame?.mode === "rogue" ? 100 : 50);   // en la aventura, 10 pasos por segundo bastan
 };
 setTimeout(pasoTerreno, 200);
 // Canto en relieve de una casilla: luz arriba y a la izquierda, sombra abajo y a la derecha.
@@ -32440,6 +32450,197 @@ function dpRogueInfoBatalla(game) {                      // nombre, explicación
     return r;
   };
 })();
+// #region ANIMACIONES DE JEFES, MINI-JEFES Y ACTIVACIÓN DE ZONA
+// Los movimientos que no paran nunca van a unos 12 fotogramas por segundo: repintar el tablero 60 veces era lo más caro.
+document.head.insertAdjacentHTML("beforeend", `<style>.rg-viva{animation-timing-function:steps(8)!important}
+.token>.giro-eq b{animation-timing-function:steps(168)!important;will-change:transform}
+.token>.giro-tipos b{animation-timing-function:steps(216)!important;will-change:transform}
+.capa-rg>*{will-change:transform,opacity;contain:layout style}</style>`);
+// Se compara el tablero antes y después de cada mecánica: así se anima cualquier líder sin escribirlo uno a uno.
+const rgJefeFoto = () => {
+  const g = estado.dpGame, b = (g && g.batalla) || {};
+  return {
+    fichas: new Map(estado.tokens.map(t => [t.id, { x: t.x, y: t.y, anc: t.anc, vida: t.vida, capa: (t.capas || []).reduce((n, c) => n + (c.val || 0), 0),
+      otro: JSON.stringify([t.est || 0, t.f && t.f.sp || 0, t.f && t.f.mej || 0, t.tipos || 0, !!t.rgInmune, t.rgBarrera || 0, t.nombre]) }])),
+    zonas: JSON.stringify(b.zonas || []), carga: b.carga || 0, marca: b.marca ? b.marca.id : null,
+    muros: new Set(estado.paredes || []), suelos: { ...(estado.terrenos || {}) }
+  };
+};
+let rgCapturando = false, rgJefeNum = 0;
+function rgConEfecto(fn, yo, args) {
+  const g = estado.dpGame, b = g && g.mode === "rogue" && g.batalla;
+  if (!b || rgCapturando) return fn.apply(yo, args);
+  const antes = rgJefeFoto(), mensajes = [], logBase = log;
+  let res;
+  rgCapturando = true;
+  log = function (html) { if (html) mensajes.push(String(html).replace(/<[^>]+>/g, "")); return logBase.apply(this, arguments); };
+  try { res = fn.apply(yo, args); }
+  finally { log = logBase; rgCapturando = false; }
+  const ahora = rgJefeFoto(), p = [];
+  estado.tokens.forEach(o => {
+    const a = antes.fichas.get(o.id), n = ahora.fichas.get(o.id);
+    if (!a) return p.push({ x1: o.x, y1: o.y, anc: o.anc, nueva: true });
+    const q = { x0: a.x, y0: a.y, x1: n.x, y1: n.y, anc: n.anc, dv: n.vida - a.vida, escudo: n.capa > a.capa, movido: a.x !== n.x || a.y !== n.y, cambia: a.otro !== n.otro };
+    if (q.movido) fijarAncla(o);
+    if (q.movido || q.dv || q.escudo || q.cambia) p.push(q);
+  });
+  const nuevasZonas = antes.zonas !== ahora.zonas ? JSON.parse(ahora.zonas) : [], viejas = antes.zonas !== ahora.zonas ? JSON.parse(antes.zonas) : [];
+  const lider = estado.tokens.find(t => t.dpGameId === g.id && t.rgLider && t.vida > 0);
+  if (ahora.carga && !antes.carga && lider) nuevasZonas.push({ x: lider.x - ahora.carga, y: lider.y - ahora.carga, w: lider.anc + 2 * ahora.carga, h: lider.anc + 2 * ahora.carga });
+  if (antes.carga && !ahora.carga && lider) viejas.push({ x: lider.x - antes.carga, y: lider.y - antes.carga, w: lider.anc + 2 * antes.carga, h: lider.anc + 2 * antes.carga });
+  const celdas = [...ahora.muros].filter(c => !antes.muros.has(c)).map(c => [c, "🧱"])
+    .concat(Object.keys(ahora.suelos).filter(c => ahora.suelos[c] !== antes.suelos[c]).map(c => [c, ahora.suelos[c] === "lava" ? "🔥" : "✨"]));
+  const marcado = ahora.marca && ahora.marca !== antes.marca ? estado.tokens.find(t => t.id === ahora.marca) : null;
+  if (!mensajes.length && !p.length && !nuevasZonas.length && !viejas.length && !celdas.length && !marcado) return res;
+  const k = b.jefe || b.mini, info = (b.jefe ? DP_JEFES_UNICOS[k] : b.mini ? DP_MINIJEFES[k] : DP_BATALLAS[b.tipo]) || {};
+  const frase = mensajes.find(m => /⚠️|¡/.test(m) && !/pierde|de daño|recupera/.test(m)) || mensajes.find(m => !/pierde|de daño|recupera|Experiencia/.test(m)) || info.n || "";
+  const id = rgJefeNum = Math.max(Date.now(), rgJefeNum + 1);
+  estado.rgJefeFx = [...(estado.rgJefeFx || []).slice(-3), { id, ic: info.ic || "⚔️", n: info.n || "", col: info.color || "#ffb300", frase, p, nuevasZonas, viejas, celdas,
+    marcado: marcado ? { x: marcado.x, y: marcado.y, anc: marcado.anc } : null,
+    lider: lider ? { x: lider.x, y: lider.y, anc: lider.anc } : null }];
+  dibujar(); guardar();
+  return res;
+}
+const rgRondaSinAnim = dpRogueRondaBatalla, rgDirectorSinAnim = dpRogueDirector, rgFaseSinAnim = dpRogueNuevaFase;
+dpRogueRondaBatalla = function () { return rgConEfecto(rgRondaSinAnim, this, arguments); };
+dpRogueDirector = function () {
+  const b = estado.dpGame?.batalla;
+  if (!b || ((estado.ronda || 1) <= (b.ronda || 1) && b.jefe !== "prisma" && b.tipo !== "oleadas")) return rgDirectorSinAnim.apply(this, arguments);
+  return rgConEfecto(rgDirectorSinAnim, this, arguments);
+};
+dpRogueNuevaFase = function () { return rgConEfecto(rgFaseSinAnim, this, arguments); };
+
+const rgSinMovimiento = () => document.body.classList.contains("sin-anim") || !document.body.animate || matchMedia("(prefers-reduced-motion:reduce)").matches;
+function rgEscena() {                                       // capa sobre el visor con utilidades para dibujar piezas animadas
+  const tab = $("tablero").getBoundingClientRect(), v = $("visor").getBoundingClientRect(), C = tab.width / COLUMNAS, V = velAnim();
+  if (!C) return null;
+  const capa = document.createElement("div");
+  capa.className = "capa-rg capa-rg-jefe"; capa.setAttribute("aria-hidden", "true");
+  capa.style.cssText = `position:fixed;left:${v.left}px;top:${v.top}px;width:${v.width}px;height:${v.height}px;overflow:hidden;pointer-events:none;z-index:40`;
+  document.body.appendChild(capa);
+  const ox = tab.left - v.left, oy = tab.top - v.top;
+  const pieza = (x, y, w, h, css, pasos, ms, espera = 0, texto = "") => {
+    const d = document.createElement("div"); d.textContent = texto;
+    d.style.cssText = `position:absolute;left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px;display:grid;place-items:center;opacity:0;line-height:1;white-space:nowrap;${css}`;
+    capa.appendChild(d);
+    d.animate(pasos, { duration: ms / V, delay: espera / V, easing: "ease-out", fill: "backwards" });
+    return d;
+  };
+  const icono = (x, y, tam, txt, pasos, ms, espera) => pieza(x, y, tam, tam, `font-size:${tam * .8}px`, pasos, ms, espera, txt);
+  const anillo = (x, y, r, col, espera = 0) => pieza(x, y, r * 2, r * 2, `box-sizing:border-box;border:5px solid ${col};border-radius:50%;box-shadow:0 0 16px ${col},inset 0 0 16px ${col}`,
+    [{ opacity: 1, transform: "scale(.15)" }, { opacity: 0, transform: "scale(1.4)" }], 750, espera);
+  const centro = (x, y, anc = 1) => [ox + (x + anc / 2) * C, oy + (y + anc / 2) * C];
+  const rect = z => { const x = Math.max(0, z.x), y = Math.max(0, z.y), w = Math.min(COLUMNAS, z.x + z.w) - x, h = Math.min(FILAS, z.y + z.h) - y;
+    return [ox + (x + w / 2) * C, oy + (y + h / 2) * C, w * C, h * C]; };
+  return { capa, C, V, ancho: v.width, pieza, icono, anillo, centro, rect, fin: ms => { marcaAnim(Math.max(0, ms - 400) / V); setTimeout(() => capa.remove(), ms / V); } };
+}
+const rgT = (dx, dy, extra = "") => `translate(${dx}px,${dy}px) ${extra}`;
+function rgCartel(e, ic, titulo, frase, col, espera = 0) {
+  const usadas = new Set([...document.querySelectorAll(".rg-cartel")].map(x => +x.dataset.fila)); let fila = 0; while (usadas.has(fila)) fila++;   // nunca uno encima de otro
+  const w = Math.min(520, e.ancho - 16), d = e.pieza(e.ancho / 2, 40 + fila * 66, w, 58,
+    `box-sizing:border-box;background:#14161cee;border:2px solid ${col};border-radius:12px;box-shadow:0 0 18px ${col};color:#fff;display:flex;gap:10px;align-items:center;padding:6px 12px;white-space:normal;line-height:1.2`,
+    [{ opacity: 0, transform: "translateY(-30px) scale(.8)" }, { opacity: 1, transform: "none", offset: .12 }, { opacity: 1, offset: .85 }, { opacity: 0, transform: "translateY(-10px)" }], 2400, espera);
+  d.className = "rg-cartel"; d.dataset.fila = fila;
+  const a = document.createElement("span"); a.style.fontSize = "30px"; a.textContent = ic;
+  const t = document.createElement("span"); t.style.cssText = "font-size:12px;overflow:hidden;max-height:46px";
+  const b = document.createElement("b"); b.style.cssText = `display:block;font-size:15px;color:${col}`; b.textContent = titulo;
+  t.append(b, frase === titulo ? "" : frase); d.append(a, t);
+}
+function rgAnimarJefe(f, retraso = 0) {
+  if (rgSinMovimiento()) return;
+  const e = rgEscena(); if (!e) return;
+  const { C, pieza, icono, anillo, centro, rect } = e, col = f.col, r = retraso;
+  rgCartel(e, f.ic, f.n, f.frase, col, r);
+  const L = f.lider && centro(f.lider.x, f.lider.y, f.lider.anc);
+  if (L) { [0, 180].forEach(d => anillo(L[0], L[1], f.lider.anc * C * .9, col, r + d));
+    icono(L[0], L[1] - f.lider.anc * C * .6, C, f.ic, [{ opacity: 0, transform: "scale(.3)" }, { opacity: 1, transform: "scale(1.6)", offset: .4 }, { opacity: 0, transform: "scale(1.1) translateY(-14px)" }], 900, r); }
+  f.nuevasZonas.forEach(z => { const [x, y, w, h] = rect(z); if (w <= 0 || h <= 0) return;       // aviso: parpadeo de la zona
+    pieza(x, y, w, h, "background:#ff3b3066;border:3px solid #ff3b30;box-sizing:border-box;border-radius:8px;font-size:" + C * .9 + "px",
+      [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: .2, offset: .35 }, { opacity: 1, offset: .55 }, { opacity: .2, offset: .75 }, { opacity: 0 }], 1500, r + 200, "⚠️"); });
+  f.viejas.forEach(z => { const [x, y, w, h] = rect(z); if (w <= 0 || h <= 0) return;            // estallido
+    pieza(x, y, w, h, `background:radial-gradient(#fff,${col} 55%,#ff3b3000 100%);border-radius:10px`,
+      [{ opacity: 0, transform: "scale(.2)" }, { opacity: .95, transform: "scale(1)", offset: .3 }, { opacity: 0, transform: "scale(1.12)" }], 700, r + 250);
+    const n = Math.min(14, Math.max(3, Math.round(w * h / (C * C * 3))));
+    for (let i = 0; i < n; i++) icono(x - w / 2 + ((i * .618) % 1) * w, y - h / 2 + ((i * .387 + .2) % 1) * h, C * .8, "💥",
+      [{ opacity: 0, transform: "scale(.2)" }, { opacity: 1, transform: "scale(1.3)", offset: .4 }, { opacity: 0, transform: "scale(.9)" }], 600, r + 300 + (i % 5) * 60);
+  });
+  if (f.viejas.length) $("visor").animate([0, -8, 7, -5, 3, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 420 / e.V, delay: (r + 300) / e.V });
+  f.celdas.slice(0, 80).forEach(([k, ic], i) => { const [x, y] = centro(...k.split(",").map(Number));
+    icono(x, y, C, ic, [{ opacity: 0, transform: rgT(0, -C, "scale(.3)") }, { opacity: 1, transform: "scale(1.3)", offset: .4 }, { opacity: 0, transform: "scale(.9)" }], 800, r + 200 + (i % 8) * 60); });
+  if (f.marcado) { const [x, y] = centro(f.marcado.x, f.marcado.y, f.marcado.anc);
+    icono(x, y, C * 1.6, "🎯", [{ opacity: 0, transform: "scale(3) rotate(-90deg)" }, { opacity: 1, transform: "scale(1)", offset: .5 }, { opacity: 0, transform: "scale(.9)" }], 1100, r + 200); }
+  f.p.forEach((q, i) => {
+    const [x, y] = centro(q.x1, q.y1, q.anc), w = q.anc * C, d = r + 250 + (i % 8) * 90, esLider = f.lider && q.x1 === f.lider.x && q.y1 === f.lider.y;
+    if (q.nueva) { anillo(x, y, w, col, d);
+      return icono(x, y, C, "✨", [{ opacity: 0, transform: "scale(.2)" }, { opacity: 1, transform: "scale(1.8)", offset: .5 }, { opacity: 0, transform: "scale(1)" }], 800, d); }
+    if (q.movido) { const [x0, y0] = centro(q.x0, q.y0, q.anc);
+      for (let j = 0; j < 4; j++) pieza(x0, y0, w * .7, w * .7, `border-radius:50%;background:radial-gradient(${col},transparent 70%)`,
+        [{ opacity: 0, transform: rgT(0, 0) }, { opacity: .9 - j * .18, offset: .15 }, { opacity: 0, transform: rgT(x - x0, y - y0, "scale(.6)") }], 650, d + j * 70); }
+    if (q.dv < 0) {
+      if (L && !esLider) icono(L[0], L[1], C * .8, f.ic, [{ opacity: 1, transform: rgT(0, 0, "scale(.7)") }, { opacity: 1, transform: rgT((x - L[0]) / 2, (y - L[1]) / 2 - C, "scale(1.2) rotate(180deg)"), offset: .5 }, { opacity: 0, transform: rgT(x - L[0], y - L[1], "rotate(360deg)") }], 500, d);
+      icono(x, y, C * 1.2, "💥", [{ opacity: 0, transform: "scale(.3)" }, { opacity: 1, transform: "scale(1.3)", offset: .35 }, { opacity: 0, transform: "scale(1)" }], 550, d + 440);
+    }
+    if (q.dv > 0) for (let j = 0; j < 5; j++) icono(x + (j - 2) * w * .18, y + w * .3, C * .45, "💚",
+      [{ opacity: 0, transform: rgT(0, 0) }, { opacity: 1, offset: .3 }, { opacity: 0, transform: rgT(0, -w * (.8 + (j % 3) * .25)) }], 900, d + j * 80);
+    if (q.escudo) pieza(x, y, w * 1.35, w * 1.35, "border-radius:50%;border:4px solid #7fd8ff;box-sizing:border-box;background:#7fd8ff33;box-shadow:0 0 18px #7fd8ff;font-size:" + C * .6 + "px",
+      [{ opacity: 0, transform: "scale(1.8)" }, { opacity: 1, transform: "scale(1)", offset: .35 }, { opacity: 1, offset: .75 }, { opacity: 0, transform: "scale(1.1)" }], 1100, d, "🛡️");
+    if (q.cambia && !q.dv) { anillo(x, y, w * .8, col, d); anillo(x, y, w * .8, "#fff", d + 180); }
+    if (q.dv) Object.assign(icono(x, y - w * .35, C, q.dv > 0 ? `+${q.dv}` : `${q.dv}`,
+      [{ opacity: 0, transform: rgT(0, 0) }, { opacity: 1, transform: rgT(0, -C * .4), offset: .25 }, { opacity: 1, offset: .75 }, { opacity: 0, transform: rgT(0, -C) }], 1100, d + 500).style,
+      { color: q.dv > 0 ? "#7dff9b" : "#ff6b6b", fontWeight: "800", fontSize: `${C * .45}px`, textShadow: "0 0 4px #000,0 0 4px #000" });
+  });
+  e.fin(r + 2600);
+}
+// Cada ronda nueva la zona «se enciende»: cartel y destello sobre sus casillas (o sobre todo el campo si no tiene).
+function rgAnimarZona(retraso = 0) {
+  const g = estado.dpGame, z = rgTema(), a = RG_ANIM[z], m = RG_MEC[z];
+  if (!a || !m || rgSinMecanica(z, g) || rgSinMovimiento()) return;
+  const e = rgEscena(); if (!e) return;
+  const { C, pieza, icono, centro } = e, col = a[3];
+  rgCartel(e, a[2], m[5], "¡La zona se activa!", col, retraso);
+  let focos = [...rgFocos()];
+  if (!focos.length) focos = Array.from({ length: 24 }, (_, i) => `${(i * 7 + 2) % COLUMNAS},${(i * 5 + 1) % FILAS}`);
+  // Las casillas van en 5 franjas (un lienzo cada una) y como mucho 24 iconos sueltos: se ve igual y pesa mucho menos.
+  const celdas = focos.map(k => { const [cx, cy] = k.split(",").map(Number), [x, y] = centro(cx, cy); return { x, y, d: cx + cy }; });
+  const min = Math.min(...celdas.map(c => c.d)), tramo = (Math.max(...celdas.map(c => c.d)) - min + 1) / 5;
+  for (let i = 0; i < 5; i++) {
+    const l = celdas.filter(c => Math.min(4, Math.floor((c.d - min) / tramo)) === i); if (!l.length) continue;
+    const x0 = Math.min(...l.map(c => c.x)) - C / 2, y0 = Math.min(...l.map(c => c.y)) - C / 2,
+      w = Math.max(...l.map(c => c.x)) + C / 2 - x0, h = Math.max(...l.map(c => c.y)) + C / 2 - y0;
+    const lienzo = document.createElement("canvas"); lienzo.width = Math.ceil(w); lienzo.height = Math.ceil(h);
+    lienzo.style.cssText = `position:absolute;left:${x0}px;top:${y0}px;width:${w}px;height:${h}px;opacity:0;will-change:transform,opacity`;
+    const g = lienzo.getContext("2d"); g.fillStyle = col; g.globalAlpha = .5;
+    l.forEach(c => g.fillRect(c.x - x0 - C / 2 + 1, c.y - y0 - C / 2 + 1, C - 2, C - 2));
+    e.capa.appendChild(lienzo);
+    lienzo.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "scale(1)", offset: .4 }, { opacity: 0, transform: "scale(1.03)" }],
+      { duration: 800 / e.V, delay: (retraso + i * 130) / e.V });
+  }
+  const paso = Math.max(1, Math.ceil(celdas.length / 24));
+  celdas.filter((c, i) => i % paso === 0).forEach(c => icono(c.x, c.y, C * .7, a[2],
+    [{ opacity: 0, transform: rgT(0, 0) }, { opacity: 1, offset: .35 }, { opacity: 0, transform: rgT(0, -C * .8, "scale(1.4)") }], 900, retraso + (c.d - min) * 40));
+  e.fin(retraso + 2600);
+}
+let rgJefeVisto = null, rgRondaVista = null;               // lo que ya estaba al abrir la partida no se repite
+function rgAnimarJefePendientes() {
+  const g = estado.dpGame, activo = g && g.mode === "rogue" && !g.awaitingReward && !g.result;
+  const lista = estado.rgJefeFx || [], ultimo = lista.length ? lista[lista.length - 1].id : 0;
+  const clave = activo ? `${g.id}:${g.floor}:${estado.ronda || 1}` : null;
+  const nuevas = rgJefeVisto === null ? [] : lista.filter(f => f.id > rgJefeVisto);
+  const nuevaRonda = activo && clave !== rgRondaVista;
+  rgJefeVisto = Math.max(rgJefeVisto || 0, ultimo);
+  if (nuevaRonda) rgRondaVista = clave;
+  if (!activo || (!nuevas.length && !nuevaRonda)) return;
+  // Si hay una ventana abierta (presentación del jefe, menús), se espera a que se cierre para que se vea.
+  const mostrar = () => {
+    if (document.querySelector("dialog:modal, .dp-dialog[open]")) return setTimeout(mostrar, 300);
+    if (nuevaRonda && clave === rgRondaVista) rgAnimarZona();
+    nuevas.forEach((f, i) => rgAnimarJefe(f, (nuevaRonda ? 700 : 0) + i * 900));
+  };
+  requestAnimationFrame(mostrar);
+}
+const rgDibujarSinJefe = dibujar;
+dibujar = function () { const r = rgDibujarSinJefe.apply(this, arguments); rgAnimarJefePendientes(); return r; };
+// #endregion
 function dpRogueStartWave(game) {
   const floor = game.floor + 1, members = dpRogueMembers(game);
   if (game.premioExtra) {
