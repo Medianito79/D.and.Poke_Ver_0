@@ -16934,7 +16934,7 @@ function resolverDanoFijo(att, m, objetivos, E) {
 function dpRogueDineroAtaque(att, t, m, dano) {
   const game = estado.dpGame;
   if (!game || game.mode !== "rogue" || att.dpCpu || !t.dpCpu || !(dano > 0) || !["Día de pago", "Fiebre dorada"].includes(m.n)) return;
-  const n = Math.max(1, Math.round(dano * 0.1 * (dpRogueTiene("moneda") ? 1.5 : 1)));
+  const n = Math.max(1, Math.round(dano * 0.1 * (dpRogueTiene("moneda") ? 1.35 : 1)));
   game.monedas = (game.monedas || 0) + n;
   log(`🪙 <b>${esc(m.n)}</b>: ${esc(att.nombre)} consigue ${n} monedas.`, true);
   dpRogueContador();
@@ -17055,8 +17055,9 @@ function resolverBase(att, m, objetivos, nota) {
     const fo = objMult(att, m, t, mt), fh = habMult(att, m, t, mt), fm = E.mult ? E.mult(att, m, t) : null, fc0 = factorCampo(m), fcl = factorClima(m, t), fc = { f: fc0.f * fcl.f, txt: [fc0.txt, fcl.txt].filter(Boolean).join(" × ") }, fv = !crit && vigente(t, "velo") ? 2 / 3 : 1, fr = tiene(att, "refuerzo") ? 1 + 0.5 * Math.min(3, att.est.refuerzo.cargas || 1) : 1;
     const rompeProteccion = habAct(att) === "turbotaladro" && esContacto(att, m) && t.est && t.est.protegido ? 0.25 : 1;
     const spread = pokemonModo() && objetivos.filter(o => o.id !== att.id && o.vida > 0 && !mismoBando(o, att)).length > 1 ? 0.75 : 1;
-    const fe = (fm ? fm.f : 1) * fc.f * (cargaOn ? 2 : 1) * fv * fr * fo.f * fh.f * rompeProteccion * spread;
-    const ftxt = [fm && `${+fm.f.toFixed(2)} (${fm.why})`, fc.txt, cargaOn && "2 (Carga)", fv < 1 && "0.67 (Velo aurora: −1/3 de daño)", fr > 1 && `${fr} (Refuerzo)`, ...fo.txt, ...fh.txt].filter(Boolean).map(x => " × " + x).join("");
+    const rr = dpRogueRelDano(att, t, mt, crit);
+    const fe = rr * (fm ? fm.f : 1) * fc.f * (cargaOn ? 2 : 1) * fv * fr * fo.f * fh.f * rompeProteccion * spread;
+    const ftxt = [fm && `${+fm.f.toFixed(2)} (${fm.why})`, fc.txt, cargaOn && "2 (Carga)", fv < 1 && "0.67 (Velo aurora: −1/3 de daño)", fr > 1 && `${fr} (Refuerzo)`, rr !== 1 && `${+rr.toFixed(2)} (reliquias)`, ...fo.txt, ...fh.txt].filter(Boolean).map(x => " × " + x).join("");
     const bruto = Math.floor(baseT * mt * mc * fe), antes = t.vida;
     const pantalla = !crit && (m.c === "FIS" ? reflejoActivo(t) : m.c === "ESP" ? pantallaLuzActiva(t) : false) ? 0.75 : 1;
     const pantallaNombre = m.c === "FIS" ? "Reflejo" : "Pantalla de luz";
@@ -17080,6 +17081,7 @@ function resolverBase(att, m, objetivos, nota) {
       pantalla < 1 ? `${pantallaNombre} reduce un 25%` : ""]), true);
     perdido += Math.max(0, antes - despues);
     dpRogueDineroAtaque(att, t, m, antes - despues);
+    dpRogueRelGolpe(att, t, antes, despues);
     if (dano > 0) t.golpeU = { dano, de: att.id, c: m.c, el: m.el };            // último ataque recibido (Represión metal)
     if (dano > 0) t.golpesRec = (t.golpesRec || 0) + 1;                  // golpes recibidos (Puño furia)
     if (dano > 0) t.golpeRonda = estado.ronda || 1;                      // ronda en la que recibió el último golpe (Alud)
@@ -17227,6 +17229,7 @@ function aplicarDano(id, n, silencio, forzarDebilitamiento = false, origenId = n
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && espT(t, "aguante") && (t.spAguante || 0) < 3) { t.spAguante = (t.spAguante || 0) + 1; t.vida = 1; log(`✨ ${esc(t.nombre)} usa Resistencia legendaria (${t.spAguante}/3).`, true); }
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 1 && (conHab(t, "robot") || habAct(t) === "robustez") && !t.habUsada) { t.habUsada = true; t.vida = 1; log(`🔰 ${esc(t.nombre)} (${esc(habAct(t) === "robustez" ? habNombre(t) : "Robot")}) sobrevive con 1 de vida.`, true); }
   if (!forzarDebilitamiento && t.vida === 0 && n > 0 && !t.regresionUsada && t.eco && CRIT[t.ci] && CRIT[t.ci].n === "Xiara") { t.regresionUsada = true; relojAtras(); t.vida = Math.max(1, t.eco[0].vida); log(`⏪ ${esc(t.nombre)} usa <b>Regresión</b>: rebobina y vuelve a tener ${t.vida} PS.`, true); volverAlVestigio(t); }
+  if (!forzarDebilitamiento && t.vida === 0 && n > 0 && antes > 0 && dpRogueMio(t) && dpRogueTiene("talisman") && t.relVivo !== estado.dpGame.floor) { t.relVivo = estado.dpGame.floor; t.vida = 1; log(`🧿 ${esc(t.nombre)} aguanta con 1 PS gracias al talismán.`, true); }
   if (t.vida === 0 && n > 0 && t.rgVidas > 0) dpRogueNuevaFase(t);
   if (t.vida === 0 && n > 0 && t.rgTesoro && estado.dpGame) { estado.dpGame.monedas = (estado.dpGame.monedas || 0) + 2 * t.rgTesoro; log(`🪙 Recuperas ${2 * t.rgTesoro} monedas.`, true); delete t.rgTesoro; }
   if (t.vida === 0 && n > 0 && t.rgIlusion) { delete t.rgIlusion; log("🎭 ¡Era una ilusión!", true); estado.tokens.filter(o => o.dpGameId === t.dpGameId && !o.dpCpu && o.vida > 0 && dpRogueDist(t, o) <= 1).forEach(o => perderVida(o, Math.ceil(o.vidaMax * 0.15), "la ilusión")); }
@@ -20371,17 +20374,17 @@ function animarToken(el, t) {                           // el tablero se redibuj
 const cantTokens = new Map();                              // cantidad de daño/curación de cada criatura del tablero (por defecto 5)
 const cantTk = id => cantTokens.get(id) ?? 5;
 const DP_ROGUE_RELIQUIAS = {                              // botín de los jefes: duran toda la aventura
-  moneda: { n: "🪙 Amuleto moneda", d: "Ganas un 50% más de monedas." },
+  moneda: { n: "🪙 Amuleto moneda", d: "Ganas un 35% más de monedas." },
   venda: { n: "🩹 Venda eterna", d: "Entre combates recuperas un 20% más de PS." },
-  pesas: { n: "🏋️ Pesas doradas", d: "Ganas el doble de EV al subir de nivel." },
-  cupon: { n: "🎟️ Cupón", d: "La tienda cuesta un 30% menos." },
-  fenix: { n: "🪶 Pluma fénix", d: "Los debilitados vuelven en el siguiente combate con algo de PS." },
+  pesas: { n: "🏋️ Pesas doradas", d: "Ganas el triple de EV al subir de nivel." },
+  cupon: { n: "🎟️ Cupón", d: "La tienda cuesta un 25% menos." },
+  fenix: { n: "🪶 Pluma fénix", d: "Los debilitados vuelven en el siguiente combate con un 15% de PS." },
   escudo: { n: "🛡️ Escudo guardián", d: "Tus Pokémon iniciales de cada combate llevan un escudo." },
-  huevo: { n: "🥚 Huevo suerte", d: "Ganas un 20% más de experiencia." },
-  hucha: { n: "🐷 Hucha", d: "Cada victoria da un 10% de interés de tus monedas (máx. 100)." },
+  huevo: { n: "🥚 Huevo suerte", d: "Ganas un 25% más de experiencia." },
+  hucha: { n: "🐷 Hucha", d: "Cada victoria da un 10% de interés de tus monedas (máx. 75)." },
   botiquin: { n: "⛑️ Botiquín", d: "Al ganar, un debilitado se levanta con el 25% de sus PS." },
   dado: { n: "🎲 Dado trucado", d: "Un cambio de recompensas gratis en cada nivel." },
-  lazo: { n: "🧬 Lazo destino", d: "Cada victoria da a tu equipo 1 IV en PS, Velocidad y su mejor ataque." }
+  lazo: { n: "🧬 Lazo destino", d: "Cada victoria da a tu equipo 2 IV en PS, Velocidad y su mejor ataque." }
 };
 const DP_ROGUE_MUTADORES = {                               // condiciones al azar en niveles sin jefe
   oro: { n: "💰 Fiebre del oro", d: "Rivales con +1 nivel. Monedas x2.", nivel: 1, paga: 2 },
@@ -20390,7 +20393,7 @@ const DP_ROGUE_MUTADORES = {                               // condiciones al aza
   sorpresa: { n: "😴 Desprevenidos", d: "Los rivales iniciales empiezan con el 75% de sus PS.", vida: 0.75, paga: 1 }
 };
 const dpRogueTiene = id => !!(estado.dpGame && (estado.dpGame.reliquias || []).includes(id));
-const dpRoguePrecio = a => Math.round(a.precio * (dpRogueTiene("cupon") ? 0.7 : 1));
+const dpRoguePrecio = a => Math.round(a.precio * (dpRogueTiene("cupon") ? 0.75 : 1));
 function dpRogueRecord(piso = 0) {                         // nivel más alto alcanzado
   let r = 0;
   try { r = Number(localStorage.getItem("tableroCosoRogueRecord")) || 0; if (piso > r) localStorage.setItem("tableroCosoRogueRecord", r = piso); } catch (e) {}
@@ -20410,7 +20413,7 @@ function dpRogueContador() {
   if (!el) { el = document.createElement("div"); el.id = "rgHud"; el.setAttribute("role", "status"); document.body.appendChild(el); }
   dpRogueColocar(el);
   const zona = g.zona ? ` · ${MAPA_TEMAS[g.zona.tema].nombre} ${(g.floor - 1) % 3 + 1}/3` : "";
-  const reliquias = (g.reliquias || []).map(k => DP_ROGUE_RELIQUIAS[k].n.split(" ")[0]).join("");
+  const reliquias = (g.reliquias || []).map(k => DP_ROGUE_RELIQUIAS[k].n.split(" ")[0]).slice(-8).join("") + ((g.reliquias || []).length > 8 ? ` +${g.reliquias.length - 8}` : "");
   const datos = [`💰 ${g.monedas || 0}`, `🏆 ${dpRogueRecord(g.floor)}`, g.racha ? `🔥 ${g.racha}` : "", `🏺 ${reliquias || "0"}`,
     DP_ROGUE_MUTADORES[g.mutador] ? DP_ROGUE_MUTADORES[g.mutador].n : "", dpRogueInfoBatalla(g)?.nombre || ""].filter(Boolean);
   const nombreMapa = g.mapaNombre ? ` · 📐 ${g.mapaNombre}` : "";
@@ -29705,7 +29708,7 @@ function dpRogueNivelSiguiente(f) { return Math.max(Number(f.nivel) || 5, Math.m
 function dpRogueDarXp(game) {                             // todo el equipo (también debilitados y reservas) gana la misma experiencia
   const equipo = dpRogueMembers(game), lineas = [];
   const nvMedio = Math.round(equipo.reduce((n, m) => n + (Number(m.f.nivel) || 5), 0) / (equipo.length || 1));
-  const xp = Math.round(((nvMedio + 1) ** 3 - nvMedio ** 3) * (dpRogueTiene("huevo") ? 1.2 : 1) * (1 + 0.05 * dpRogueGen("xp")) * (1 + 0.02 * dpRoguePermGen("xp")));
+  const xp = Math.round(((nvMedio + 1) ** 3 - nvMedio ** 3) * (dpRogueTiene("huevo") ? 1.25 : 1) * (dpRogueTiene("enciclopedia") ? 1.15 : 1) * (1 + 0.05 * dpRogueGen("xp")) * (1 + 0.02 * dpRoguePermGen("xp")));
   const esperado = 5 + Math.max(1, Number(game.floor) || 1);   // nivel previsto al ganar este piso
   equipo.forEach(m => {
     const f = m.f, nv = Number(f.nivel) || 5;
@@ -29763,7 +29766,7 @@ function dpRoguePrepareCombat(game) {
     }
     const evolution = dpRogueEvolveMember(game, member, target, next, elegidas[clave]);
     target.f.nivel = next; target.f.rogueLv = next;
-    if (!target.f.rogueNuevo) dpRogueEntrenar(target, (next - nivel) * (dpRogueTiene("pesas") ? 2 : 1));   // el recién llegado aún no gana EV
+    if (!target.f.rogueNuevo) dpRogueEntrenar(target, (next - nivel) * (dpRogueTiene("pesas") ? 3 : 1));   // el recién llegado aún no gana EV
     delete target.f.rogueNuevo;
     const mv = dpRogueHuecos(target.f), aprendidos = [];
     dpRogueNuevosPorNivel(target.ci, antes, next, !!evolution, target.f).forEach(n => {
@@ -29773,7 +29776,7 @@ function dpRoguePrepareCombat(game) {
       aprendidos.push(mv[i] ? `${n} (olvida ${mv[i]})` : n); mv[i] = n;
     });
     target.f.mv = mv;
-    dpRogueRefreshMemberStats(member.kind, target, member.maxHp, member.hp > 0 || !dpRogueTiene("fenix") ? member.hp : Math.ceil(member.maxHp / 4), dpRogueModo("sinCura") ? 0 : (dpRogueTiene("venda") ? 0.5 : 0.3) + 0.05 * dpRogueGen("cura"));
+    dpRogueRefreshMemberStats(member.kind, target, member.maxHp, member.hp > 0 || !dpRogueTiene("fenix") ? member.hp : Math.ceil(member.maxHp * 0.15), dpRogueModo("sinCura") ? 0 : (dpRogueTiene("venda") ? 0.5 : 0.3) + 0.05 * dpRogueGen("cura") + (dpRogueTiene("cantimplora") ? 0.1 : 0));
     if (member.kind === "token") { target.noActua = false; ajustarSitio(target); }
     if (evolution) log(`✨ ${esc(evolution.from)} evoluciona a <b>${esc(evolution.to)}</b>.`, true);
     const max = member.kind === "token" ? target.vidaMax : vidaCaja(target).max;
@@ -30377,20 +30380,111 @@ const DP_ROGUE_EVENTOS = {
 Object.assign(DP_ROGUE_RELIQUIAS, {
   hoguera: { n: "🔥 Hoguera portátil", d: "Al empezar cada combate tu equipo recupera un 10% de PS." },
   trampa: { n: "🪤 Cepo", d: "Los rivales (salvo jefes) empiezan con un 10% menos de PS." },
-  cofrecito: { n: "💎 Gema brillante", d: "Cada victoria da 40 monedas extra." },
-  estandarte: { n: "🚩 Estandarte de guerra", d: "+8% Ataque y Ataque especial a tu equipo." },
-  coraza: { n: "🐢 Coraza antigua", d: "+8% Defensa y Defensa especial a tu equipo." },
+  cofrecito: { n: "💎 Gema brillante", d: "Cada victoria da 20 monedas extra, más 3 por nivel." },
+  estandarte: { n: "🚩 Estandarte de guerra", d: "+10% Ataque y Ataque especial a tu equipo." },
+  coraza: { n: "🐢 Coraza antigua", d: "+10% Defensa y Defensa especial a tu equipo." },
   botas: { n: "👟 Botas aladas", d: "+10% Velocidad a tu equipo." },
   corazon: { n: "💗 Corazón de roble", d: "+10% PS máximos a tu equipo." },
   trebol: { n: "🍀 Trébol de cuatro hojas", d: "Las recompensas ofrecen una carta más." },
   vip: { n: "🪪 Tarjeta VIP", d: "Cambiar recompensas y renovar la tienda cuesta la mitad." },
-  cristal: { n: "🔺 Cañón de cristal", d: "+18% Ataque y Ataque especial, -10% Defensa y Defensa especial." },
+  cristal: { n: "🔺 Cañón de cristal", d: "+20% Ataque y Ataque especial, -10% Defensa y Defensa especial." },
   tortuga: { n: "🐚 Caparazón pesado", d: "+18% Defensa y Defensa especial, -10% Velocidad." },
-  medalla: { n: "🎖️ Medalla de cazador", d: "Vencer a un jefe o mini-jefe da el doble de monedas." },
+  medalla: { n: "🎖️ Medalla de cazador", d: "Vencer a un jefe o mini-jefe da 2,5 veces las monedas." },
   iman: { n: "🧲 Imán de botín", d: "Cada victoria deja un consumible más." },
   llave: { n: "🗝️ Llave del mercader", d: "La tienda rebaja dos ofertas en vez de una." },
   cuaderno: { n: "📓 Diario de rachas", d: "El premio por racha sin bajas es el doble." }
 });
+// [icono nombre, descripción, [[estadísticas, cambio]], condición]  (0 PS, 1 Atq, 2 Def, 3 AtqE, 4 DefE, 5 Vel)
+const DP_ROGUE_REL_STATS = {
+  guantes: ["🥊 Guantes de combate", "+14% Ataque.", [[[1], 0.14]]],
+  gafas: ["👓 Gafas de sabio", "+14% Ataque especial.", [[[3], 0.14]]],
+  yelmo: ["🪖 Yelmo de hierro", "+15% Defensa.", [[[2], 0.15]]],
+  capa: ["🧥 Capa mística", "+15% Defensa especial.", [[[4], 0.15]]],
+  equilibrio: ["☯️ Talismán del equilibrio", "+5% a todo salvo PS.", [[[1, 2, 3, 4, 5], 0.05]]],
+  gigante: ["🦣 Sangre de gigante", "+20% PS, -12% Velocidad.", [[[0], 0.2], [[5], -0.12]]],
+  pluma: ["🎐 Pluma ligera", "+20% Velocidad, -8% PS.", [[[5], 0.2], [[0], -0.08]]],
+  berserker: ["🪓 Hacha berserker", "+15% Ataque, Ataque esp. y Velocidad, -12% PS.", [[[1, 3, 5], 0.15], [[0], -0.12]]],
+  lobo: ["🐺 Colmillo solitario", "Con 3 Pokémon o menos: +15% a todo.", [[[0, 1, 2, 3, 4, 5], 0.15]], g => dpRogueMembers(g).length <= 3],
+  manada: ["🐾 Estandarte de manada", "Con 6 Pokémon o más: +7% a todo.", [[[0, 1, 2, 3, 4, 5], 0.07]], g => dpRogueMembers(g).length >= 6],
+  aprendiz: ["🌱 Brote del novato", "Hasta el nivel 10: +15% ataques y defensas.", [[[1, 2, 3, 4], 0.15]], g => g.floor <= 10],
+  veterano: ["🏵️ Galón de veterano", "Desde el nivel 21: +10% ataques y defensas.", [[[1, 2, 3, 4], 0.1]], g => g.floor > 20]
+};
+Object.entries(DP_ROGUE_REL_STATS).forEach(([k, [n, d]]) => { DP_ROGUE_RELIQUIAS[k] = { n, d }; });
+[["Normal","⚪"],["Fuego","🌋"],["Agua","💧"],["Planta","🌿"],["Electrico","⚡"],["Hielo","❄️"],["Lucha","🥋"],["Veneno","☠️"],["Tierra","⛰️"],["Volador","🪽"],["Psiquico","🔮"],["Bicho","🐛"],["Roca","🪨"],["Fantasma","👻"],["Dragon","🐉"],["Siniestro","🌑"],["Acero","⚙️"],["Hada","🧚"]]
+  .forEach(([t, ic]) => { DP_ROGUE_RELIQUIAS["tipo" + t] = { n: `${ic} Emblema ${t}`, d: `Tus Pokémon de tipo ${t}: +15% Ataque, Ataque esp. y PS.`, tipo: t }; });
+Object.assign(DP_ROGUE_RELIQUIAS, {
+  coleccion: { n: "🗿 Ídolo coleccionista", d: "+1% Ataque y Ataque esp. por cada reliquia (máx. 15%)." },
+  avaro: { n: "👑 Corona del avaro", d: "+1% Ataque y Ataque esp. por cada 100 monedas (máx. 15%)." },
+  peaje: { n: "🪧 Peaje", d: "Monedas extra que crecen hasta el jefe de cada 10 niveles." },
+  banquero: { n: "🏦 Sello del banquero", d: "+15% monedas por victoria." },
+  apuesta: { n: "🃏 Moneda de dos caras", d: "Cada victoria paga el doble o la mitad, al azar." },
+  enciclopedia: { n: "📚 Enciclopedia", d: "+15% experiencia." },
+  cantimplora: { n: "🫗 Cantimplora", d: "Entre combates recuperas un 10% más de PS." },
+  corona: { n: "⚔️ Lanza matagigantes", d: "Jefes y mini-jefes empiezan con un 10% menos de PS." },
+  manantial: { n: "⛲ Agua de manantial", d: "Contra jefes y mini-jefes: curas un 25% al empezar." },
+  tambor: { n: "🥁 Tambor de guerra", d: "Contra jefes y mini-jefes: escudo del 20%." },
+  amanecer: { n: "🌅 Amuleto del alba", d: "En los niveles 1, 6, 11, 16... curas un 30% al empezar." },
+  burbuja: { n: "🫧 Burbuja", d: "Empiezas cada combate con un escudo del 8%." },
+  alambique: { n: "⚗️ Alambique", d: "Cada victoria da una Superpoción.", sinObj: true },
+  canana: { n: "🎯 Canana", d: "Cada victoria da una Ball.", sinObj: true },
+  herbolario: { n: "🌼 Bolsa de herbolario", d: "Cada victoria da una Cura total.", sinObj: true },
+  arsenal: { n: "🧨 Arsenal", d: "Cada victoria da un objeto X al azar.", sinObj: true }
+});
+function dpRogueStatsReliquias(game, x, mul) {
+  const sube = (stats, v) => stats.forEach(i => { mul[i] *= 1 + v; });
+  Object.entries(DP_ROGUE_REL_STATS).forEach(([k, [, , cambios, si]]) => { if (dpRogueTiene(k) && (!si || si(game))) cambios.forEach(c => sube(...c)); });
+  CRIT[x.ci].t.forEach(t => { if (dpRogueTiene("tipo" + t)) sube([0, 1, 3], 0.15); });
+  if (dpRogueTiene("coleccion")) sube([1, 3], Math.min(0.15, 0.01 * game.reliquias.length));
+  if (dpRogueTiene("avaro")) sube([1, 3], Math.min(0.15, Math.floor((game.monedas || 0) / 100) / 100));
+}
+const dpRogueEsJefe = g => !!(g.batalla && (g.batalla.jefe || g.batalla.mini));
+const dpRogueCuraInicio = g => (dpRogueTiene("hoguera") ? 0.1 : 0) + (dpRogueTiene("manantial") && dpRogueEsJefe(g) ? 0.25 : 0) + (dpRogueTiene("amanecer") && g.floor % 5 === 1 ? 0.3 : 0);
+const dpRogueEscudoInicio = g => (dpRogueTiene("escudo") ? 0.15 : 0) + (dpRogueTiene("burbuja") ? 0.08 : 0) + (dpRogueTiene("tambor") && dpRogueEsJefe(g) ? 0.2 : 0) + 0.05 * dpRogueGen("esc");
+const dpRogueOroMul = g => (dpRogueTiene("banquero") ? 1.15 : 1) * (dpRogueTiene("apuesta") ? (Math.random() < 0.5 ? 2 : 0.5) : 1);
+// Reliquias de combate: [icono nombre, descripción, multiplicador, condición(atacante, objetivo, eficacia, crítico, ronda)]
+const DP_ROGUE_REL_ATQ = {
+  lente: ["🔍 Lente certera", "Tus golpes críticos hacen un 25% más.", 1.25, (a, t, e, c) => c],
+  lupa: ["🎯 Punto débil", "+15% daño superefectivo.", 1.15, (a, t, e) => e > 1],
+  prisma: ["🌈 Prisma", "+30% daño en golpes poco eficaces.", 1.3, (a, t, e) => e < 1],
+  emboscada: ["🥷 Emboscada", "+20% daño a rivales con todos sus PS.", 1.2, (a, t) => t.vida >= t.vidaMax],
+  guadana: ["🌾 Guadaña", "+25% daño a rivales por debajo del 30% de PS.", 1.25, (a, t) => t.vida < t.vidaMax * 0.3],
+  rabia: ["💢 Última rabia", "Con menos del 35% de PS haces +30% de daño.", 1.3, a => a.vida < a.vidaMax * 0.35],
+  orgullo: ["🦚 Orgullo", "Con todos los PS haces +10% de daño.", 1.1, a => a.vida >= a.vidaMax],
+  cazajefes: ["🏹 Arco cazajefes", "+12% daño a jefes.", 1.12, (a, t) => t.jefe],
+  relampago: ["🌩️ Primer relámpago", "+25% daño en la primera ronda.", 1.25, (a, t, e, c, r) => r === 1],
+  reloj: ["⏳ Reloj de arena", "+20% daño desde la ronda 4.", 1.2, (a, t, e, c, r) => r >= 4]
+};
+const DP_ROGUE_REL_DEF = {                                 // se miran sobre tu Pokémon cuando lo golpean
+  escamas: ["🐊 Escamas duras", "Recibes un 15% menos de daño superefectivo.", 0.85, (a, t, e) => e > 1],
+  manto: ["🦺 Chaleco acolchado", "Los críticos rivales hacen un 30% menos.", 0.7, (a, t, e, c) => c],
+  ancla: ["⚓ Ancla", "Con menos del 35% de PS recibes un 25% menos.", 0.75, (a, t) => t.vida < t.vidaMax * 0.35],
+  muralla: ["🧱 Muralla", "En la primera ronda recibes un 20% menos.", 0.8, (a, t, e, c, r) => r === 1],
+  baluarte: ["🏰 Baluarte", "Los jefes te hacen un 10% menos.", 0.9, a => a.jefe]
+};
+Object.entries({ ...DP_ROGUE_REL_ATQ, ...DP_ROGUE_REL_DEF }).forEach(([k, [n, d]]) => { DP_ROGUE_RELIQUIAS[k] = { n, d }; });
+Object.assign(DP_ROGUE_RELIQUIAS, {
+  sanguijuela: { n: "🦇 Colmillo vampiro", d: "Recuperas el 10% del daño que haces." },
+  caliz: { n: "🏆 Cáliz de victoria", d: "Al debilitar a un rival recuperas un 15% de PS." },
+  recompensa: { n: "💰 Cartel de recompensa", d: "+6 monedas por cada rival que debilitas." },
+  erizo: { n: "🦔 Púas de erizo", d: "Quien te golpea sufre el 10% del daño que te hace (no debilita)." },
+  talisman: { n: "🧿 Talismán de vida", d: "Una vez por nivel, cada Pokémon tuyo aguanta un golpe mortal con 1 PS." }
+});
+const dpRogueMio = c => !!(estado.dpGame && !c.dpCpu && c.dpGameId === estado.dpGame.id);
+function dpRogueRelDano(att, t, efic, crit) {
+  const lista = dpRogueMio(att) && t.dpCpu ? DP_ROGUE_REL_ATQ : dpRogueMio(t) && att.dpCpu ? DP_ROGUE_REL_DEF : null;
+  if (!lista) return 1;
+  return Object.entries(lista).reduce((f, [k, [, , v, si]]) => dpRogueTiene(k) && si(att, t, efic, crit, estado.ronda || 1) ? f * v : f, 1);
+}
+function dpRogueRelGolpe(att, t, antes, despues) {
+  const dano = antes - despues;
+  if (!(dano > 0)) return;
+  const cura = n => { if (att.vida > 0) att.vida = Math.min(att.vidaMax, att.vida + Math.ceil(n)); };
+  if (dpRogueMio(att) && t.dpCpu) {
+    if (dpRogueTiene("sanguijuela")) cura(dano * 0.1);
+    if (despues === 0 && dpRogueTiene("caliz")) cura(att.vidaMax * 0.15);
+    if (despues === 0 && dpRogueTiene("recompensa")) { estado.dpGame.monedas = (estado.dpGame.monedas || 0) + 6; dpRogueContador(); }
+  } else if (dpRogueMio(t) && att.dpCpu && att.vida > 0 && dpRogueTiene("erizo")) att.vida = Math.max(1, att.vida - Math.ceil(dano * 0.1));
+}
 Object.assign(DP_ROGUE_MUTADORES, {
   espejo: { n: "🪞 Combate espejo", d: "Os enfrentáis a copias de vuestro equipo. Monedas x1,5.", espejo: true, paga: 1.5, min: 4 },
   enjambre: { n: "🐝 Enjambre", d: "Una sola especie, más numerosa y algo más débil. Monedas x1,5.", enjambre: true, paga: 1.5, min: 3 },
@@ -30563,7 +30657,9 @@ function dpRogueEventosPosibles(piso, previo) {
   });
 })();
 function dpRogueReliquiasLibres(game) {                  // en Nuzlocke no salen las que levantan debilitados
-  return Object.keys(DP_ROGUE_RELIQUIAS).filter(k => !(game.reliquias || []).includes(k) && !(dpRogueModo("nuzlocke", game) && (k === "botiquin" || k === "fenix")));
+  return Object.keys(DP_ROGUE_RELIQUIAS).filter(k => !(game.reliquias || []).includes(k) && !(dpRogueModo("nuzlocke", game) && (k === "botiquin" || k === "fenix"))
+    && !(DP_ROGUE_RELIQUIAS[k].tipo && !dpRogueMembers(game).some(m => CRIT[m.ci].t.includes(DP_ROGUE_RELIQUIAS[k].tipo)))
+    && !(DP_ROGUE_RELIQUIAS[k].sinObj && dpRogueModo("sinObjetos", game)));
 }
 function dpRogueDarReliquia(game) {
   const libres = dpRogueReliquiasLibres(game);
@@ -30960,10 +31056,11 @@ function dpRogueAplicarMejoras(game) {                    // mejoras de la avent
     Object.entries(DP_ROGUE_PERM_GEN).forEach(([k, def]) => (def.i || []).forEach(i => { mul[i] *= 1 + 0.03 * (suya && suya.gen[k] || 0); }));
     Object.entries(DP_ROGUE_PERM_MON).forEach(([k, def]) => (def.i || []).forEach(i => { mul[i] *= 1 + 0.04 * (perm[k] || 0); }));
     const maxAntes = enTablero ? x.vidaMax : estadisticas(x.f).vidaMax, ps = enTablero ? x.vida : vidaCaja(x).actual;
-    [["estandarte", [1, 3], 0.08], ["coraza", [2, 4], 0.08], ["botas", [5], 0.1], ["corazon", [0], 0.1],
-      ["cristal", [1, 3], 0.18], ["cristal", [2, 4], -0.1], ["tortuga", [2, 4], 0.18], ["tortuga", [5], -0.1]].forEach(([r, stats, v]) => {
+    [["estandarte", [1, 3], 0.1], ["coraza", [2, 4], 0.1], ["botas", [5], 0.1], ["corazon", [0], 0.1],
+      ["cristal", [1, 3], 0.2], ["cristal", [2, 4], -0.1], ["tortuga", [2, 4], 0.18], ["tortuga", [5], -0.1]].forEach(([r, stats, v]) => {
       if (dpRogueTiene(r)) stats.forEach(i => { mul[i] *= 1 + v; });
     });
+    dpRogueStatsReliquias(game, x, mul);
     x.f.rgMul = mul;
     if (perm.iv && !x.f.rgIv && !dpRogueCoopNueva) {   // en cooperativo, cuando ya tienen dueño                              // los IV se suman una sola vez
       x.f.iv = x.f.iv.map(v => Math.min(31, (Number(v) || 0) + 5 * perm.iv));
@@ -30983,7 +31080,7 @@ function dpRogueSurtidoTienda(game) {                      // ofertas al azar; c
   const equipo = dpRogueMembers(game), sacar = (lista, n) => { const l = lista.slice(), r = []; while (l.length && r.length < n) r.push(l.splice(dpRand(l.length), 1)[0]); return r; };
   const servicios = ["centro", "revive", "caramelo", "menta"].filter(id => id === "revive" ? equipo.some(m => m.hp <= 0) : id === "centro" ? equipo.some(m => m.hp < m.maxHp) : true);
   const largas = Object.keys(DP_ROGUE_MEJORAS_GEN).filter(k => dpRogueGen(k) < 5).map(k => "gen:" + k);
-  if ((game.reliquias || []).length < Object.keys(DP_ROGUE_RELIQUIAS).length) largas.push("reliquia");
+  if (dpRogueReliquiasLibres(game).length > 0) largas.push("reliquia");
   const tipos = equipo.flatMap(m => CRIT[m.ci].t).map(t => DP_ROGUE_OBJETOS_TIPO[t]).filter(Boolean);
   const todas = [...sacar([...new Set([...DP_ROGUE_OBJETOS, ...DP_ROGUE_OBJETOS_RAROS, ...tipos])], 4).map(o => "obj:" + o), ...sacar(servicios, 2),
     ...sacar(Object.keys(DP_ROGUE_EXTRA).filter(k => dpRogueExtraVale(k, game, equipo)), 3).map(k => "x:" + k),
@@ -31025,7 +31122,7 @@ function dpRogueTienda(game) {                             // escaparate de DP_R
   const cat = s.ofertas.map(dpRogueOferta), precio = a => dpRoguePrecio({ precio: Math.max(110, a.p * 1.8) * (a.id === s.rebaja || a.id === s.rebaja2 ? 0.7 : 1) }), oro = () => game.monedas || 0;
   const sirve = a => !s.vendidas.includes(a.id) && (a.extra ? dpRogueExtraVale(a.extra, game, equipo) : a.rel ? !(game.reliquias || []).includes(a.rel) : a.id.startsWith("evo:") ? !!a.evo : a.gen ? dpRogueGen(a.gen) < 5 : a.id === "revive" ? !!caido : a.id === "centro" ? equipo.some(m => m.hp < m.maxHp)
     : a.uso && a.uso.endsWith(" Ball") ? true
-    : a.id === "reliquia" ? (game.reliquias || []).length < Object.keys(DP_ROGUE_RELIQUIAS).length : true);
+    : a.id === "reliquia" ? dpRogueReliquiasLibres(game).length > 0 : true);
   const quedan = Math.max(0, 3 - s.cambios), renovar = dpRoguePrecio({ precio: ([150, 275, 450][s.cambios] || 450) * (dpRogueTiene("vip") ? 0.5 : 1) });
   const sec = $("dpBody").firstElementChild;
   sec.insertAdjacentHTML("beforeend", `<div class="rg-tienda rg-mercado"><p><b>💰 ${oro()}</b><span>Los objetos equipados no se gastan.</span><button type="button" class="rg-renovar" data-renovar${!quedan || oro() < renovar ? " disabled" : ""}>🔄 ${quedan ? `Renovar escaparate (${quedan}/3) · ${renovar} 💰` : "Sin renovaciones"}</button></p>
@@ -31093,7 +31190,7 @@ function dpRogueEventoBloqueado(game) {                  // motivo por el que la
   const coste = { casino: 100, maestro: 80, criador: 90 }[game.evento] || DP_ROGUE_EVENTOS[game.evento]?.coste;
   if (coste && (game.monedas || 0) < coste) return `Te faltan ${coste - (game.monedas || 0)} monedas.`;
   if (game.evento === "criador" && !dpRogueMembers(game).some(dpRogueAdmiteIV)) return "Tu equipo ya no admite más IV.";
-  if (game.evento === "santuario" && Object.keys(DP_ROGUE_RELIQUIAS).every(k => (game.reliquias || []).includes(k))) return "Ya tienes todas las reliquias.";
+  if (game.evento === "santuario" && !dpRogueReliquiasLibres(game).length) return "Ya tienes todas las reliquias.";
   return "";
 }
 function dpRogueShowEvent(game) {
@@ -32933,8 +33030,8 @@ function dpRogueStartWave(game) {
     if (jefe) { t.f.jefeVida = mut.titan ? 2 : dpRogueCurva(floor).jefeVida; alternarJefe(t, true); t.vida = t.vidaMax; }
     if (t.dpCpu && mut.vida) t.vida = Math.ceil(t.vidaMax * mut.vida);
     if (t.dpCpu && mut.escudo) { const m = Math.ceil(t.vidaMax * 0.2); t.capas.push({ id: "rogue", k: "escudo", n: 1, max: m, val: m }); }
-    if (!jefe && (t.dpCpu || !(dpRogueTiene("escudo") || dpRogueGen("esc")))) return;
-    const max = Math.ceil(t.vidaMax * (jefe ? (mut.titan ? 0.25 : Math.min(0.6, 0.15 + 0.015 * floor)) : (dpRogueTiene("escudo") ? 0.15 : 0) + 0.05 * dpRogueGen("esc")));
+    if (!jefe && (t.dpCpu || !dpRogueEscudoInicio(game))) return;
+    const max = Math.ceil(t.vidaMax * (jefe ? (mut.titan ? 0.25 : Math.min(0.6, 0.15 + 0.015 * floor)) : dpRogueEscudoInicio(game)));
     t.capas.push({ id: "rogue", k: jefe ? "barra" : "escudo", n: 1, max, val: max });
     if (jefe) log(`👑 <b>${esc(t.nombre)}</b> es el jefe: tiene su estado especial y una barra de vida extra.`, true);
   });
@@ -32947,8 +33044,8 @@ function dpRogueStartWave(game) {
   if (mut.elite) rivales.forEach(t => dpRogueDarEstados(t, [DP_ROGUE_ESP[dpRand(DP_ROGUE_ESP.length)]]));
   dpRogueBatallaMontar(game, cpu);
   estado.tokens.filter(t => t.dpGameId === game.id && t.vida > 0).forEach(t => {
-    if (t.dpCpu) { if ([game.reliquias, ...Object.values(game.jug || {}).map(c => c.reliquias)].some(r => r?.includes("trampa")) && !t.jefe) t.vida = Math.max(1, Math.ceil(t.vida * 0.9)); return; }
-    if (dpRogueTiene("hoguera") && (window.mpClave ? ["rogue", "rogue:master"].includes(window.mpClave(t)) : true)) t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.1));
+    if (t.dpCpu) { if (t.jefe && [game.reliquias, ...Object.values(game.jug || {}).map(c => c.reliquias)].some(r => r?.includes("corona"))) t.vida = Math.max(1, Math.ceil(t.vida * 0.9)); if ([game.reliquias, ...Object.values(game.jug || {}).map(c => c.reliquias)].some(r => r?.includes("trampa")) && !t.jefe) t.vida = Math.max(1, Math.ceil(t.vida * 0.9)); return; }
+    if ((window.mpClave ? ["rogue", "rogue:master"].includes(window.mpClave(t)) : true)) t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * dpRogueCuraInicio(game)));
     if (mut.propio) t.vida = Math.max(1, t.vida - Math.ceil(t.vidaMax * mut.propio));
   });
   const mapa = dpGenerarMapaCPU(game);
@@ -33206,16 +33303,16 @@ function dpRogueBotinReliquia(game) {
 }
 function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
   const quien = window.mpQuien ? window.mpQuien() : "";
-  if (dpRogueTiene("lazo")) dpRogueSubirIVEquipo(game, 1);
+  if (dpRogueTiene("lazo")) dpRogueSubirIVEquipo(game, 2);
   const equipo = dpRogueMembers(game), caidos = equipo.filter(m => m.hp <= 0);
   if (dpRogueTiene("botiquin") && caidos.length) {
     const t = dpRogueFindMember(game, caidos[0]);
     if (t) { t.vida = Math.ceil(caidos[0].maxHp / 4); log(`⛑️ El botiquín levanta a ${esc(caidos[0].name)}.`, true); }
   }
-  const bonus = Math.min(40, game.racha * 8) * (dpRogueTiene("cuaderno") ? 2 : 1), interes = dpRogueTiene("hucha") ? Math.min(100, Math.floor((game.monedas || 0) / 10)) : 0;
-  const paga = Math.round((30 + game.floor * 5) * (dpRogueTiene("moneda") ? 1.5 : 1) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro")) * (dpRogueTiene("medalla") && game.floor % 5 === 0 ? 2 : 1)) + bonus + interes;
+  const bonus = Math.min(40, game.racha * 8) * (dpRogueTiene("cuaderno") ? 2 : 1), interes = dpRogueTiene("hucha") ? Math.min(75, Math.floor((game.monedas || 0) / 10)) : 0;
+  const paga = Math.round((30 + game.floor * 5) * (dpRogueTiene("moneda") ? 1.35 : 1) * dpRogueOroMul(game) * (mut ? mut.paga : 1) * (dpRogueModo("reforzados") ? 1.5 : 1) * (1 + 0.1 * dpRogueGen("oro")) * (1 + 0.08 * dpRoguePermGen("oro")) * (dpRogueTiene("medalla") && game.floor % 5 === 0 ? 2.5 : 1)) + bonus + interes;
   if (bonus) log(`${quien}🔥 Racha sin bajas x${game.racha}: +${bonus} monedas.`, true);
-  const extraOro = rapido + botin + (dpRogueTiene("cofrecito") ? 40 : 0);
+  const extraOro = rapido + botin + (dpRogueTiene("cofrecito") ? 20 + 3 * game.floor : 0) + (dpRogueTiene("peaje") ? 8 * (game.floor % 10 || 10) : 0);
   if (extraOro) { game.monedas = (game.monedas || 0) + extraOro; log(`${quien}💎 Botín extra: +${extraOro} monedas.`, true); }
   const mochila = ocInv("rogue");
   for (let i = dpRogueModo("sinObjetos") ? 0 : (game.floor % 10 === 0 ? 3 : 1) + (dpRogueTiene("iman") ? 1 : 0); i > 0; i--) {
@@ -33223,6 +33320,8 @@ function dpRogueCobrar(game, { mut, rapido, botin, esp }) {
     mochila[o] = (mochila[o] || 0) + 1;
     log(`${quien}🎒 Encuentras <b>${o}</b>.`, true);
   }
+  if (!dpRogueModo("sinObjetos")) [["alambique", "Superpoción"], ["canana", dpRogueBola(game)], ["herbolario", "Cura total"], ["arsenal", dpRogueElegir(["X Ataque", "X Ataque esp.", "X Velocidad", "X Defensa"])]]
+    .forEach(([r, o]) => { if (dpRogueTiene(r)) { mochila[o] = (mochila[o] || 0) + 1; log(`${quien}🎒 Tu reliquia te da <b>${o}</b>.`, true); } });
   if (!dpRogueModo("sinObjetos") && Math.random() < 0.35) {
     const bola = Math.random() < 0.03 ? "Master Ball" : Math.random() < 0.4 ? dpRogueBolaEspecial() : dpRogueBola(game);
     mochila[bola] = (mochila[bola] || 0) + 1;
@@ -40732,8 +40831,8 @@ if (window.BroadcastChannel) (() => {
     if (!g || g.rogueOver) return;
     estado.tokens.filter(t => t.dpGameId === g.id && !t.dpCpu && deQuien(t.f) !== "master").forEach(t => comoJugador(deQuien(t.f), () => {
       t.capas = (t.capas || []).filter(c => !(c.id === "rogue" && c.k === "escudo"));
-      if (dpRogueTiene("hoguera") && t.vida > 0) t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * 0.1));
-      const parte = (dpRogueTiene("escudo") ? 0.15 : 0) + 0.05 * dpRogueGen("esc");
+      if (t.vida > 0) t.vida = Math.min(t.vidaMax, t.vida + Math.ceil(t.vidaMax * dpRogueCuraInicio(g)));
+      const parte = dpRogueEscudoInicio(g);
       if (parte) { const max = Math.ceil(t.vidaMax * parte); t.capas.push({ id: "rogue", k: "escudo", n: 1, max, val: max }); }
     }));
     guardar(); dibujar();
