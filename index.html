@@ -28870,7 +28870,7 @@ function dpGenerarMapaCPU(game) {
   if (!jefe || arena) Object.assign(mapa, { terrenos: {}, paredes: [], altitudes: {} });
   game.mapaNombre = jefe ? "Arena del jefe" : ""; game.mapaId = "";
   if (arena) dpRogueDisenar(game, mapa, vertical, arena);
-  if (jefe) dpRogueAbrirPaso(jefe, mapa, vertical);
+  if (jefe) { dpRogueAbrirPaso(jefe, mapa, vertical); dpRogueSitioJefe(jefe, mapa); }
   else { if (!arena) dpRogueDisenar(game, mapa, vertical); dpRogueDesatascar(game, mapa, vertical); }
   if (!jefe && !arena) rgEspecial(game, mapa, vertical); else game.rieles = game.portales = null;
   rgTrazado(game);
@@ -28949,6 +28949,39 @@ function dpPlano(txt, cod) {
 function dpRogueDiseno(tema, n) {
   const z = DP_MAPAS_ZONA[tema] ? tema : "pradera", muro = ["cielo", "ultraespacio", "abismo", "galeon"].includes(z) ? "O" : "X";
   return dpPlano(DP_MAPAS_ZONA[z][n % 10], [muro, ...DP_PALETAS[z].slice(1)]);
+}
+// Un jefe grande tiene que poder moverse por toda la arena: se quitan los muros, huecos y mesetas justos para que llegue a cada casilla libre.
+function dpRogueSitioJefe(t, mapa) {
+  const a = t.anc || 1; if (a < 2) return;
+  const muros = new Set(mapa.paredes), fijos = new Set(estado.paredes), W = COLUMNAS - a + 1, H = FILAS - a + 1;
+  const fija = c => fijos.has(c) || estado.terrenos[c] === "hueco" || !!estado.altitudes[c];
+  const estorba = c => muros.has(c) || mapa.terrenos[c] === "hueco" || !!mapa.altitudes[c];
+  const huella = i => { const x = i % W, y = Math.floor(i / W), r = []; for (let p = 0; p < a; p++) for (let q = 0; q < a; q++) r.push(`${x + p},${y + q}`); return r; };
+  const quitar = c => { muros.delete(c); if (mapa.altitudes[c] || mapa.terrenos[c] === "hueco") delete mapa.terrenos[c]; delete mapa.altitudes[c]; };
+  const alcance = i => { const x = i % W, y = Math.floor(i / W), r = []; for (let p = -1; p <= a; p++) for (let q = -1; q <= a; q++) r.push(`${x + p},${y + q}`); return r; };
+  const inicio = Math.min(t.y, H - 1) * W + Math.min(t.x, W - 1);
+  huella(inicio).forEach(quitar);
+  for (;;) {
+    const coste = Array.from({ length: W * H }, (_, i) => { const h = huella(i); return h.some(fija) ? Infinity : h.filter(estorba).length; });
+    const dist = Array(W * H).fill(Infinity), de = [], cubos = [[inicio]];
+    dist[inicio] = 0;
+    for (let d = 0; d < cubos.length; d++) for (const i of cubos[d] || []) {
+      if (dist[i] !== d) continue;
+      const x = i % W;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+        if (j < 0 || j >= W * H || d + coste[j] >= dist[j]) continue;
+        dist[j] = d + coste[j]; de[j] = i; (cubos[dist[j]] ||= []).push(j);
+      }
+    }
+    const llega = new Set(dist.flatMap((d, i) => d === 0 ? alcance(i) : []));
+    let mejor = -1;
+    dist.forEach((d, i) => { if (d > 0 && d < Infinity && (mejor < 0 || d < dist[mejor]) && alcance(i).some(c => {
+      const [x, y] = c.split(",").map(Number);
+      return x >= 0 && y >= 0 && x < COLUMNAS && y < FILAS && !llega.has(c) && !estorba(c) && !fija(c); })) mejor = i; });
+    if (mejor < 0) break;
+    for (let i = mejor; i !== undefined && i !== inicio; i = de[i]) huella(i).forEach(quitar);
+  }
+  mapa.paredes = [...muros];
 }
 function dpRogueDisenar(game, mapa, vertical, arena) {
   const tema = game.zona ? game.zona.tema : "pradera", margenD = dpFondoSalida(vertical ? FILAS : COLUMNAS);
