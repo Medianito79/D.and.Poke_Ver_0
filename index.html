@@ -12460,12 +12460,11 @@ function proteger(att, m, lista, ef, extra) {                 // ef: { st, d } o
 let cpEfectivo = (att, m) => {
   const o = objActivo(att), n = nombreCrit(att);
   if (m.cp <= 1) return m.cp;
-  if (tiene(att, "critx3")) return Math.max(2, 3 * m.cp - 42);
-  const veces = objCuenta(att, "garra afilada", "periscopio") + (tiene(att, "critx2") || ["afortunado", "buena fortuna"].includes(habAct(att)) ? 1 : 0);
-  if (veces) return Math.max(2, 21 - (21 - m.cp) * (1 + veces)); // doble de probabilidad
-  if ((o === "puerro" && n.includes("farfetch")) || (o === "puno suerte" && /chansey|blissey/.test(n))) return Math.max(2, 3 * m.cp - 42);   // triple
-  return m.cp;
-};      // rango de crítico duplicado: 20 → 19-20, 18 → 15-20
+  // Todo se acumula: cada Garra afilada, Periscopio o habilidad de suerte suma 1; Foco energía y los objetos propios suman 2.
+  const veces = objCuenta(att, "garra afilada", "periscopio") + (tiene(att, "critx2") || ["afortunado", "buena fortuna"].includes(habAct(att)) ? 1 : 0) +
+    (tiene(att, "critx3") ? 2 : 0) + ((o === "puerro" && n.includes("farfetch")) || (o === "puno suerte" && /chansey|blissey/.test(n)) ? 2 : 0);
+  return veces ? Math.max(2, 21 - (21 - m.cp) * (1 + veces)) : m.cp;
+};      // rango de crítico multiplicado: 20 → 19-20 con un objeto, 17-20 con objeto y Foco energía
 // Estado «Volador»: ignora las casillas del suelo, salvo que algo le obligue a bajar (Gravedad, derribado o Bola férrea).
 const volando = t => tiene(t, "volador") && !gravedadActiva() && !tiene(t, "derribado") && !objTiene(t, "bola ferrea");
 const CASILLAS_SUELO = new Set(["agua", "hueco", "lava", "hielo", "barro", "arena", "trampaOculta", "veneno", "santuario", "hierba", "zarzas", "electrica", "manantial", "corrienteN", "corrienteE", "corrienteS", "corrienteO"]);
