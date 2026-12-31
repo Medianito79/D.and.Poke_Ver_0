@@ -28352,9 +28352,10 @@ function dpRogueCombatLevel(floor = 1) {
 const dpRogueCurva = floor => {
   const f = Math.max(1, Math.floor(Number(floor) || 1)), tramo = (desde, paso, tope) => Math.min(tope, Math.max(0, f - desde) * paso);
   return {
-    masRivales: Math.floor((f - 1) / 5),                   // un rival más cada 5 niveles (máx. 6 en total)
-    refuerzo: 1 + tramo(12, 0.012, 0.3) + tramo(45, 0.008, 0.7),  // estadísticas extra; tras el nivel 45 la aventura sigue apretando
-    jefeVida: Math.min(4.5 + tramo(10, 0.07, 7.5), 3 + tramo(10, 0.1, 9)),   // primeros jefes suaves: ×3 en el 10, ×4 en el 20, ×5 en el 30                  // ×4,5 en el nivel 10, ×5,9 en el 30, ×7,3 en el 50 (tope ×12)
+    masRivales: Math.max(0, Math.floor((f - 3) / 7)),      // un rival más en los niveles 10, 17, 24 y 31 (máx. 6 en total)
+    menosNivel: f <= 4 ? 2 : f <= 8 ? 1 : 0,               // arranque suave: rivales con menos nivel
+    refuerzo: Math.min(1, 0.75 + tramo(3, 0.025, 0.25)) * (1 + tramo(12, 0.012, 0.3) + tramo(20, 0.004, 0.2) + tramo(45, 0.008, 0.7)),  // 75% en los niveles 1-3, 100% desde el 13  // estadísticas extra; tras el nivel 45 la aventura sigue apretando
+    jefeVida: 2.5 + tramo(10, 0.06, 7.5),   // primeros jefes suaves: ×2,5 en el 10, ×3,1 en el 20, ×3,7 en el 30, ×4,3 en el 40 (tope ×10)
     jefeTope: Math.min(720, 490 + f * 4, 420 + f * 7),                  // estadísticas base del jefe: 530, 570, 610, 650...
     segundoEstado: tramo(25, 0.01, 0.5)                    // probabilidad de un segundo estado especial
   };
@@ -28373,6 +28374,18 @@ function dpRogueAvailableMoves(ci, level, floor = 1) {
     const index = MOV_IDX.get(move.n.toLowerCase()), moveLevel = learnedAt.get(index);
     return moveLevel != null && moveLevel <= limit;
   });
+}
+// Movimientos entre los que se eligen los 4 iniciales: los de nivel y, si no llegan, las MT de ataque más débiles.
+const DP_ROGUE_MOVS_INICIALES = 4;
+function dpRogueMovsIniciales(ci, level) {
+  const porNivel = [...new Map(dpRogueAvailableMoves(ci, level, 1).map(m => [m.n, m])).values()];
+  if (porNivel.length >= DP_ROGUE_MOVS_INICIALES) return porNivel;
+  const potencia = m => m.d * Math.max(1, m.g || 1),
+    esAtaque = m => ["FIS", "ESP"].includes(m.c) && m.d > 0,
+    malo = m => /debilita al usuario|el usuario se debilita|fulmina|recarga|descansar/i.test(sinTilde(m.e || "")),
+    resto = [...new Map(dpMoveList(ci).map(m => [m.n, m])).values()].filter(m => !porNivel.some(x => x.n === m.n))
+      .sort((a, b) => (esAtaque(b) && !malo(b)) - (esAtaque(a) && !malo(a)) || potencia(a) - potencia(b) || b.pc - a.pc);
+  return [...porNivel, ...resto.slice(0, DP_ROGUE_MOVS_INICIALES - porNivel.length)];
 }
 function dpChooseSpecies(name, slot, render = true) {
   const s = sinTilde(String(name || "").trim()).toLowerCase();
@@ -28586,7 +28599,7 @@ function dpRogueEntrenarRival(mon, c, floor) {
   mon.iv = Array.from({ length: 6 }, () => avance === 1 ? 31 : Math.max(0, Math.min(31, baseIv + dpRand(5) - 2)));
   mon.ev = Array(6).fill(Math.floor(252 * avance / 4) * 4);
   mon.hab = dpRogueElegir(dpRogueHabs(mon.ci)) || "";        // cualquiera de las suyas, oculta incluida
-  mon.obj = Math.random() < Math.min(1, 0.2 + (floor - 1) * 0.04) ? dpRogueObjetoRival(c, floor) : "Nada";
+  mon.obj = floor > 4 && Math.random() < Math.min(1, 0.2 + (floor - 5) * 0.05) ? dpRogueObjetoRival(c, floor) : "Nada";
 }
 function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, rival = false, fijo = false) {
   if (!fijo) ci = dpRogueEvolvedSpecies(ci, level);   // fijo: el Pokémon exacto, sin evolucionar
@@ -28931,12 +28944,12 @@ const dpRogueMultPuntos = m => (DP_ROGUE_PUNTOS_IA[m.dificultad] || 1) * (1 + Ob
 const dpRogueTextoMult = x => "×" + x.toFixed(2).replace(".", ",");
 const dpRogueN = (game = estado.dpGame) => game && game.mode === "rogue" && game.modos && game.modos.formato || 2;
 // Primeros niveles de la aventura: la CPU juega más torpe y más despacio.
-const dpRogueTramo = () => { const g = estado.dpGame; if (!g || g.mode !== "rogue") return 0; const p = g.floor || 1; return p <= 3 ? 1 : p <= 6 ? 2 : 0; };
+const dpRogueTramo = () => { const g = estado.dpGame; if (!g || g.mode !== "rogue") return 0; const p = g.floor || 1; return p <= 5 ? 1 : p <= 10 ? 2 : 0; };
 const dpIA = () => {
   const elegida = estado.dpGame && estado.dpGame.mode === "rogue" && estado.dpGame.modos && estado.dpGame.modos.dificultad || dpDifficulty;
   const tramo = dpRogueTramo();
-  if (tramo === 1) return "easy";                                           // niveles 1-3: siempre fácil
-  if (tramo === 2) return elegida === "easy" ? "easy" : "normal";           // niveles 4-6: como mucho normal
+  if (tramo === 1) return "easy";                                           // niveles 1-5: siempre fácil
+  if (tramo === 2) return elegida === "easy" ? "easy" : "normal";           // niveles 6-10: como mucho normal
   return elegida;
 };
 const dpRogueResumenModos = m => [`${m.formato} vs ${m.formato}`, "IA " + (DP_ROGUE_IAS.find(x => x[0] === m.dificultad) || DP_ROGUE_IAS[1])[1],
@@ -29163,7 +29176,7 @@ function dpRogueDexZona(tema, nivel) {                    // los de la temática
 function dpRogueWaveTeam(floor, exclude = [], mod = {}) {
   const tematicos = dpRogueDexZona(mod.tema, Math.min(100, dpRogueCombatLevel(floor) + (mod.nivel || 0)));
   // Curva de los rivales: cantidad, especies, movimientos y entrenamiento suben por separado.
-  const cantidad = Math.min(6, (mod.formato || 2) + dpRogueCurva(floor).masRivales + (mod.extra || 0)), nivel = Math.min(100, dpRogueCombatLevel(floor) + (mod.nivel || 0)),
+  const cantidad = Math.min(6, (mod.formato || 2) + dpRogueCurva(floor).masRivales + (mod.extra || 0)), nivel = Math.max(1, Math.min(100, dpRogueCombatLevel(floor) + (mod.nivel || 0) - dpRogueCurva(floor).menosNivel)),
     base = dpRogueStatRange(floor), maxBst = Math.min(base.max, 320 + (floor - 1) * 8),
     statRange = { min: Math.max(250, maxBst - 180), max: maxBst },
     movimientos = Math.min(6, 3 + Math.floor((floor - 1) / 3)),
@@ -32046,7 +32059,7 @@ const dpRogueVivos = (g, cpu) => estado.tokens.filter(t => t.dpGameId === g.id &
 const dpRogueDist = (a, b) => Math.max(0, a.x - (b.x + b.anc - 1), b.x - (a.x + a.anc - 1), a.y - (b.y + b.anc - 1), b.y - (a.y + a.anc - 1));
 
 function dpRogueElegirBatalla(game, floor) {             // tipo de combate especial en niveles sin jefe
-  if (floor < 4 || floor % 5 === 0 || game.mod?.mutador || Math.random() >= 0.45) return null;
+  if (floor < 7 || floor % 5 === 0 || game.mod?.mutador || Math.random() >= 0.45) return null;
   const k = dpRogueElegir(Object.keys(DP_BATALLAS).filter(k => floor >= DP_BATALLAS[k].min && k !== game.batallaPrevia));
   if (k) game.batallaPrevia = k;
   return k || null;
@@ -32109,7 +32122,12 @@ function dpRogueElegirJefe(game) {                       // el de la zona; no se
   return k;
 }
 function dpRogueElegirMini(game) {                       // el de la zona, sin repetir el anterior si hay otro
-  const zona = DP_ZONA_LIDERES[game.zona?.tema]?.m || Object.keys(DP_MINIJEFES), otros = zona.filter(k => k !== game.miniPrevio);
+  let zona = DP_ZONA_LIDERES[game.zona?.tema]?.m || Object.keys(DP_MINIJEFES);
+  if (game.floor < 5) {                                     // el primero va solo: nada de parejas ni de capitán con escoltas
+    const solos = k => !DP_MINIJEFES[k].par && k !== "capitan";
+    zona = zona.some(solos) ? zona.filter(solos) : Object.keys(DP_MINIJEFES).filter(solos);
+  }
+  const otros = zona.filter(k => k !== game.miniPrevio);
   return dpRogueElegir(otros.length ? otros : zona);
 }
 function dpRogueMonFijo(dex, floor, nivel, tope) {      // Pokémon concreto, con sus estadísticas base limitadas según lo avanzada que va la aventura
@@ -32181,10 +32199,10 @@ function dpRogueBatallaMontar(game, cpu) {
     dpRogueLiderar(lider, m);
     (m.par && cpu[1] ? [cpu[0], cpu[1]] : [lider]).forEach(t => {   // más PS para que dé tiempo a ver sus mecánicas
       const parte = t.vida / t.vidaMax;
-      t.f.rgMul = (t.f.rgMul || Array(6).fill(1)).slice(); t.f.rgMul[0] *= m.par ? 1.5 : 1.9;
+      t.f.rgMul = (t.f.rgMul || Array(6).fill(1)).slice(); t.f.rgMul[0] *= game.floor <= 5 ? (m.par ? 1.2 : 1.4) : m.par ? 1.5 : 1.9;
       recalcular(t); t.vida = Math.ceil(t.vidaMax * parte);
     });
-    const v = Math.ceil(lider.vidaMax * 0.3); (lider.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v });
+    const v = Math.ceil(lider.vidaMax * (game.floor <= 5 ? 0.15 : 0.3)); (lider.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v });
     dpRogueDarEstados(lider, ["aguante"]);
     if (m.par && cpu[1]) { dpRogueLiderar(cpu[1], m); lider.rgGemelo = cpu[1].rgGemelo = true; }
     if (b.mini === "gengar") lider.rgDestino = true;
@@ -32457,7 +32475,7 @@ function dpRogueStartWave(game) {
   }
   const especial = dpRogueElegirBatalla(game, floor);
   delete game.batalla;
-  const mutId = floor % 10 === 0 || especial ? null : game.mod?.mutador || (floor > 1 && floor % 3 !== 0 && Math.random() < 0.6 ? dpRogueElegir(Object.keys(DP_ROGUE_MUTADORES).filter(k => floor >= (DP_ROGUE_MUTADORES[k].min || 0) && k !== game.mutadorPrevio)) : null),
+  const mutId = floor % 10 === 0 || especial ? null : game.mod?.mutador || (floor > 5 && floor % 3 !== 0 && Math.random() < 0.6 ? dpRogueElegir(Object.keys(DP_ROGUE_MUTADORES).filter(k => floor >= (DP_ROGUE_MUTADORES[k].min || 0) && k !== game.mutadorPrevio)) : null),
     mut = DP_ROGUE_MUTADORES[mutId] || {};
   if (game.contrato) { game.mod = { ...game.mod, nivel: (game.mod?.nivel || 0) + 3, botin: (game.mod?.botin || 0) + 150, premio: true }; delete game.contrato; }
   game.mutador = game.mutadorPrevio = mutId; game.botin = game.mod?.botin || 0;
@@ -32467,7 +32485,7 @@ function dpRogueStartWave(game) {
     game.rogueOver = true; game.awaitingReward = false; game.result = "No se pudo generar el siguiente equipo rival.";
     guardar(); return dpRogueShowEnd();
   }
-  const solo = mut.titan ? 1 : floor % 10 === 0 ? floor / 10 : 0;   // el jefe va solo en el 10 y suma un escolta cada 10 niveles
+  const solo = mut.titan || floor === 5 ? 1 : floor % 10 === 0 ? floor / 10 : 0;   // el primer mini-jefe (nivel 5) sale solo   // el jefe va solo en el 10 y suma un escolta cada 10 niveles
   if (mut.espejo || mut.enjambre) {
     const base = enemies[0], n = Math.min(6, mut.espejo ? members.length : enemies.length + 2);
     const copias = Array.from({ length: n }, (_, i) => dpRogueMon(mut.espejo ? members[i].ci : base.ci, mut.espejo ? base.level : Math.max(1, base.level - 3), floor <= 4, Math.min(6, 3 + Math.floor((floor - 1) / 3)), floor, true)).filter(Boolean);
@@ -32519,7 +32537,7 @@ function dpRogueStartWave(game) {
     t.noActua = false;
   });
   const extraRival = dpRogueCurva(floor).refuerzo;   // tarde en la aventura compensan tus reliquias y mejoras
-  if (extraRival > 1) cpu.forEach(t => { t.f.rgMul = Array(6).fill(extraRival); recalcular(t); t.vida = t.vidaMax; });
+  if (extraRival !== 1) cpu.forEach(t => { t.f.rgMul = Array(6).fill(extraRival); recalcular(t); t.vida = t.vidaMax; });
   estado.tokens.filter(t => t.dpGameId === game.id).forEach(t => {
     t.capas = (t.capas || []).filter(c => c.id !== "rogue");
     const jefe = t.id === cpu[0].id && (floor % 10 === 0 || !!mut.titan);
@@ -33606,7 +33624,7 @@ function dpLaunchBattle(playerTeam, cpu, options = {}) {
   aplicarRolPestanas(); abrirPestana("pokemons");
   $("dpDialog").close(); dibujar(); if (options.mode === "rogue") dpRogueEncajar();
   log(options.mode === "rogue"
-    ? `🧭 Comienza la aventura roguelike en el nivel 1. Modalidades: ${dpRogueResumenModos(options.modos)}. Tu equipo empieza con ${n} Pokémon y 3 movimientos cada uno; gana experiencia al derrotar rivales ${options.modos.sinCura ? "y no recupera PS entre niveles." : "y antes de cada combate recupera hasta el 30% de sus PS."} 🗺️ Mapa ${COLUMNAS} × ${FILAS}, ${mapa.celdas} casillas especiales y ${mapa.paredes} muros simétricos.`
+    ? `🧭 Comienza la aventura roguelike en el nivel 1. Modalidades: ${dpRogueResumenModos(options.modos)}. Tu equipo empieza con ${n} Pokémon y 4 movimientos cada uno; gana experiencia al derrotar rivales ${options.modos.sinCura ? "y no recupera PS entre niveles." : "y antes de cada combate recupera hasta el 30% de sus PS."} 🗺️ Mapa ${COLUMNAS} × ${FILAS}, ${mapa.celdas} casillas especiales y ${mapa.paredes} muros simétricos.`
     : `Empieza el combate en «${esc(tableroDuelo.nombre)}»: 2 Pokémon por bando, con 4 reservas por equipo. 🗺️ ${mapa.celdas} casillas especiales y ${mapa.paredes} muros simétricos.`, true);
   tirarIniciativa();
 }
@@ -33636,11 +33654,12 @@ function dpStartRogue(elegidos) {
   if (player.length !== elegidos.length) return alert("No se pudo crear el equipo inicial del roguelike.");
   dpRogueStartingTeam = player;
   $("dpTitle").textContent = "Elige los movimientos iniciales";
-  $("dpSubtitle").textContent = "Escoge tres movimientos distintos para cada Pokémon.";
-  $("dpBody").innerHTML = `<section><p class="dp-note"><b>⚙️ ${esc(dpRogueResumenModos(dpRogueModos))}</b></p><p class="dp-note">Selecciona la habilidad y los 3 movimientos con los que empezará cada Pokémon. Podrás aprender más como recompensas o al subir de nivel. Cuando un Pokémon pueda evolucionar, tú decides.</p>
+  $("dpSubtitle").textContent = "Escoge cuatro movimientos distintos para cada Pokémon.";
+  $("dpBody").innerHTML = `<section><p class="dp-note"><b>⚙️ ${esc(dpRogueResumenModos(dpRogueModos))}</b></p><p class="dp-note">Selecciona la habilidad y los 4 movimientos con los que empezará cada Pokémon. Podrás aprender más como recompensas o al subir de nivel. Cuando un Pokémon pueda evolucionar, tú decides.</p>
     <div class="dp-starter-team">${player.map((mon, member) => {
-      const c = CRIT[mon.ci], defaults = mon.mv.filter(Boolean).slice(0, 3), moves = dpRogueAvailableMoves(mon.ci, mon.level + 1, 1);
-      const huecos = Math.min(3, new Set(moves.map(m => m.n)).size);   // algunos solo saben 1 o 2 movimientos a este nivel
+      const c = CRIT[mon.ci], moves = dpRogueMovsIniciales(mon.ci, mon.level + 1),
+        defaults = [...new Set([...mon.mv.filter(n => moves.some(m => m.n === n)), ...moves.map(m => m.n)])].slice(0, 4);
+      const huecos = Math.min(4, moves.length);
       return `<section class="dp-starter-card" style="${estiloTipos(c.t)}">${dpRogueSprite(mon.ci)}<h3>${esc(mon.nick || c.n)}</h3>${dpTiposChips(c.t)}<div class="dp-move-picks">${Array.from({ length: huecos }, (_, slot) => {
         const selected = defaults[slot] || (moves[slot] && moves[slot].n);
         return `<label>Movimiento ${slot + 1}<select data-dp-rogue-start-member="${member}">${moves.map(move => dpRogueMoveOption(move, move.n === selected)).join("")}</select></label>`;
@@ -33657,8 +33676,8 @@ function dpBeginRogue(zona) {
   if (!player || player.length !== modos.formato) return;
   for (let member = 0; !zona && member < player.length; member++) {
     const mon = player[member], selects = [...$("dpBody").querySelectorAll(`[data-dp-rogue-start-member="${member}"]`)],
-      moves = selects.map(select => select.value), available = new Set(dpRogueAvailableMoves(mon.ci, mon.level + 1, 1).map(move => move.n));
-    const huecos = Math.min(3, available.size);
+      moves = selects.map(select => select.value), available = new Set(dpRogueMovsIniciales(mon.ci, mon.level + 1).map(move => move.n));
+    const huecos = Math.min(4, available.size);
     if (moves.length !== huecos || moves.some(move => !available.has(move)) || new Set(moves).size !== huecos)
       return alert(`Elige movimientos distintos para ${CRIT[mon.ci].n}.`);
     mon.mv = [...moves, "", "", "", "", "", ""].slice(0, 6);
@@ -33683,6 +33702,7 @@ function dpBeginRogue(zona) {
   if (estado.dpGame && estado.dpGame.mode === "rogue") {
     dpRogueStartingTeam = null; dpRogueElegidos = [];
     dpRogueDarReliquia(estado.dpGame);                       // reliquia inicial
+    estado.tokens.filter(t => t.dpGameId === estado.dpGame.id && t.dpCpu).forEach(t => { t.f.rgMul = Array(6).fill(dpRogueCurva(1).refuerzo); recalcular(t); t.vida = t.vidaMax; });   // arranque suave también en el nivel 1
     dpRogueMetaInicio(estado.dpGame); guardar(); pintarCaja(); dibujar();
   }
 }
@@ -39657,7 +39677,7 @@ if (window.BroadcastChannel) (() => {
   const boton = (texto, padre, fn) => { const b = el("button", texto, padre); b.type = "button"; b.onclick = fn; return b; };
   const soyAnfitrion = () => red.rol === "anfitrion";
   // Muchos iniciales solo saben 2 movimientos (o 1) a ese nivel: se piden los que haya, hasta 3
-  const huecosMov = ci => Math.min(3, new Set(dpRogueAvailableMoves(ci, 6, 1).map(m => m.n)).size);
+  const huecosMov = ci => Math.min(4, dpRogueMovsIniciales(ci, 6).length);
   const miId = () => soyAnfitrion() ? "master" : red.miJug;
   const conectados = () => [...red.conns].filter(([c, i]) => c.open && i.jug).map(([, i]) => i);
 
@@ -39809,7 +39829,7 @@ if (window.BroadcastChannel) (() => {
     };
     const pintarMovs = () => {
       ficha.replaceChildren(); ficha.hidden = mio.ci == null; if (mio.ci == null) return;
-      const c = CRIT[mio.ci], disponibles = dpRogueAvailableMoves(mio.ci, 6, 1);
+      const c = CRIT[mio.ci], disponibles = dpRogueMovsIniciales(mio.ci, 6);
       if (mio.mv.length !== huecosMov(mio.ci)) mio.mv = disponibles.slice(0, huecosMov(mio.ci)).map(m => m.n);
       const cab = caja("mp-ficha-cab", ficha);
       cab.innerHTML = `${dpRogueSprite(mio.ci)}<div><b>${esc(c.n)}</b><span class="mp-tipos">${dpTiposChips(c.t)}</span></div>`;
@@ -39976,7 +39996,7 @@ if (window.BroadcastChannel) (() => {
     actualizarSala();
     const js = sala.jugadores;
     if (js.length < 2 || js.length * porJugador > 6 || !js.every(j => j.listo)) return;
-    const libres = iniciales(), sorteo = () => { const x = libres[Math.floor(Math.random() * libres.length)]; return { ci: x.i, mv: dpRogueAvailableMoves(x.i, 6, 1).slice(0, 3).map(m => m.n) }; };
+    const libres = iniciales(), sorteo = () => { const x = libres[Math.floor(Math.random() * libres.length)]; return { ci: x.i, mv: dpRogueMovsIniciales(x.i, 6).slice(0, 4).map(m => m.n) }; };
     const picks = js.flatMap(j => dpRogueModos.azar ? Array.from({ length: porJugador }, sorteo) : elegidos[j.id]);
     const duenos = js.flatMap(j => Array(porJugador).fill(j.id)), previos = dpRogueModos;
     dpOpen();
@@ -40053,7 +40073,7 @@ if (window.BroadcastChannel) (() => {
         const i = red.conns.get(conn);
         const vale = e => {
           const c = e && CRIT[e.ci]; if (c && dpRogueModos.mono && !c.t.includes(dpRogueModos.mono)) return false; if (!c || c.n !== e.especie || !Array.isArray(e.mv)) return false;
-          const validos = new Set(dpRogueAvailableMoves(e.ci, 6, 1).map(x => x.n));
+          const validos = new Set(dpRogueMovsIniciales(e.ci, 6).map(x => x.n));
           return e.mv.length === huecosMov(e.ci) && new Set(e.mv).size === e.mv.length && e.mv.every(x => validos.has(x));
         };
         if (i && sala && Array.isArray(m.equipo) && !m.equipo.length) { delete elegidos[i.jug]; actualizarSala(); return; }
