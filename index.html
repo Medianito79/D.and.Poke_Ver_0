@@ -11340,13 +11340,22 @@ const pokemonEtapa = (stage, sinLimite = false) => {
   return n >= 0 ? (2 + n) / 2 : 2 / (2 - n);
 };
 const pokemonCritChance = stage => [0.05, 0.10, 0.50, 1][Math.max(0, Math.min(3, stage))];
+// Todos los bonos de crítico, iguales en los dos modos de reglas. Cada fuente suma aparte.
+const nivelesCrit = att => {
+  const objs = objsDe(att), n = nombreCrit(att);
+  return objCuenta(att, "garra afilada", "periscopio")                        // +1 cada uno
+    + (tiene(att, "critx2") ? 1 : 0)                                          // Baya Zonlan, Bramido dragón…
+    + (["afortunado", "buena fortuna"].includes(habAct(att)) ? 1 : 0)
+    + (tiene(att, "critx3") ? 2 : 0)                                          // Foco energía
+    + (objs.includes("puerro") && n.includes("farfetch") ? 2 : 0)
+    + (objs.includes("puno suerte") && /chansey|blissey/.test(n) ? 2 : 0);
+};
 const pokemonCritStage = (att, m) => {
   let stage = 0;
-  if (m.cp === 1) stage = 3;
-  else if (m.cp > 1 && m.cp < 20) stage += m.cp <= 18 ? 2 : 1;
-  if (tiene(att, "critx2") || ["afortunado", "buena fortuna"].includes(habAct(att))) stage += 1;
-  stage += objCuenta(att, "garra afilada", "periscopio");
-  if (tiene(att, "critx3")) stage += 2;
+  if (m.cp === 1 || m.cp === 2) stage = 3;                  // crítico siempre (o casi): Vaho gélido
+  else if (m.cp > 2 && m.cp < 18) stage = 2;                // rangos muy amplios (17, 15)
+  else if (m.cp >= 18 && m.cp < 20) stage = 1;              // crítico alto normal: un nivel, como en los juegos
+  stage += nivelesCrit(att);
   return Math.max(0, Math.min(3, stage));
 };
 
@@ -12458,11 +12467,9 @@ function proteger(att, m, lista, ef, extra) {                 // ef: { st, d } o
 
 //#region 08.6 Ayudas de combate · crítico, velocidad, retroceso, daño fijo, prioridad y fin de ronda
 let cpEfectivo = (att, m) => {
-  const o = objActivo(att), n = nombreCrit(att);
-  if (m.cp <= 1) return m.cp;
-  // Todo se acumula: cada Garra afilada, Periscopio o habilidad de suerte suma 1; Foco energía y los objetos propios suman 2.
-  const veces = objCuenta(att, "garra afilada", "periscopio") + (tiene(att, "critx2") || ["afortunado", "buena fortuna"].includes(habAct(att)) ? 1 : 0) +
-    (tiene(att, "critx3") ? 2 : 0) + ((o === "puerro" && n.includes("farfetch")) || (o === "puno suerte" && /chansey|blissey/.test(n)) ? 2 : 0);
+  if (m.cp === 0) return 21;                  // sin crítico: ninguna tirada llega (antes, un 0 daba crítico siempre)
+  if (m.cp === 1) return m.cp;
+  const veces = nivelesCrit(att);
   return veces ? Math.max(2, 21 - (21 - m.cp) * (1 + veces)) : m.cp;
 };      // rango de crítico multiplicado: 20 → 19-20 con un objeto, 17-20 con objeto y Foco energía
 // Estado «Volador»: ignora las casillas del suelo, salvo que algo le obligue a bajar (Gravedad, derribado o Bola férrea).
