@@ -15515,6 +15515,20 @@ function fxCuerpo(capa, att, de, p, m, cac, V) {
     const t = DIST_CARGA / dur;
     pasos = [{ transform: en(0), offset: 0 }, { transform: en(-de.w * .1, 0, 0, "scale(1.12)"), offset: t * .85 }, { transform: en(-de.w * .28, 0, 0, "scale(.92)"), offset: t + .12 }, { transform: en(0), offset: 1 }];
   }
+  if (!ligero()) {
+    if (cac) [2, 1].forEach(i => {                    // copias fantasma que siguen al atacante
+      const eco = caja.cloneNode(true); eco.style.filter = `opacity(${.5 / i}) drop-shadow(0 0 6px ${col})`;
+      capa.insertBefore(eco, caja);
+      eco.animate(pasos, { duration: dur / V, delay: i * 40 / V, easing: "ease-in-out" }).onfinish = () => eco.remove();
+    });
+    else fxRep(10, (i, a) => {                        // energía que se junta antes de disparar
+      const b = document.createElement("div"), t = Math.max(8, de.w * .14), r = de.w * 1.1;
+      b.style.cssText = `position:absolute;left:${de.x - t / 2}px;top:${de.y - t / 2}px;width:${t}px;height:${t}px;border-radius:50%;opacity:0;background:#fff;box-shadow:0 0 10px 4px ${col}`;
+      capa.appendChild(b);
+      b.animate([{ opacity: 0, transform: fxMov(Math.cos(a) * r, Math.sin(a) * r) }, { opacity: 1, offset: .4 }, { opacity: 0, transform: fxMov(0, 0, "scale(.3)") }],
+        { duration: DIST_CARGA / V, delay: (i % 3) * 25 / V }).onfinish = () => b.remove();
+    });
+  }
   caja.animate(pasos, { duration: dur / V, easing: "ease-in-out", fill: "both" }).onfinish = () => { oculta.remove(); caja.remove(); };
 }
 
@@ -15633,6 +15647,24 @@ function fxRemate(pz, col, p, e) {
   pz(p.x, p.y + s * .35, s * 2, s * .8, `border:3px solid ${col};border-radius:50%`,
     [{ opacity: .9, transform: "scale(.2)" }, { opacity: 0, transform: "scale(1.5)" }], 420, e);
 }
+// Líneas de impacto, escombros y retroceso del sprite golpeado
+function fxContundencia(pz, p, de, col, fuerza, e, V, id, cac) {
+  const s = p.w, dx = p.x - de.x, dy = p.y - de.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+  fxRep(10, (i, a) => pz(p.x, p.y, s * .09, s * (.7 + (i % 3) * .25), `border-radius:50%;background:linear-gradient(transparent,#fff,${col},transparent)`,
+    [{ opacity: 1, transform: `rotate(${a}rad) translateY(${-s * .3}px) scaleY(.3)` }, { opacity: 1, transform: `rotate(${a}rad) translateY(${-s}px) scaleY(1.2)`, offset: .45 }, { opacity: 0, transform: `rotate(${a}rad) translateY(${-s * 1.45}px) scaleY(.2)` }], 320, e));
+  fxRep(7, i => { const x = (i - 3) * s * .3 + ux * s * .5, y = -s * (.5 + (i % 3) * .3);
+    pz(p.x, p.y, s * .13, s * .13, `border-radius:2px;background:${i % 2 ? "#fff" : col};box-shadow:0 0 6px ${col}`,
+      [{ opacity: 1, transform: "translate(0,0) rotate(0deg)" }, { opacity: 1, transform: fxMov(x * .6, y, "rotate(180deg)"), offset: .45 }, { opacity: 0, transform: fxMov(x, s * .7, "rotate(400deg)") }], 560, e); });
+  if (cac) pz(p.x, p.y, s * 2.1, s * .2, "border-radius:50%;background:linear-gradient(90deg,transparent,#fff,transparent)",
+    [{ opacity: 0, transform: "rotate(-35deg) scaleX(.1)" }, { opacity: 1, transform: "rotate(-35deg) scaleX(1)", offset: .3 }, { opacity: 0, transform: "rotate(-35deg) scaleX(1.2) scaleY(.1)" }], 280, e);
+  const img = $("tablero").querySelector(`.token[data-id="${id}"]>:is(.pokemon-sprite-token,.cara)`);
+  if (!img) return [];
+  const d = s * .3 * fuerza, en = k => `${ux * d * k}px ${uy * d * k}px`;
+  return [img.animate([{ translate: "0 0" }, { translate: en(1), offset: .15 }, { translate: en(.75), offset: .35 }, { translate: en(-.18), offset: .7 }, { translate: "0 0" }],
+      { duration: 460 / V, delay: e / V, composite: "add" }),
+    img.animate([{ filter: "brightness(1)" }, { filter: `brightness(4) drop-shadow(0 0 8px ${col})`, offset: .12 }, { filter: "brightness(1)", offset: .3 }, { filter: "brightness(2.5)", offset: .45 }, { filter: "brightness(1)" }],
+      { duration: 420 / V, delay: e / V })];
+}
 function fxTemblor(fuerza, e, V) {                        // los golpes muy fuertes sacuden el tablero
   if (fuerza < 1.05) return;
   const d = Math.round((fuerza - 1) * 10);
@@ -15696,7 +15728,7 @@ function animarAtaque(att, m, objetivos, remoto = false) {
     if (completos++ >= 3) return anillo(p, espera);
     const q = { ...p, w: p.w * fuerza };
     fxImpacto(pieza, m.el, col, q, espera);
-    if (pega) { fxRemate(pieza, col, q, espera); if (completos === 1) return fxTemblor(fuerza, espera, V); }
+    if (pega) { fxRemate(pieza, col, q, espera); return [...fxContundencia(pieza, q, de, col, fuerza, espera, V, p.id, cac), completos === 1 && fxTemblor(fuerza, espera, V)].filter(Boolean); }
   });
   const barra = (x1, y1, x2, y2, grosor, dur, espera = 0) => {       // haz que crece desde (x1,y1) hasta (x2,y2)
     const largo = Math.hypot(x2 - x1, y2 - y1), giro = `rotate(${Math.atan2(y2 - y1, x2 - x1)}rad)`;
@@ -15746,7 +15778,7 @@ function animarAtaque(att, m, objetivos, remoto = false) {
       const x = parseFloat(el.style.left) + parseFloat(el.style.width) / 2, y = parseFloat(el.style.top) + parseFloat(el.style.height) / 2;
       return Math.hypot(x - p.x, y - p.y) < Math.hypot(x - de.x, y - de.y) - 1;
     }));
-    marcar(p.id, () => { fxRemate(pieza, col, q, llega); return !i && fxTemblor(fuerza, llega, V); });   // el recorrido se ve igual aunque falle
+    marcar(p.id, () => { fxRemate(pieza, col, q, llega); return [...fxContundencia(pieza, { ...q, w: p.w * fuerza }, de, col, fuerza, llega, V, p.id, cac), !i && fxTemblor(fuerza, llega, V)].filter(Boolean); });   // el recorrido se ve igual aunque falle
   });
   retirarCapa(capa, 1700 / V + 50);
 }
@@ -41411,5 +41443,40 @@ body.tactil .capa-fx *,body.tactil .capa-crit *{box-shadow:none!important;filter
 body.tactil #tablero .estados span,body.tactil #tablero .barra,body.tactil #tablero .barra i{box-shadow:none!important}
 </style>
 <script>if (matchMedia("(pointer:coarse)").matches) document.body.classList.add("tactil");</script>
+<script>
+/* Agranda los sprites según lo que ocupa el dibujo, sin contar el margen transparente de la imagen */
+(() => {
+  const SEL = ".pokemon-sprite-token,.rg-spr,.dp-fighter-sprite", cache = new Map();
+  const medir = url => {
+    if (!cache.has(url)) cache.set(url, new Promise(ok => {
+      const i = new Image(); i.crossOrigin = "anonymous"; i.onerror = () => { cache.delete(url); ok(null); };
+      i.onload = () => { try {
+        const w = i.naturalWidth, h = i.naturalHeight, c = document.createElement("canvas"); c.width = w; c.height = h;
+        const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(i, 0, 0);
+        const d = g.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 20) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = y; }
+        ok(x1 < 0 ? null : { w, h, x0, y0, x1: x1 + 1, y1: y1 + 1 });
+      } catch (e) { ok(null); } };
+      i.src = url;
+    }));
+    return cache.get(url);
+  };
+  const ajustar = async img => {
+    const url = img.currentSrc || img.src, m = await medir(url);
+    const W = img.offsetWidth, H = img.offsetHeight;
+    if (!m || !W || !H || (img.currentSrc || img.src) !== url) return;
+    const token = img.classList.contains("pokemon-sprite-token");
+    const r = Math.min(W / m.w, H / m.h), iw = m.w * r, ih = m.h * r;
+    const k = Math.max(1, Math.min(2.6, (W * (token ? 1.1 : 1)) / ((m.x1 - m.x0) * r), H / ((m.y1 - m.y0) * r)));
+    const izq = (W - iw) / 2, arriba = token ? H - ih : (H - ih) / 2;
+    const ox = izq + (m.x0 + m.x1) / 2 * r, oy = arriba + (token ? m.y1 : (m.y0 + m.y1) / 2) * r;
+    img.style.transformOrigin = `${ox / W * 100}% ${oy / H * 100}%`;
+    img.style.scale = k.toFixed(3);
+    img.style.translate = `${(W / 2 - ox) / W * 100}% ${((token ? H : H / 2) - oy) / H * 100}%`;
+  };
+  document.addEventListener("load", e => { if (e.target.matches?.(SEL)) ajustar(e.target); }, true);
+  document.querySelectorAll(SEL).forEach(i => i.complete && ajustar(i));
+})();
+</script>
 </body>
 </html>
