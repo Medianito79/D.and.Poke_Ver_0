@@ -4547,7 +4547,8 @@ body.sin-anim #pestanas button{transition:none}
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajSonido"> Sonido de los avisos</label></div>
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajSinAnim"> 🚫 Modo sin animaciones (quita todos los movimientos; va más ligero)</label></div>
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajAnim"> Animaciones de golpe y números flotantes</label></div>
-    <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajAutoKO"> Quitar del tablero a las criaturas debilitadas</label></div>
+    <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajLimiteTurno"> ⏳ Roguelike: pasar el turno solo a los 3 minutos</label></div>
+<div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajAutoKO"> Quitar del tablero a las criaturas debilitadas</label></div>
     <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajEquilibrio"> Equilibrar alcance y área de los ataques según su potencia</label></div>
     <div class="fila"><label for="ajFps" style="flex:1">Fotogramas por segundo</label><select id="ajFps"><option value="30">30 (recomendado)</option><option value="60">60</option></select></div>
     <div class="fila"><label for="ajVelAnim" style="flex:1">Velocidad de las animaciones <b id="vVelAnim"></b></label><input type="range" id="ajVelAnim" min="0.25" max="3" step="0.25" style="flex:1"></div>
@@ -11063,6 +11064,7 @@ const AJ_BASE = {   // valores de fábrica de los ajustes; AJ = estos + lo que e
   spritesPokemon: false,
   modoCombate: "dados",
   autoKO:    true,      // quitar del tablero a las criaturas debilitadas
+  limiteTurno: true,    // roguelike: el turno pasa solo a los 3 minutos
   equilibrio: true,     // alcance y área de los ataques equilibrados según su potencia (ver 01.1)
 };
 const AJ = Object.assign({}, AJ_BASE);
@@ -22545,7 +22547,7 @@ function aplicarAjustes(redibujar) {
   $("ajZonaMov").checked = AJ.zonaMov !== false; $("ajBarras").checked = AJ.barras !== false; $("ajEstados").checked = AJ.estados !== false;
   $("ajSpritesPokemon").checked = AJ.spritesPokemon === true;
   $("ajRetardo").value = AJ.retardoCpu; $("vRetardo").textContent = AJ.retardoCpu + " s";
-  $("ajAvisos").checked = AJ.avisos !== false; $("ajSonido").checked = AJ.sonido !== false; $("ajAnim").checked = AJ.anim !== false; $("ajSinAnim").checked = !!AJ.sinAnim; $("ajAutoKO").checked = AJ.autoKO !== false; $("ajEquilibrio").checked = AJ.equilibrio !== false;
+  $("ajAvisos").checked = AJ.avisos !== false; $("ajSonido").checked = AJ.sonido !== false; $("ajAnim").checked = AJ.anim !== false; $("ajSinAnim").checked = !!AJ.sinAnim; $("ajAutoKO").checked = AJ.autoKO !== false; $("ajLimiteTurno").checked = AJ.limiteTurno !== false; $("ajEquilibrio").checked = AJ.equilibrio !== false;
   document.body.classList.toggle("fps30", fps30()); limitarFps(document.getAnimations?.() || []); $("ajFps").value = fps30() ? "30" : "60";
   r.setProperty("--vel", velAnim()); $("ajVelAnim").value = velAnim(); $("vVelAnim").textContent = velAnim() + "×";
   $("ajLogMax").value = AJ.logMax; $("ajHoraReg").checked = AJ.horaReg !== false;
@@ -22582,7 +22584,7 @@ document.querySelectorAll("[data-modo-combate]").forEach(b => b.onclick = () => 
   estado.modoCombate = AJ.modoCombate;            // viaja con la partida: los invitados lo reciben
   aplicarAjustes(true);
 });
-[["ajMapaAmplio", "mapaAmplio", true], ["ajZonaMov", "zonaMov", true], ["ajBarras", "barras", true], ["ajEstados", "estados", false], ["ajSpritesPokemon", "spritesPokemon", true], ["ajAvisos", "avisos", false], ["ajSonido", "sonido", false], ["ajAnim", "anim", false], ["ajSinAnim", "sinAnim", true], ["ajAutoKO", "autoKO", false], ["ajEquilibrio", "equilibrio", true], ["ajHoraReg", "horaReg", false]]
+[["ajMapaAmplio", "mapaAmplio", true], ["ajLimiteTurno", "limiteTurno", false], ["ajZonaMov", "zonaMov", true], ["ajBarras", "barras", true], ["ajEstados", "estados", false], ["ajSpritesPokemon", "spritesPokemon", true], ["ajAvisos", "avisos", false], ["ajSonido", "sonido", false], ["ajAnim", "anim", false], ["ajSinAnim", "sinAnim", true], ["ajAutoKO", "autoKO", false], ["ajEquilibrio", "equilibrio", true], ["ajHoraReg", "horaReg", false]]
   .forEach(([id, k, redib]) => $(id).onchange = e => { AJ[k] = e.target.checked; if (k === "equilibrio") equilibrarAlcance(AJ.equilibrio !== false); aplicarAjustes(redib); });
 $("btnAjReset").onclick = () => { Object.assign(AJ, AJ_BASE); equilibrarAlcance(true); aplicarAjustes(true); };
 aplicarAjustes(false);
@@ -33579,6 +33581,42 @@ function dpVigilarTurno() {
   } else dpProgramarTurnoCPU();                                                  // la CPU tenía el turno y nadie la despertó
 }
 if (!location.hash.startsWith("#vista")) setInterval(dpVigilarTurno, 1000);
+// Límite de turno del roguelike: a los 3 minutos se suelta lo que lo tenga bloqueado y se pasa (Ajustes permite quitarlo).
+const DP_LIMITE_TURNO = 180000, DP_AVISO_TURNO = 30000;
+let dpLimiteClave = "", dpLimiteGastado = 0, dpLimiteAntes = 0, dpLimiteAvisado = false;
+function dpForzarPasoTurno() {
+  clearTimeout(pasoT); pasoT = 0;
+  dpLiberarBloqueoFinCombate();                      // relevo, CPU, salto y fin de turno
+  clearTimeout(timerCambiosKO); timerCambiosKO = 0;
+  cambiosKO.clear(); dpCpuReemplazos.clear();        // los huecos sin cubrir se vuelven a ofrecer después
+  cambioPendiente = null; $("cambioColocacion").hidden = true;
+  if ($("cambiarDlg").open) $("cambiarDlg").close();
+  preparandoAtaque = false; ejecutandoFinal = false;
+  zonaAtaque = null; zonaCentro = null; zonaLinea = null;
+  $("btnTurno").classList.remove("cargando");
+  const t = buscar(estado.turnoId);
+  log(`⏳ Se agotaron los 3 minutos${t ? ` de ${esc(t.nombre)}` : ""}: el turno pasa solo.`, true);
+  try { siguienteTurno(true); }
+  catch (e) {                                        // si un efecto de fin de turno falla, se salta y se avanza igual
+    console.error("Paso de turno forzado", e);
+    clearTimeout(pasoT); pasoT = 0;
+    completarTurno(buscar(estado.turnoId), ordenIniciativa());
+  }
+}
+function dpLimiteDeTurno() {
+  const ahora = Date.now(), paso = Math.min(5000, ahora - dpLimiteAntes);
+  dpLimiteAntes = ahora;
+  const game = typeof estado !== "undefined" && estado && estado.dpGame;
+  if (AJ.limiteTurno === false || !game || game.mode !== "rogue" || game.result || game.awaitingReward || game.rogueOver || game.selectingMoveReward || !enCombate() || esInv()) { dpLimiteClave = ""; return; }
+  if (document.hidden && !redActivo()) return;       // jugando solo, con la pestaña oculta el reloj se para
+  const t = buscar(estado.turnoId);
+  const clave = [game.id, game.floor, estado.tabAct, estado.ronda || 1, estado.turnoId, t && t.turnosJugados || 1, !!(t && t.deidadExtra)].join("|");
+  if (clave !== dpLimiteClave) { dpLimiteClave = clave; dpLimiteGastado = 0; dpLimiteAvisado = false; return; }
+  dpLimiteGastado += paso;
+  if (!dpLimiteAvisado && dpLimiteGastado >= DP_LIMITE_TURNO - DP_AVISO_TURNO) { dpLimiteAvisado = true; avisoLocal("⏳ Quedan 30 segundos de turno."); }
+  if (dpLimiteGastado >= DP_LIMITE_TURNO) { dpLimiteGastado = 0; dpLimiteAvisado = false; dpForzarPasoTurno(); }
+}
+if (!location.hash.startsWith("#vista")) setInterval(dpLimiteDeTurno, 1000);
 function dpCpuEnRango(att, move, candidates) {
   const form = formaDe(move, att);
   if (!form) return [];
