@@ -42232,6 +42232,12 @@ html body.tb-ui.tb-ui.movil dialog[open]{max-width:calc(100vw - 12px)!important;
   html body.tb-ui.tb-ui.movil #tbBarra button i{font-size:17px}
   html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{flex-basis:46px}
 }
+/* ---------- MÓVIL: solo el texto necesario para jugar (⤢ en la hoja enseña las descripciones) ---------- */
+html body.tb-ui.tb-ui.movil:not(.tb-grande) #ataques .aq-ef{display:none!important}
+html body.tb-ui.tb-ui.movil #ataques .aq-card .aq{min-height:64px!important}
+html body.tb-ui.tb-ui.movil #panel .pestana p.nota:not([id]),html body.tb-ui.tb-ui.movil #panel .pestana small.pista:not([id]),html body.tb-ui.tb-ui.movil #inferior p.nota:not([id]){display:none!important}
+html body.tb-ui.tb-ui.movil.tb-grande #ataques .aq-lista{grid-template-columns:minmax(0,1fr)!important}
+html body.tb-ui.tb-ui.movil.tb-grande #ataques .aq-ef{-webkit-line-clamp:unset!important;font-size:12px}
 </style>
 <script id="tb-ui">
 (() => {
