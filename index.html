@@ -33559,8 +33559,10 @@ function dpProgramarReemplazoCPU(id, gameId) {
 function dpRevisarRelevosCPU() {
   const game = typeof estado !== "undefined" && estado && estado.dpGame;
   if (!game || game.result || game.awaitingReward || game.rogueOver || !(game.reserveCpu || []).length || preparandoAtaque) return;
+  // Un líder caído no tiene relevo, salvo que ya no quede ningún rival en pie (jefes en pareja): si no, el nivel no acababa nunca.
+  const sinRivales = game.batalla?.tipo !== "cabecilla" && !estado.tokens.some(t => t.dpGameId === game.id && t.dpCpu && !t.rgObjeto && t.vida > 0);
   estado.tokens.forEach(t => {
-    if (t.dpGameId === game.id && t.dpCpu && t.vida <= 0 && !t.rgObjeto && !t.rgInvocado && !t.rgLider) dpProgramarReemplazoCPU(t.id, game.id);
+    if (t.dpGameId === game.id && t.dpCpu && t.vida <= 0 && !t.rgObjeto && !t.rgInvocado && (!t.rgLider || sinRivales)) dpProgramarReemplazoCPU(t.id, game.id);
   });
 }
 if (!location.hash.startsWith("#vista")) setInterval(dpRevisarRelevosCPU, 1000);
