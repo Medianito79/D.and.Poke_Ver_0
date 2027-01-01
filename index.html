@@ -28776,8 +28776,8 @@ function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, rival = f
   return mon;
 }
 function dpRogueMapSize(floor, vertical = false) {
-  // Empieza en 13 × 11 y gana 1 de ancho y 1 de alto cada 6 niveles (máx. +10).
-  const sube = Math.floor((Math.max(1, Math.floor(Number(floor) || 1)) - 1) / 6), extra = dpRogueN() - 2;   // más Pokémon, más sitio
+  // Empieza en 13 × 11 y gana 1 de ancho y 1 de alto cada 10 niveles (máx. +10).
+  const sube = Math.floor((Math.max(1, Math.floor(Number(floor) || 1)) - 1) / 10), extra = dpRogueN() - 2;   // más Pokémon, más sitio
   const largo = Math.min(MAPA_MAX, 13 + 2 * extra + Math.min(10, sube)), ancho = Math.min(MAPA_MAX, 11 + extra + Math.min(10, sube));
   return vertical ? { cols: ancho, filas: largo } : { cols: largo, filas: ancho };
 }
@@ -29007,7 +29007,18 @@ const DP_MAPAS_ZONA = {
 function dpPlano(txt, cod) {
   const [nombre, g] = txt.split("|"), pos = (x, max) => Math.min(max, Math.max(0, Math.round(x)));
   const celda = (d, e, h, D) => g[pos(e * 5 / h + 5, 10) * 5 + pos(d * 4 / Math.max(1, D), 4)];
-  return { nombre, reglas: [...cod.slice(0, 4), "^", "="].map((k, i) => [k, (d, a, e, v, h, A, D = 6) => celda(d, e, h, D) === String(i)]) };
+  // En un mapa ampliado cada hueco del plano ocupa varias casillas: en vez de inflarlo en bloques,
+  // los obstáculos y premios se quedan finos (unidos con sus vecinos) y las manchas redondean las esquinas.
+  const perfila = (d, e, h, D) => {
+    const fy = Math.min(10, Math.max(0, e * 5 / h + 5)), fx = Math.min(4, Math.max(0, d * 4 / Math.max(1, D)));
+    const y = Math.round(fy), x = Math.round(fx), oy = fy - y, ox = fx - x, c = g[y * 5 + x];
+    const fueraY = Math.abs(oy) > 2.5 / h + .001, fueraX = Math.abs(ox) > 2 / Math.max(1, D) + .001;
+    const igualY = () => g[pos(y + Math.sign(oy), 10) * 5 + x] === c, igualX = () => g[y * 5 + pos(x + Math.sign(ox), 4)] === c;
+    if (c === "0" || c === "3") return (!fueraY || igualY()) && (!fueraX || igualX());
+    if (c === "1" || c === "2") return !(fueraY && fueraX && Math.abs(oy) > .25 && Math.abs(ox) > .25 && !igualY() && !igualX());
+    return true;
+  };
+  return { nombre, perfila, reglas: [...cod.slice(0, 4), "^", "="].map((k, i) => [k, (d, a, e, v, h, A, D = 6) => celda(d, e, h, D) === String(i)]) };
 }
 function dpRogueDiseno(tema, n) {
   const z = DP_MAPAS_ZONA[tema] ? tema : "pradera", muro = ["cielo", "ultraespacio", "abismo", "galeon"].includes(z) ? "O" : "X";
@@ -29052,7 +29063,7 @@ function dpRogueDisenar(game, mapa, vertical, arena) {
   // Diez diseños por zona: no se repite ninguno hasta haber salido todos.
   const bolsas = game.bolsas10 ||= {};
   if (!arena && !bolsas[tema]?.length) bolsas[tema] = Array.from({ length: 10 }, (_, i) => i).sort(() => Math.random() - .5);
-  const n = arena ? 0 : bolsas[tema].pop(), { nombre, reglas } = arena || dpRogueDiseno(tema, n);
+  const n = arena ? 0 : bolsas[tema].pop(), { nombre, reglas, perfila } = arena || dpRogueDiseno(tema, n);
   game.mapaNombre = nombre; game.mapaId = arena ? arena.n : `${tema}:${n}`;
   log(`🗺️ Diseño del mapa: <b>${nombre}</b>.`, true);
   const L = vertical ? FILAS : COLUMNAS, A = vertical ? COLUMNAS : FILAS, h = Math.floor((A - 1) / 2), suave = game.floor <= 3;
@@ -29062,7 +29073,7 @@ function dpRogueDisenar(game, mapa, vertical, arena) {
   for (let u = dpFondoSalida(L); u < L / 2; u++) for (let v0 = 0; v0 < A; v0++) {
     const v = giro > 0 ? v0 : A - 1 - v0, e = Math.round(v - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u);
     const r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A, Math.floor((L - 1) / 2) - margenD));
-    if (!r) continue;
+    if (!r || !perfila(d, e, h, Math.floor((L - 1) / 2) - margenD)) continue;
     [[u, v0, 0], [L - 1 - u, A - 1 - v0, 1]].forEach(([p, q, otro]) => {
       const x = vertical ? q : p, y = vertical ? p : q, c = `${x},${y}`;
       let k = r[0];
@@ -29077,8 +29088,35 @@ function dpRogueDisenar(game, mapa, vertical, arena) {
       } else T[c] = DP_CODIGOS[k];
     });
   }
+  if (!arena) dpRogueDetallar(mapa, paredes, focos, vertical, suave, tema, muro);
   conectarMapa({ terrenos: T, paredes, altitudes: mapa.altitudes }, ocupadaPorCriatura);
   mapa.paredes = [...paredes];
+}
+// El terreno ganado al ampliarse se llena con coberturas y matorrales sueltos, iguales para los dos bandos.
+function dpRogueDetallar(mapa, paredes, focos, vertical, suave, tema, muro) {
+  const L = vertical ? FILAS : COLUMNAS, A = vertical ? COLUMNAS : FILAS, T = mapa.terrenos;
+  const parejas = Math.round((L * A - 13 * 11) / 40), desde = dpFondoSalida(L), hasta = Math.floor(L / 2);
+  if (parejas <= 0 || hasta <= desde) return;
+  const xy = (u, v) => vertical ? [v, u] : [u, v];
+  const libre = (u, v) => { const [x, y] = xy(u, v), c = `${x},${y}`;
+    return u >= 0 && v >= 0 && u < L && v < A && !focos.has(c) && !paredes.has(c) && !T[c] && !mapa.altitudes[c] &&
+      !(estado.terrenos || {})[c] && !estado.paredes.includes(c) && !estado.altitudes[c] && !ocupadaPorCriatura(x, y); };
+  const despejado = (u, v) => [-1, 0, 1].every(i => [-1, 0, 1].every(j => libre(u + i, v + j)));
+  let mata = DP_CODIGOS[DP_PALETAS[tema][1]];
+  if (suave && ["lava", "electrica", "trampaOculta", "veneno"].includes(mata)) mata = "arena";
+  for (let hechas = 0, n = 0; hechas < parejas && n < parejas * 30; n++) {
+    const u = desde + dpRand(hasta - desde), v = dpRand(A);
+    if (!despejado(u, v)) continue;
+    const largo = hechas % 2, dv = v < A / 2 ? 1 : -1;
+    const forma = largo ? [[u, v], [u, v + dv], [u + 1, v]] : [[u, v], [u, v + dv]];
+    if (!forma.every(([p, q]) => p < hasta && libre(p, q))) continue;
+    forma.forEach(([p, q]) => [[p, q], [L - 1 - p, A - 1 - q]].forEach(([a, b]) => {
+      if (!libre(a, b)) return;
+      const c = xy(a, b).join(",");
+      if (largo && mata) T[c] = mata; else if (muro === "X") paredes.add(c); else T[c] = "hueco";
+    }));
+    hechas++;
+  }
 }
 // Si una criatura grande no puede llegar al otro lado, se le abre una calle de su ancho.
 function dpRogueDesatascar(game, mapa, vertical) {
