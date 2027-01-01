@@ -25458,7 +25458,7 @@ function tarjetaSel(s) {
       ${objsFicha(s.f).map(o => bloqueDato("Objeto", `${esc(o)}${s.objGastado === o || (s.gastados || []).includes(o) ? " <small>(gastado)</small>" : ""}`, catsObjHtml(o), OBJ.get(o.toLowerCase()))).join("")}
     </div></section>`;
   const defT = tiposDef(s), efec = { x4: [], x2: [], x12: [], x14: [], x0: [] };
-  if (defT.length) Object.keys(TIPOS).forEach(a => { if (!COLOR[a]) return; const m = defT.reduce((x, t) => x * (((TIPOS[a] || {})[t]) ?? 1), 1); if (m >= 4) efec.x4.push(a); else if (m > 1) efec.x2.push(a); else if (m === 0) efec.x0.push(a); else if (m <= 0.25) efec.x14.push(a); else if (m < 1) efec.x12.push(a); });
+  if (defT.length) Object.keys(TIPOS).forEach(a => { if (!COLOR[a] || ((a === "Tiempo" || a === "Purificacion") && !defT.includes(a))) return; const m = defT.reduce((x, t) => x * (((TIPOS[a] || {})[t]) ?? 1), 1); if (m >= 4) efec.x4.push(a); else if (m > 1) efec.x2.push(a); else if (m === 0) efec.x0.push(a); else if (m <= 0.25) efec.x14.push(a); else if (m < 1) efec.x12.push(a); });
   const gruposEfec = [["debil", "Débil a", [["x4", pokemonModo() ? "×4" : "×2"], ["x2", pokemonModo() ? "×2" : "×1,5"]]],
     ["resiste", "Resiste", [["x14", pokemonModo() ? "×¼" : "×½"], ["x12", pokemonModo() ? "×½" : "×⅔"]]], ["inmune", "Inmune a", [["x0", "×0"]]]]
     .map(([g, titulo, filas]) => [g, titulo, filas.filter(([k]) => efec[k].length)]).filter(x => x[2].length);
