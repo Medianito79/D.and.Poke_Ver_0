@@ -42363,7 +42363,6 @@ html body.mv.mv :is(#ataques,#inferior,#panel) *,html body.mv.mv dialog{box-shad
 html body.mv.mv :is(#zoomCtl,#padMovil,#infoBtn,#edDBtn,#btnMapa,#btnCerrarPanelMovil,#pestanas,#filaSalir,#movilMenuInicio,#movilMenuMas,#movilMenuCabecera,#relojTurno,#leyendaMarcas,#btnTurno,#contadorFps){display:none!important}
 html body.mv.mv :is(#zona,#colTab){display:contents!important}
 html body.mv.mv #visor{position:fixed!important;z-index:1;inset:var(--t) 0 var(--d) 0!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important}
-html body.mv.mv.mv-h #visor{bottom:calc(var(--d) + var(--h))!important}
 html body.mv.mv #mvArriba{display:flex;position:fixed;z-index:34;top:0;left:0;right:0;height:var(--t);box-sizing:border-box;padding:env(safe-area-inset-top,0px) 10px 0;gap:8px;align-items:center;background:#181c24;color:#fff;font:700 14px system-ui,sans-serif}
 #mvArriba i{width:10px;height:22px;border-radius:5px}
 #mvArriba b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -42423,7 +42422,6 @@ html body.mv.mv #mvBarra button{flex:1 1 0;font-size:10px}
 html body.mv.mv #mvBarra #mvAccion{flex-grow:1.4;font-size:12px}
 html body.mv.mv #mvBarra i{font-size:18px}
 html body.mv.mv #visor{right:var(--r)!important;bottom:var(--d)!important}
-html body.mv.mv.mv-h #visor{right:calc(var(--r) + var(--w))!important;bottom:var(--d)!important}
 html body.mv.mv :is(#ataques,#inferior,#panel,#mvHoja){left:auto!important;right:var(--r)!important;width:var(--w)!important}
 html body.mv.mv.mv-h #mvCab{left:auto;right:var(--r);width:var(--w);top:var(--t);bottom:auto}
 html body.mv.mv.mv-full :is(#ataques,#inferior,#panel,#mvHoja){left:0!important;width:auto!important}
@@ -42431,6 +42429,18 @@ html body.mv.mv.mv-full #mvCab{left:0;width:auto}
 html body.mv.mv :is(#rgHud,#rgMando){left:calc((100vw - var(--r)) / 2);max-width:calc(100vw - var(--r) - 8px)}
 html body.mv.mv #rgMando{bottom:4px}
 html body.mv.mv.mv-h :is(#rgHud,#rgMando){left:calc((100vw - var(--r) - var(--w)) / 2);max-width:calc(100vw - var(--r) - var(--w) - 8px)}
+}
+html body.mv.mv #ataques>:not(.aq-lista):not(.aq-cab){display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;min-width:0}
+html body.mv.mv #ataques>:not(.aq-lista) label{display:flex;flex-direction:row;align-items:center;gap:6px;min-height:40px;margin:0;padding:0 8px;border-radius:8px;background:#252b36;white-space:nowrap}
+html body.mv.mv #ataques>:not(.aq-lista) input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0}
+html body.mv.mv #ataques>:not(.aq-lista) small{display:none!important}
+html body.mv.mv.mv-info #ataques>:not(.aq-lista) small{display:block!important;width:100%}
+html body.mv.mv #ataques .aq-top{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+html body.mv.mv #ataques .aq-nom{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-size:13px}
+@media (orientation:landscape){
+html body.mv.mv dialog :is(.rg-ini-fin,.rg-barra-fin){position:static!important}
+html body.mv.mv dialog .dp-head{padding-block:4px}
+html body.mv.mv dialog .dp-head :is(p,small){display:none}
 }
 </style>
 <script id="mv-ui">
