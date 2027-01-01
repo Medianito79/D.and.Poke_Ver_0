@@ -42202,6 +42202,36 @@ html body.tb-ui.tb-ui.movil #tbMas button i{font-size:22px}
   html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{flex:0 0 52px}
 }
 @media (max-width:360px){html body.tb-ui.tb-ui.movil #tbVistas :is([data-clic=zoomMenos],[data-clic=zoomMas]){display:none}}
+/* ---------- MÓVIL: pantallas de 1080×2408 y similares (360–412 px CSS de ancho) ---------- */
+html body.tb-ui.tb-ui.movil #panel,html body.tb-ui.tb-ui.movil #inferior,html body.tb-ui.tb-ui.movil #ataques{overflow-x:hidden!important;overflow-y:auto!important}
+html body.tb-ui.tb-ui.movil #panel :is(section,.caja,.fila,.campoAct,label){min-width:0;max-width:100%}
+html body.tb-ui.tb-ui.movil #panel .fila{flex-wrap:wrap;gap:6px}
+html body.tb-ui.tb-ui.movil #panel .pestana>section{padding:8px;margin-bottom:8px}
+html body.tb-ui.tb-ui.movil #panel :is(img,canvas,textarea,select,input){max-width:100%}
+html body.tb-ui.tb-ui.movil :is(#panel,#inferior) :is(button,select){min-height:42px}
+html body.tb-ui.tb-ui.movil #inferior button,html body.tb-ui.tb-ui.movil #inferior input{min-height:42px}
+html body.tb-ui.tb-ui.movil dialog[open]{max-width:calc(100vw - 12px)!important;max-height:calc(100dvh - 16px)!important;box-sizing:border-box}
+@media (orientation:portrait){
+  html body.tb-ui.tb-ui.movil{--tb-hoja:56dvh}
+  html body.tb-ui.tb-ui.movil[data-tb=ataques]{--tb-hoja:48dvh}
+  html body.tb-ui.tb-ui.movil #ataques .aq-lista{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px;align-content:start}
+  html body.tb-ui.tb-ui.movil #ataques .aq-card .aq{min-height:76px!important;padding:6px 7px;gap:4px;min-width:0}
+  html body.tb-ui.tb-ui.movil #ataques .aq-nom{font-size:13px}
+  html body.tb-ui.tb-ui.movil #ataques .aq-tags{font-size:10px;gap:3px}
+  html body.tb-ui.tb-ui.movil #ataques .aq-ef{-webkit-line-clamp:2!important;font-size:10px;padding-top:3px}
+  html body.tb-ui.tb-ui.movil #ataques .aq-card .acc-mov{padding:0 6px 6px;gap:4px;align-items:stretch}
+  html body.tb-ui.tb-ui.movil #ataques .aq-card :is(select,input){max-width:100%;min-width:0}
+  html body.tb-ui.tb-ui.movil #ataques .aq-card button{min-height:40px}
+}
+@media (orientation:landscape){
+  html body.tb-ui.tb-ui.movil{--tb-top:calc(44px + env(safe-area-inset-top,0px));--tb-riel:calc(68px + env(safe-area-inset-right,0px));--tb-cab:38px}
+  html body.tb-ui.tb-ui.movil #tbTurno{height:36px}
+  html body.tb-ui.tb-ui.movil #tbTurno i{height:24px}
+  html body.tb-ui.tb-ui.movil #tbVistas button{height:36px;min-height:36px}
+  html body.tb-ui.tb-ui.movil #tbCab button{width:34px;height:34px;min-height:34px}
+  html body.tb-ui.tb-ui.movil #tbBarra button i{font-size:17px}
+  html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{flex-basis:46px}
+}
 </style>
 <script id="tb-ui">
 (() => {
