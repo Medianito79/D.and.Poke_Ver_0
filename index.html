@@ -1032,7 +1032,7 @@ button.rc-add:hover{background:linear-gradient(#f0cc62,#d1a63c);border-color:#f0
 /* Los adornos de las casillas de zona van quietos: animar un solo elemento del SVG obligaba a repintar el mapa entero en cada fotograma. */
 .rg-viva-aviso{opacity:.75}
 .sin-anim .rg-viva{animation:none}
-@media (prefers-reduced-motion:reduce){.rg-viva{animation:none}}
+
 #efectosMapa{position:absolute;pointer-events:none;overflow:hidden}
 #efectosMapa canvas{position:absolute;z-index:4;inset:0;width:100%;height:100%;opacity:.45}
 #efectosMapa .lista-efectos{position:absolute;z-index:8;top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
@@ -1415,9 +1415,9 @@ body.modo-rogue #seccionDadosPokemon,body.modo-rogue #buscadorMovimientos .dados
 .dp-dialog .rg-perm-lista button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;min-width:0}.dp-dialog .rg-perm-lista button[hidden]{display:none}.rg-perm-lista small{min-height:1.2em;color:#f0d57a}
 .rg-perm-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.dp-dialog .rg-tienda.rg-mercado .rg-perm-cab button{flex:none;min-height:38px}.rg-perm-premio{color:#f0d57a}
 .rg-final strong{display:block;font:700 56px Georgia,serif;color:#f0d98a}
-@media (prefers-reduced-motion:reduce){.dp-dialog .rg-carta:hover{transform:none}}
+
 @keyframes rg-entra{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.dp-dialog .rg-carta{animation:none;transition:none}}
+
 .dp-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
 .dp-dialog [data-dp-rogue-begin],.dp-dialog [data-dp-rogue-move-confirm],.dp-dialog [data-dp-start]{border-color:#d6b759;background:#9c7d31;color:#fff;font-weight:700}
 .dp-dialog [data-dp-rogue-begin]:hover,.dp-dialog [data-dp-rogue-move-confirm]:hover,.dp-dialog [data-dp-start]:hover{background:#b18e39}
@@ -3804,7 +3804,7 @@ body.sin-anim .oc-ic{animation:none!important}
 @keyframes decoArco{to{--giro:360deg}}@keyframes decoBrillo{from{background-position:100% 0}to{background-position:-50% 0}}@keyframes decoCae{to{translate:0 30cqh;opacity:0}}
 @keyframes decoPulso{50%{opacity:.5}}@keyframes decoRayo{50%{opacity:.3}}
 @keyframes decoSube{to{translate:0 -30cqh;opacity:0}}@keyframes decoMece{50%{translate:45cqw 0}}
-@media (prefers-reduced-motion:reduce){.token .deco,.token .deco::before,.token .deco::after{animation:none!important}}
+
 #tablero .token.jefe{box-shadow:0 0 0 3px #e0b23f,0 0 18px 6px #c0392bcc}
 #tablero .token.jefe::before{content:"👑";position:absolute;top:-12px;left:50%;transform:translateX(-50%);font-size:20px;z-index:5;pointer-events:none}
 /* Editor de datos e Info: misma estructura, más legibles */
@@ -13247,7 +13247,7 @@ function rgAnimarPendientes() {
 }
 function rgAnimar(f, retraso = 0) {
   const a = RG_ANIM[f.z];
-  if (!a || document.body.classList.contains("sin-anim") || !document.body.animate || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  if (!a || document.body.classList.contains("sin-anim") || !document.body.animate) return;
   const [, gesto, ic, col] = a, V = velAnim();
   const tab = $("tablero").getBoundingClientRect(), v = $("visor").getBoundingClientRect(), C = tab.width / COLUMNAS;
   if (!C) return;
@@ -30202,7 +30202,7 @@ function dpRogueAnimar(seccion, hecho) {                  // pequeña animación
   if (seccion.classList.contains("rg-aplicando")) return;
   seccion.classList.add("rg-aplicando");
   seccion.querySelectorAll("button").forEach(b => { b.disabled = true; });
-  setTimeout(() => { if (seccion.isConnected) hecho(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 900);
+  setTimeout(() => { if (seccion.isConnected) hecho(); }, document.body.classList.contains("sin-anim") ? 0 : 900);
 }
 function dpRogueShowTargetReward(game, index) {
   const reward = game && game.rewardChoices && game.rewardChoices[index];
@@ -32915,7 +32915,7 @@ dpRogueDirector = function () {
 };
 dpRogueNuevaFase = function () { return rgConEfecto(rgFaseSinAnim, this, arguments); };
 
-const rgSinMovimiento = () => document.body.classList.contains("sin-anim") || !document.body.animate || matchMedia("(prefers-reduced-motion:reduce)").matches;
+const rgSinMovimiento = () => document.body.classList.contains("sin-anim") || !document.body.animate;
 function rgEscena() {                                       // capa sobre el visor con utilidades para dibujar piezas animadas
   const tab = $("tablero").getBoundingClientRect(), v = $("visor").getBoundingClientRect(), C = tab.width / COLUMNAS, V = velAnim();
   if (!C) return null;
@@ -36796,7 +36796,7 @@ body.modo-3d #tablero .token{rotate:x -35deg;transform-origin:50% 100%}
 .rg .rg-lote>div>b{font-size:12.5px}.rg .rg-lote>div>small{font-size:11px;line-height:1.4;color:#c4c6c9}
 .rg .rg-lote>p{grid-column:1/-1;margin:0;font-size:12px;color:#b8b6ac}
 .rg .rg-botin[hidden]{display:none}
-@media (prefers-reduced-motion:reduce){.dp-dialog .rg .rg-carta{animation:none;transition:none}}
+
 /* Menús de mejora: elegir Pokémon, escaparate y estadísticas */
 .rg-dar{--borde:#8c96a8}.rg-dar.raro{--borde:#4aa8ff}.rg-dar.epico{--borde:#c77dff}
 .rg-dar h4{margin:14px 0 8px;font:700 15px Georgia,serif;color:var(--oro)}
@@ -36850,7 +36850,7 @@ body.modo-3d #tablero .token{rotate:x -35deg;transform-origin:50% 100%}
 @keyframes rg-entregar{35%{transform:translateY(-18px) scale(1.2)}100%{transform:translateX(130px) scale(.15);opacity:0}}
 @keyframes rg-recibe{50%{transform:scale(1.07);filter:brightness(1.8)}}
 @media(max-width:560px){.rg-pks{grid-template-columns:repeat(2,1fr)}.rg-opciones{grid-template-columns:repeat(2,1fr)}.rg-entrega{gap:8px}.rg-cambio{grid-template-columns:1fr}.rg-cambio>i{justify-self:center;transform:rotate(90deg)}.dp-dialog .rg-stat{grid-template-columns:104px 1fr 62px;gap:6px}}
-@media(prefers-reduced-motion:reduce){.rg-don,.rg-entrega>i,.rg-barra u,.dp-dialog .rg-pk{animation:none!important;transition:none}}
+
 /* un solo desplazamiento: la cabecera queda fija y el botón de confirmar siempre a la vista */
 .dp-dialog[open]:has(.rg-dar){display:flex;flex-direction:column;overflow:hidden}
 .dp-dialog:has(.rg-dar)>*{flex:none}
@@ -40018,7 +40018,7 @@ window.Mazmorra = { abrir, estado: () => G, vista: () => vista };   // para depu
 .lb .lb-e{background:linear-gradient(#f3e2bb,#d9bd85)!important;border-radius:6px!important;font-size:clamp(14px,3.6cqw,28px)!important;align-content:end;padding-bottom:2px}
 .lb .lb-e::before{content:"";position:absolute;left:-10%;right:-10%;top:-14%;height:58%;background:linear-gradient(#fff5,#0000),var(--t);clip-path:polygon(50% 0,100% 100%,0 100%)}
 .mz-caja:has(.lb) .mz-equipo{display:flex!important;flex-direction:row!important;flex-wrap:wrap;justify-content:center;gap:8px}
-@media(prefers-reduced-motion:reduce){.lb-yo{transition:none}}
+
 </style>
 <script>
 // Lobby en forma de tablero: flechas/WASD o toca una casilla; al entrar en un sitio se abre
