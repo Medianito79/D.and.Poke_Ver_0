@@ -28927,8 +28927,8 @@ function dpRogueArenaJefe(game) {                      // alterna entre las dos 
   const id = game.batalla?.jefe, cod = DP_ARENAS_JEFE[id];
   if (!cod) return null;
   const turnos = game.arenasJefe ||= {}, n = turnos[id] = ((turnos[id] ?? dpRand(2)) + 1) % 2;
-  const { nombre, reglas } = dpPlano(DP_MAPAS_JEFE[id][n], cod.slice(1));
-  return { n: `jefe:${id}:${n}`, nombre: `${nombre} · ${DP_JEFES_UNICOS[id].n}`, propio: true, reglas };
+  const { nombre, reglas, perfila } = dpPlano(DP_MAPAS_JEFE[id][n], cod.slice(1));
+  return { n: `jefe:${id}:${n}`, nombre: `${nombre} · ${DP_JEFES_UNICOS[id].n}`, propio: true, reglas, perfila };
 }
 function dpGenerarMapaCPU(game) {
   const T = estado.terrenos ||= {};
@@ -32592,7 +32592,7 @@ function dpRogueBatallaMontar(game, cpu) {
     dpRogueLiderar(lider, m);
     (m.par && cpu[1] ? [cpu[0], cpu[1]] : [lider]).forEach(t => {   // más PS para que dé tiempo a ver sus mecánicas
       const parte = t.vida / t.vidaMax;
-      t.f.rgMul = (t.f.rgMul || Array(6).fill(1)).slice(); t.f.rgMul[0] *= game.floor <= 5 ? (m.par ? 1.2 : 1.4) : m.par ? 1.5 : 1.9;
+      t.f.rgMul = (t.f.rgMul || Array(6).fill(1)).slice(); t.f.rgMul[0] *= (game.floor <= 5 ? (m.par ? 1.2 : 1.4) : m.par ? 1.5 : 1.9) * dpRogueVidaPorEquipo(game);
       recalcular(t); t.vida = Math.ceil(t.vidaMax * parte);
     });
     const v = Math.ceil(lider.vidaMax * (game.floor <= 5 ? 0.15 : 0.3)); (lider.capas ||= []).push({ id: "rogue", k: "escudo", n: 1, max: v, val: v });
@@ -32606,7 +32606,7 @@ function dpRogueBatallaMontar(game, cpu) {
     if (b.tipo === "cabecilla") {
       dpRogueLiderar(lider, { color: "#ff4444" }, `🎯 ${lider.nombre}`);
       dpRogueDarEstados(lider, ["inamovible", "potenciado"]);
-      lider.f.jefeVida = 3; alternarJefe(lider, true); lider.vida = lider.vidaMax;
+      lider.f.jefeVida = 3 * dpRogueVidaPorEquipo(game); alternarJefe(lider, true); lider.vida = lider.vidaMax;
     }
     if (b.tipo === "oleadas") { b.oleadas = 2; game.reserveCpu = []; }
     if (b.tipo === "colina") b.zona = { x: Math.floor(COLUMNAS / 2) - 1, y: Math.floor(FILAS / 2) - 1, w: 3, puntos: 0 };
@@ -33099,7 +33099,7 @@ function dpRogueStartWave(game) {
   [...estado.tokens, ...estado.caja].filter(x => x.dpGameId === game.id && x.f).forEach(x => { x.f.teraOn = false; delete x.f.teraPorFase; });
   dpRogueSortearLado(game);
   // Vida extra del que entra como Jefe (0 = este nivel no tiene ninguno).
-  const vidaJefe = mut.titan ? 2 : floor % 10 === 0 ? dpRogueCurva(floor).jefeVida : especial === "cabecilla" ? 4.5 : 0;
+  const vidaJefe = (mut.titan ? 2 : floor % 10 === 0 ? dpRogueCurva(floor).jefeVida : especial === "cabecilla" ? 4.5 : 0) * dpRogueVidaPorEquipo(game);
   dpRogueApplyMapSize(floor, vidaJefe ? dpRogueAncJefe(enemies[0]) : 0, dpLadoVertical(game));
   const cpu = enemies.slice(0, Math.min(solo || dpRogueN(game), dpRogueN(game))).map((mon, i) => {
     const t = crearToken(mon.ci, game.rival, dpBoardPlan(mon));
@@ -33137,7 +33137,7 @@ function dpRogueStartWave(game) {
   estado.tokens.filter(t => t.dpGameId === game.id).forEach(t => {
     t.capas = (t.capas || []).filter(c => c.id !== "rogue");
     const jefe = t.id === cpu[0].id && (floor % 10 === 0 || !!mut.titan);
-    if (jefe) { t.f.jefeVida = mut.titan ? 2 : dpRogueCurva(floor).jefeVida; alternarJefe(t, true); t.vida = t.vidaMax; }
+    if (jefe) { t.f.jefeVida = vidaJefe; alternarJefe(t, true); t.vida = t.vidaMax; }
     if (t.dpCpu && mut.vida) t.vida = Math.ceil(t.vidaMax * mut.vida);
     if (t.dpCpu && mut.escudo) { const m = Math.ceil(t.vidaMax * 0.2); t.capas.push({ id: "rogue", k: "escudo", n: 1, max: m, val: m }); }
     if (!jefe && (t.dpCpu || !dpRogueEscudoInicio(game))) return;
@@ -33323,6 +33323,13 @@ const dpDuenoDe = x => (x.f && x.f.dpJug) || "master";
 // Cuántos saca a la vez cada jugador: los elegidos en la sala (formato = total del grupo)
 const dpPorJugador = game => Math.max(1, Math.floor(dpRogueN(game) / (dpCoopJugs(game) || [""]).length));
 const dpCampoLleno = (game, dueno) => estado.tokens.filter(t => t.dpGameId === game.id && !t.dpCpu && t.vida > 0 && dpDuenoDe(t) === dueno).length >= dpPorJugador(game);
+// Vida de los jefes según los Pokémon que tu bando tiene a la vez en el campo (en cooperativo, sumando a todos):
+// ×0,7 con 2, ×0,9 con 3, ×1,1 con 4, ×1,3 con 5 y ×1,5 con 6.
+function dpRogueVidaPorEquipo(game) {
+  const jugs = dpCoopJugs(game);
+  const n = jugs ? jugs.length * dpPorJugador(game) : dpRogueN(game);
+  return 0.7 + 0.2 * (n - 2);                             // 0.7 = vida con 2; 0.2 = lo que suma cada Pokémon más
+}
 function dpUnoPorJugador(game) {                        // al empezar nivel, los que sobran vuelven a las reservas
   if (!dpCoopJugs(game)) return;
   const vistos = new Map();
