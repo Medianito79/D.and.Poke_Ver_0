@@ -18443,6 +18443,7 @@ function teñirIniciativa(t) {                             // el recuadro toma l
 let turnoSeguido = null, seguirReloj = 0;
 function seguirTurno() {                                    // la lista baja sola hasta el turno actual (se ve también el anterior)
   if (window.tbUiActiva?.() && document.body.dataset.tb !== "turnos") return;   // tablet con la lista cerrada: medirla obligaría a recolocar toda la página
+  if (window.mvUiActiva?.() && document.body.dataset.mv !== "turnos") return;
   const lista = $("orden"), turno = lista.querySelector(".ini.activo[role]");
   if (!turno) { turnoSeguido = null; return; }
   if (turnoSeguido === estado.turnoId) return;              // mismo turno: no se mueve, por si se está mirando más abajo
@@ -42364,7 +42365,7 @@ html body.mv.mv *,html body.mv.mv *::before,html body.mv.mv *::after{animation:n
 html body.mv.mv :is(#ataques,#inferior,#panel) *,html body.mv.mv dialog{box-shadow:none!important}
 html body.mv.mv :is(#zoomCtl,#padMovil,#infoBtn,#edDBtn,#btnMapa,#btnCerrarPanelMovil,#pestanas,#filaSalir,#movilMenuInicio,#movilMenuMas,#movilMenuCabecera,#relojTurno,#leyendaMarcas,#btnTurno,#contadorFps){display:none!important}
 html body.mv.mv :is(#zona,#colTab){display:contents!important}
-html body.mv.mv #visor{position:fixed!important;z-index:1;inset:var(--t) 0 var(--d) 0!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important}
+html body.mv.mv #visor{contain:strict;position:fixed!important;z-index:1;inset:var(--t) 0 var(--d) 0!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important}
 html body.mv.mv #mvArriba{display:flex;position:fixed;z-index:34;top:0;left:0;right:0;height:var(--t);box-sizing:border-box;padding:env(safe-area-inset-top,0px) 10px 0;gap:8px;align-items:center;background:#181c24;color:#fff;font:700 14px system-ui,sans-serif}
 #mvArriba i{width:10px;height:22px;border-radius:5px}
 #mvArriba b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -42443,6 +42444,14 @@ html body.mv.mv #ataques .aq-nom{white-space:normal!important;overflow:visible!i
 html body.mv.mv dialog :is(.rg-ini-fin,.rg-barra-fin){position:static!important}
 html body.mv.mv dialog .dp-head{padding-block:4px}
 html body.mv.mv dialog .dp-head :is(p,small){display:none}
+}
+/* «Aplicar / Cancelar» siempre por encima de los botones y de los paneles */
+html body.mv.mv #barraApuntar{z-index:45;top:auto!important;left:6px!important;right:6px;width:auto!important;bottom:calc(var(--d) + 6px)!important}
+html body.mv.mv #barraApuntar button{min-height:48px;padding:0 14px}
+@media (orientation:portrait){html body.mv.mv.mv-h:not(.mv-full) #barraApuntar{bottom:calc(var(--d) + var(--h) + 6px)!important}}
+@media (orientation:landscape){
+html body.mv.mv #barraApuntar{right:calc(var(--r) + 6px)}
+html body.mv.mv.mv-h:not(.mv-full) #barraApuntar{right:calc(var(--r) + var(--w) + 6px)}
 }
 </style>
 <script id="mv-ui">
@@ -42530,7 +42539,7 @@ html body.mv.mv dialog .dp-head :is(p,small){display:none}
     if (!activa || !e.target.closest("button[data-acc],button.aq,.usar,.dp-mode-card:not(#btnModoCoop)")) return;
     setTimeout(() => {
       if ($("ataques").querySelector(".aq-card.pend :is(select,input)")) return;
-      pintarBarraApuntar();
+      barraYa();
       const colocar = $("cambioColocacion"), apuntar = $("barraApuntar");
       if (preparandoAtaque || estado.areas.length && estado.areas[0].att === estado.sel || estado.confUsr && estado.confUsr.att === estado.sel || colocar && !colocar.hidden || apuntar && !apuntar.hidden || e.target.closest(".dp-mode-card")) abrir(null);
     }, 120);
@@ -42552,6 +42561,9 @@ html body.mv.mv dialog .dp-head :is(p,small){display:none}
     };
     [...document.styleSheets].forEach(h => { try { ver(h); } catch (e) {} });
   }
+  const barraYa = pintarBarraApuntar;
+  let pendiente = 0;
+  pintarBarraApuntar = () => { if (!activa) return barraYa(); pendiente ||= requestAnimationFrame(() => { pendiente = 0; barraYa(); }); };
   function aplicar() {
     const si = mvUiActiva();
     if (si === activa) return;
