@@ -4740,7 +4740,7 @@ window.alert = texto => { uiCuadro("aviso", texto); };
 window.pantalla = (() => {
   const ANCHO = 1696, ALTO = 917, mqPC = matchMedia("(min-width:1025px)");
   // Tablet táctil (no móvil ni PC): usa su propia distribución a tamaño real, sin encoger la de PC
-  const esTablet = () => matchMedia("(pointer:coarse)").matches && Math.min(screen.width, screen.height) >= 600 && Math.min(screen.width, screen.height) <= 1100 && innerWidth >= 600;
+  const esTablet = () => matchMedia("(pointer:coarse)").matches && Math.min(screen.width, screen.height) <= 1100;
   const escritorio = { get matches() { return mqPC.matches && !esTablet(); } };
   let usuario = 1, z = 1, zr = 1;   // zr = cuánto aplica este navegador el zoom a getBoundingClientRect (z, o 1 en Safari antiguo)
   try { usuario = +localStorage.getItem("zoomPantalla") || 1; } catch (e) {}
@@ -4757,6 +4757,7 @@ window.pantalla = (() => {
   }
   function ajustar() {
     document.body.classList.toggle("tablet", esTablet());
+    document.body.classList.toggle("movil", esTablet() && Math.min(screen.width, screen.height) < 600);
     z = escritorio.matches ? Math.min(innerWidth / ANCHO, innerHeight / ALTO) * usuario : 1;
     const b = document.body.style;
     b.zoom = z === 1 ? "" : z;
@@ -42165,6 +42166,42 @@ html body.tb-ui.tb-ui #barraApuntar button{min-height:52px;padding:0 18px;font-s
 html body.tb-ui.tb-ui #contadorFps{top:auto!important;left:6px!important;bottom:calc(var(--tb-dock) + 4px)!important;opacity:.7}
 @media (orientation:portrait){html body.tb-ui.tb-ui[data-tb] #contadorFps{display:none}}
 @media (orientation:landscape){html body.tb-ui.tb-ui #contadorFps{bottom:6px!important}}
+/* ---------- MÓVIL: la interfaz de tablet, compacta y ligera ---------- */
+html body.tb-ui.tb-ui.movil{--tb-top:calc(52px + env(safe-area-inset-top,0px));--tb-dock:calc(62px + env(safe-area-inset-bottom,0px));--tb-riel:calc(76px + env(safe-area-inset-right,0px));--tb-cab:44px}
+@media (orientation:portrait){html body.tb-ui.tb-ui.movil{--tb-hoja:54dvh}}
+@media (orientation:landscape){html body.tb-ui.tb-ui.movil{--tb-hoja:clamp(300px,42vw,400px)}}
+html body.tb-ui.tb-ui.movil *,html body.tb-ui.tb-ui.movil *::before,html body.tb-ui.tb-ui.movil *::after{animation:none!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none!important;scroll-behavior:auto!important}
+html body.tb-ui.tb-ui.movil :is(#ataques .aq-card,.caja,.pestana>section,dialog,#tbArriba,#tbBarra){box-shadow:none!important}
+html body.tb-ui.tb-ui.movil #tbArriba{gap:4px;padding-left:calc(6px + env(safe-area-inset-left,0px));padding-right:calc(6px + env(safe-area-inset-right,0px))}
+html body.tb-ui.tb-ui.movil #tbTurno{height:42px;padding:2px 8px;column-gap:6px}
+html body.tb-ui.tb-ui.movil #tbTurno i{width:8px;height:30px}
+html body.tb-ui.tb-ui.movil #tbTurno b{font-size:14px}
+html body.tb-ui.tb-ui.movil #tbTurno small{display:none}
+html body.tb-ui.tb-ui.movil #tbReloj{min-width:0;font-size:15px}
+html body.tb-ui.tb-ui.movil #tbVistas{gap:3px}
+html body.tb-ui.tb-ui.movil #tbVistas button{width:38px;height:42px;min-height:42px;font-size:17px;border-radius:10px}
+html body.tb-ui.tb-ui.movil #tbVistas [data-clic=btn3d]{display:none}
+html body.tb-ui.tb-ui.movil #tbBarra{gap:2px}
+html body.tb-ui.tb-ui.movil #tbBarra [data-tbv=registro]{display:none}
+html body.tb-ui.tb-ui.movil #tbBarra button{gap:1px;font-size:10px;border-radius:10px}
+html body.tb-ui.tb-ui.movil #tbBarra button i{font-size:20px}
+html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{font-size:12px}
+html body.tb-ui.tb-ui.movil #tbCab h2{font-size:16px}
+html body.tb-ui.tb-ui.movil #tbCab button{width:38px;height:38px;min-height:38px}
+html body.tb-ui.tb-ui.movil :is(#ataques,#inferior,#panel){padding:8px 8px 16px!important}
+html body.tb-ui.tb-ui.movil #tbMas .tb-rej{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+html body.tb-ui.tb-ui.movil #tbMas button{min-height:68px;font-size:11px;border-radius:12px}
+html body.tb-ui.tb-ui.movil #tbMas button i{font-size:22px}
+@media (orientation:portrait){
+  html body.tb-ui.tb-ui.movil #tbBarra{padding:4px calc(4px + env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) calc(4px + env(safe-area-inset-left,0px))}
+  html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{flex:1.4 1 0}
+  html body.tb-ui.tb-ui.movil[data-tb=turnos] #inferior{grid-template-columns:minmax(0,1fr)}
+}
+@media (orientation:landscape){
+  html body.tb-ui.tb-ui.movil #tbBarra{gap:2px;padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom,0px))}
+  html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{flex:0 0 52px}
+}
+@media (max-width:360px){html body.tb-ui.tb-ui.movil #tbVistas :is([data-clic=zoomMenos],[data-clic=zoomMas]){display:none}}
 </style>
 <script id="tb-ui">
 (() => {
@@ -42200,7 +42237,7 @@ html body.tb-ui.tb-ui #contadorFps{top:auto!important;left:6px!important;bottom:
       cab.querySelector("h2").textContent = TITULOS[v] || pestanaBtn(v)?.textContent || "";
       cab.querySelector("#tbAtras").hidden = ["ataques", "turnos", "mas", "pokemon", "pokemons", "registro"].includes(v);
     }
-    barra.querySelectorAll("[data-tbv]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.tbv === v || x.dataset.tbv === "mas" && !!v && b.dataset.tb === "panel" && !["pokemon", "pokemons", "registro"].includes(v))));
+    barra.querySelectorAll("[data-tbv]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.tbv === v || x.dataset.tbv === "mas" && !!v && b.dataset.tb === "panel" && !["pokemon", "pokemons", ...(b.classList.contains("movil") ? [] : ["registro"])].includes(v))));
     actualizar();
     requestAnimationFrame(() => {                               // el mapa ha cambiado de tamaño: la ficha elegida sigue a la vista
       if (v) document.querySelector("#tablero .token.sel")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -42212,7 +42249,7 @@ html body.tb-ui.tb-ui #contadorFps{top:auto!important;left:6px!important;bottom:
   function pintarMas() {
     const cartas = [], carta = (ic, texto, fn) => cartas.push({ ic, texto, fn });
     document.querySelectorAll("#pestanas button[data-p]").forEach(p => {
-      if (!p.hidden && !["pokemon", "pokemons", "registro"].includes(p.dataset.p)) carta(p.dataset.ic, p.textContent, () => abrir(p.dataset.p));
+      if (!p.hidden && !["pokemon", "pokemons", ...(document.body.classList.contains("movil") ? [] : ["registro"])].includes(p.dataset.p)) carta(p.dataset.ic, p.textContent, () => abrir(p.dataset.p));
     });
     document.querySelectorAll("#filaSalir button").forEach(x => {
       if (x.hidden || x.disabled) return;
@@ -42337,7 +42374,7 @@ html body.tb-ui.tb-ui #contadorFps{top:auto!important;left:6px!important;bottom:
   const ajuste = $("ajLimiteTurno")?.closest(".fila");
   if (ajuste) {
     const fila = document.createElement("div"); fila.className = "fila"; fila.id = "filaUITablet";
-    fila.innerHTML = `<label style="flex:1"><input type="checkbox" id="ajUITablet"> 📱 Interfaz de tablet</label>`;
+    fila.innerHTML = `<label style="flex:1"><input type="checkbox" id="ajUITablet"> 📱 Interfaz táctil (móvil y tablet)</label>`;
     ajuste.before(fila);
     $("ajUITablet").checked = quiere();
     $("ajUITablet").onchange = e => elegir(e.target.checked);
