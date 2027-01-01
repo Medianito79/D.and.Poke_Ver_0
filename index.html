@@ -22091,7 +22091,7 @@ addEventListener("keydown", e => {
 //#region 18.2 Pestañas del panel
 const PEST_SOLO_ANFITRION = ["criaturas", "tablero", "guardado", "jugadores", "master"];   // el jugador (invitado) no las ve
 const modoControlesActivo = () => {
-  if (window.tbUiActiva?.()) return false;   // la interfaz de tablet sustituye al modo de botones
+  if (window.tbUiActiva?.() || window.mvUiActiva?.()) return false;   // la interfaz de tablet sustituye al modo de botones
   try { return localStorage.getItem("tableroControlesMovil") === "1"; }
   catch (_) { return false; }
 };
@@ -42166,85 +42166,13 @@ html body.tb-ui.tb-ui #barraApuntar button{min-height:52px;padding:0 18px;font-s
 html body.tb-ui.tb-ui #contadorFps{top:auto!important;left:6px!important;bottom:calc(var(--tb-dock) + 4px)!important;opacity:.7}
 @media (orientation:portrait){html body.tb-ui.tb-ui[data-tb] #contadorFps{display:none}}
 @media (orientation:landscape){html body.tb-ui.tb-ui #contadorFps{bottom:6px!important}}
-/* ---------- MÓVIL: la interfaz de tablet, compacta y ligera ---------- */
-html body.tb-ui.tb-ui.movil{--tb-top:calc(52px + env(safe-area-inset-top,0px));--tb-dock:calc(62px + env(safe-area-inset-bottom,0px));--tb-riel:calc(76px + env(safe-area-inset-right,0px));--tb-cab:44px}
-@media (orientation:portrait){html body.tb-ui.tb-ui.movil{--tb-hoja:54dvh}}
-@media (orientation:landscape){html body.tb-ui.tb-ui.movil{--tb-hoja:clamp(300px,42vw,400px)}}
-html body.tb-ui.tb-ui.movil *,html body.tb-ui.tb-ui.movil *::before,html body.tb-ui.tb-ui.movil *::after{animation:none!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none!important;scroll-behavior:auto!important}
-html body.tb-ui.tb-ui.movil :is(#ataques .aq-card,.caja,.pestana>section,dialog,#tbArriba,#tbBarra){box-shadow:none!important}
-html body.tb-ui.tb-ui.movil #tbArriba{gap:4px;padding-left:calc(6px + env(safe-area-inset-left,0px));padding-right:calc(6px + env(safe-area-inset-right,0px))}
-html body.tb-ui.tb-ui.movil #tbTurno{height:42px;padding:2px 8px;column-gap:6px}
-html body.tb-ui.tb-ui.movil #tbTurno i{width:8px;height:30px}
-html body.tb-ui.tb-ui.movil #tbTurno b{font-size:14px}
-html body.tb-ui.tb-ui.movil #tbTurno small{display:none}
-html body.tb-ui.tb-ui.movil #tbReloj{min-width:0;font-size:15px}
-html body.tb-ui.tb-ui.movil #tbVistas{gap:3px}
-html body.tb-ui.tb-ui.movil #tbVistas button{width:38px;height:42px;min-height:42px;font-size:17px;border-radius:10px}
-html body.tb-ui.tb-ui.movil #tbVistas [data-clic=btn3d]{display:none}
-html body.tb-ui.tb-ui.movil #tbBarra{gap:2px}
-html body.tb-ui.tb-ui.movil #tbBarra [data-tbv=registro]{display:none}
-html body.tb-ui.tb-ui.movil #tbBarra button{gap:1px;font-size:10px;border-radius:10px}
-html body.tb-ui.tb-ui.movil #tbBarra button i{font-size:20px}
-html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{font-size:12px}
-html body.tb-ui.tb-ui.movil #tbCab h2{font-size:16px}
-html body.tb-ui.tb-ui.movil #tbCab button{width:38px;height:38px;min-height:38px}
-html body.tb-ui.tb-ui.movil :is(#ataques,#inferior,#panel){padding:8px 8px 16px!important}
-html body.tb-ui.tb-ui.movil #tbMas .tb-rej{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-html body.tb-ui.tb-ui.movil #tbMas button{min-height:68px;font-size:11px;border-radius:12px}
-html body.tb-ui.tb-ui.movil #tbMas button i{font-size:22px}
-@media (orientation:portrait){
-  html body.tb-ui.tb-ui.movil #tbBarra{padding:4px calc(4px + env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) calc(4px + env(safe-area-inset-left,0px))}
-  html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{flex:1.4 1 0}
-  html body.tb-ui.tb-ui.movil[data-tb=turnos] #inferior{grid-template-columns:minmax(0,1fr)}
-}
-@media (orientation:landscape){
-  html body.tb-ui.tb-ui.movil #tbBarra{gap:2px;padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom,0px))}
-  html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{flex:0 0 52px}
-}
-@media (max-width:360px){html body.tb-ui.tb-ui.movil #tbVistas :is([data-clic=zoomMenos],[data-clic=zoomMas]){display:none}}
-/* ---------- MÓVIL: pantallas de 1080×2408 y similares (360–412 px CSS de ancho) ---------- */
-html body.tb-ui.tb-ui.movil #panel,html body.tb-ui.tb-ui.movil #inferior,html body.tb-ui.tb-ui.movil #ataques{overflow-x:hidden!important;overflow-y:auto!important}
-html body.tb-ui.tb-ui.movil #panel :is(section,.caja,.fila,.campoAct,label){min-width:0;max-width:100%}
-html body.tb-ui.tb-ui.movil #panel .fila{flex-wrap:wrap;gap:6px}
-html body.tb-ui.tb-ui.movil #panel .pestana>section{padding:8px;margin-bottom:8px}
-html body.tb-ui.tb-ui.movil #panel :is(img,canvas,textarea,select,input){max-width:100%}
-html body.tb-ui.tb-ui.movil :is(#panel,#inferior) :is(button,select){min-height:42px}
-html body.tb-ui.tb-ui.movil #inferior button,html body.tb-ui.tb-ui.movil #inferior input{min-height:42px}
-html body.tb-ui.tb-ui.movil dialog[open]{max-width:calc(100vw - 12px)!important;max-height:calc(100dvh - 16px)!important;box-sizing:border-box}
-@media (orientation:portrait){
-  html body.tb-ui.tb-ui.movil{--tb-hoja:56dvh}
-  html body.tb-ui.tb-ui.movil[data-tb=ataques]{--tb-hoja:48dvh}
-  html body.tb-ui.tb-ui.movil #ataques .aq-lista{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px;align-content:start}
-  html body.tb-ui.tb-ui.movil #ataques .aq-card .aq{min-height:76px!important;padding:6px 7px;gap:4px;min-width:0}
-  html body.tb-ui.tb-ui.movil #ataques .aq-nom{font-size:13px}
-  html body.tb-ui.tb-ui.movil #ataques .aq-tags{font-size:10px;gap:3px}
-  html body.tb-ui.tb-ui.movil #ataques .aq-ef{-webkit-line-clamp:2!important;font-size:10px;padding-top:3px}
-  html body.tb-ui.tb-ui.movil #ataques .aq-card .acc-mov{padding:0 6px 6px;gap:4px;align-items:stretch}
-  html body.tb-ui.tb-ui.movil #ataques .aq-card :is(select,input){max-width:100%;min-width:0}
-  html body.tb-ui.tb-ui.movil #ataques .aq-card button{min-height:40px}
-}
-@media (orientation:landscape){
-  html body.tb-ui.tb-ui.movil{--tb-top:calc(44px + env(safe-area-inset-top,0px));--tb-riel:calc(68px + env(safe-area-inset-right,0px));--tb-cab:38px}
-  html body.tb-ui.tb-ui.movil #tbTurno{height:36px}
-  html body.tb-ui.tb-ui.movil #tbTurno i{height:24px}
-  html body.tb-ui.tb-ui.movil #tbVistas button{height:36px;min-height:36px}
-  html body.tb-ui.tb-ui.movil #tbCab button{width:34px;height:34px;min-height:34px}
-  html body.tb-ui.tb-ui.movil #tbBarra button i{font-size:17px}
-  html body.tb-ui.tb-ui.movil #tbBarra #tbAccion{flex-basis:46px}
-}
-/* ---------- MÓVIL: solo el texto necesario para jugar (⤢ en la hoja enseña las descripciones) ---------- */
-html body.tb-ui.tb-ui.movil:not(.tb-grande) #ataques .aq-ef{display:none!important}
-html body.tb-ui.tb-ui.movil #ataques .aq-card .aq{min-height:64px!important}
-html body.tb-ui.tb-ui.movil #panel .pestana p.nota:not([id]),html body.tb-ui.tb-ui.movil #panel .pestana small.pista:not([id]),html body.tb-ui.tb-ui.movil #inferior p.nota:not([id]){display:none!important}
-html body.tb-ui.tb-ui.movil.tb-grande #ataques .aq-lista{grid-template-columns:minmax(0,1fr)!important}
-html body.tb-ui.tb-ui.movil.tb-grande #ataques .aq-ef{-webkit-line-clamp:unset!important;font-size:12px}
 </style>
 <script id="tb-ui">
 (() => {
   if (typeof ES_VISTA_JUG !== "undefined" && ES_VISTA_JUG) return;
   const CLAVE = "tableroUITablet";
   const quiere = () => { try { return localStorage.getItem(CLAVE) !== "0"; } catch (e) { return true; } };
-  window.tbUiActiva = () => quiere() && document.body.classList.contains("tablet") && !document.body.classList.contains("vista-jug");
+  window.tbUiActiva = () => quiere() && document.body.classList.contains("tablet") && !document.body.classList.contains("movil") && !document.body.classList.contains("vista-jug");
   const crear = (tag, id, html = "") => { const n = document.createElement(tag); n.id = id; n.innerHTML = html; document.body.appendChild(n); return n; };
 
   const arriba = crear("header", "tbArriba", `<button type="button" id="tbTurno" aria-label="Ver turnos"><i></i><b></b><small></small><span><u></u></span></button>
@@ -42273,7 +42201,7 @@ html body.tb-ui.tb-ui.movil.tb-grande #ataques .aq-ef{-webkit-line-clamp:unset!i
       cab.querySelector("h2").textContent = TITULOS[v] || pestanaBtn(v)?.textContent || "";
       cab.querySelector("#tbAtras").hidden = ["ataques", "turnos", "mas", "pokemon", "pokemons", "registro"].includes(v);
     }
-    barra.querySelectorAll("[data-tbv]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.tbv === v || x.dataset.tbv === "mas" && !!v && b.dataset.tb === "panel" && !["pokemon", "pokemons", ...(b.classList.contains("movil") ? [] : ["registro"])].includes(v))));
+    barra.querySelectorAll("[data-tbv]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.tbv === v || x.dataset.tbv === "mas" && !!v && b.dataset.tb === "panel" && !["pokemon", "pokemons", "registro"].includes(v))));
     actualizar();
     requestAnimationFrame(() => {                               // el mapa ha cambiado de tamaño: la ficha elegida sigue a la vista
       if (v) document.querySelector("#tablero .token.sel")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -42285,7 +42213,7 @@ html body.tb-ui.tb-ui.movil.tb-grande #ataques .aq-ef{-webkit-line-clamp:unset!i
   function pintarMas() {
     const cartas = [], carta = (ic, texto, fn) => cartas.push({ ic, texto, fn });
     document.querySelectorAll("#pestanas button[data-p]").forEach(p => {
-      if (!p.hidden && !["pokemon", "pokemons", ...(document.body.classList.contains("movil") ? [] : ["registro"])].includes(p.dataset.p)) carta(p.dataset.ic, p.textContent, () => abrir(p.dataset.p));
+      if (!p.hidden && !["pokemon", "pokemons", "registro"].includes(p.dataset.p)) carta(p.dataset.ic, p.textContent, () => abrir(p.dataset.p));
     });
     document.querySelectorAll("#filaSalir button").forEach(x => {
       if (x.hidden || x.disabled) return;
@@ -42410,7 +42338,7 @@ html body.tb-ui.tb-ui.movil.tb-grande #ataques .aq-ef{-webkit-line-clamp:unset!i
   const ajuste = $("ajLimiteTurno")?.closest(".fila");
   if (ajuste) {
     const fila = document.createElement("div"); fila.className = "fila"; fila.id = "filaUITablet";
-    fila.innerHTML = `<label style="flex:1"><input type="checkbox" id="ajUITablet"> 📱 Interfaz táctil (móvil y tablet)</label>`;
+    fila.innerHTML = `<label style="flex:1"><input type="checkbox" id="ajUITablet"> 📱 Interfaz de tablet</label>`;
     ajuste.before(fila);
     $("ajUITablet").checked = quiere();
     $("ajUITablet").onchange = e => elegir(e.target.checked);
@@ -42427,5 +42355,208 @@ html body.tb-ui.tb-ui.movil.tb-grande #ataques .aq-ef{-webkit-line-clamp:unset!i
 })();
 </script>
 <!-- #endregion -->
+<style id="mv-css">
+#mvArriba,#mvBarra,#mvCab,#mvHoja{display:none}
+html body.mv.mv{--t:calc(40px + env(safe-area-inset-top,0px));--d:calc(60px + env(safe-area-inset-bottom,0px));--h:44dvh;position:static;display:block;overflow:hidden;width:auto!important;height:100dvh!important;min-width:0;min-height:0;margin:0;padding:0;background:#101319;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+html body.mv.mv *,html body.mv.mv *::before,html body.mv.mv *::after{animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important}
+html body.mv.mv :is(#ataques,#inferior,#panel) *,html body.mv.mv dialog{box-shadow:none!important}
+html body.mv.mv :is(#zoomCtl,#padMovil,#infoBtn,#edDBtn,#btnMapa,#btnCerrarPanelMovil,#pestanas,#filaSalir,#movilMenuInicio,#movilMenuMas,#movilMenuCabecera,#relojTurno,#leyendaMarcas,#btnTurno,#contadorFps){display:none!important}
+html body.mv.mv :is(#zona,#colTab){display:contents!important}
+html body.mv.mv #visor{position:fixed!important;z-index:1;inset:var(--t) 0 var(--d) 0!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important}
+html body.mv.mv.mv-h #visor{bottom:calc(var(--d) + var(--h))!important}
+html body.mv.mv #mvArriba{display:flex;position:fixed;z-index:34;top:0;left:0;right:0;height:var(--t);box-sizing:border-box;padding:env(safe-area-inset-top,0px) 10px 0;gap:8px;align-items:center;background:#181c24;color:#fff;font:700 14px system-ui,sans-serif}
+#mvArriba i{width:10px;height:22px;border-radius:5px}
+#mvArriba b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mvArriba span{width:72px;height:8px;background:#0b0d11}
+#mvArriba u{display:block;height:100%;background:#4ade80}
+#mvArriba button{width:40px;height:34px;min-height:0;padding:0;border:0;border-radius:8px;background:#2a303c;color:#fff;font-size:18px}
+html body.mv.mv #mvBarra{display:grid;grid-template-columns:1fr 1fr 1.4fr 1fr 1fr;gap:4px;position:fixed;z-index:38;left:0;right:0;bottom:0;height:var(--d);box-sizing:border-box;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));background:#181c24}
+#mvBarra button{min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:10px;background:#252b36;color:#fff;font:700 11px/1.2 system-ui,sans-serif}
+#mvBarra i{display:block;font-style:normal;font-size:22px}
+#mvBarra [aria-pressed=true]{outline:2px solid var(--laton)}
+#mvBarra #mvAccion{background:var(--laton);color:#181b1f;font-size:13px}
+#mvBarra #mvAccion:disabled{background:#2a303c;color:#737c8c}
+#mvBarra button[hidden]{visibility:hidden;display:block}
+html body.mv.mv.mv-h #mvCab{display:flex;position:fixed;z-index:37;left:0;right:0;bottom:calc(var(--d) + var(--h) - 40px);height:40px;box-sizing:border-box;align-items:center;gap:6px;padding:0 8px;background:#1a1e27;border-top:2px solid var(--laton);color:#fff}
+#mvCab b{flex:1;font:700 15px system-ui,sans-serif}
+#mvCab button{width:44px;height:34px;min-height:0;padding:0;border:0;border-radius:8px;background:#2a303c;color:#fff;font-size:16px}
+#mvCab button[hidden]{display:none}
+html body.mv.mv :is(#ataques,#inferior,#panel){display:none!important}
+html body.mv.mv[data-mv=ataques] #ataques:not([hidden]),html body.mv.mv[data-mv=turnos] #inferior,html body.mv.mv[data-mv=panel] #panel,html body.mv.mv[data-mv=menu] #mvHoja,html body.mv.mv[data-mv=ataques] #mvHoja{display:block!important}
+html body.mv.mv :is(#ataques,#inferior,#panel,#mvHoja){position:fixed!important;z-index:36;inset:auto 0 var(--d) 0!important;width:auto!important;height:calc(var(--h) - 40px)!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;box-sizing:border-box;padding:6px!important;border:0!important;border-radius:0!important;overflow:hidden auto!important;background:#1a1e27;color:#aab2c0;contain:strict}
+html body.mv.mv #mvHoja{z-index:35}
+html body.mv.mv.mv-full{--h:calc(100dvh - var(--t) - var(--d))}
+html body.mv.mv.mv-full #visor{visibility:hidden}
+html body.mv.mv #ataques .aq-lista{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;grid-auto-columns:auto!important;gap:6px;height:auto!important;max-height:none!important;overflow:visible!important;align-content:start}
+html body.mv.mv #ataques .aq-card{width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;max-height:none!important;flex:none!important;overflow:visible;background:#222834!important}
+html body.mv.mv #ataques .aq{height:auto!important;min-height:56px!important;min-width:0;padding:6px}
+html body.mv.mv #ataques :is(.aq-ef,.aq-datos){display:none!important}
+html body.mv.mv #ataques .aq-tags>:not(.aq-tipo){display:none}
+html body.mv.mv.mv-info #ataques .aq-lista{grid-template-columns:minmax(0,1fr)!important}
+html body.mv.mv.mv-info #ataques .aq-ef{display:block!important}
+html body.mv.mv.mv-info #ataques .aq-datos{display:flex!important;flex-wrap:wrap}
+html body.mv.mv.mv-info #ataques .aq-tags>*{display:inline-block}
+html body.mv.mv #ataques :is(select,input,.usar){min-height:42px;max-width:100%;min-width:0;font-size:16px}
+html body.mv.mv #ataques .acc-mov{padding:0 6px 6px;align-items:stretch}
+html body.mv.mv #inferior .caja{display:block;width:auto!important;height:auto!important;min-height:0!important;max-height:none!important;margin:0 0 6px!important;position:static!important;border:0}
+html body.mv.mv #orden{height:auto!important;max-height:none!important;overflow:visible!important}
+html body.mv.mv #panel .pestana:not([hidden]){display:block!important;columns:auto!important;width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important}
+html body.mv.mv #panel .pestana>section{margin:0 0 6px;padding:8px;width:auto;border-radius:8px;content-visibility:auto}
+html body.mv.mv #panel .pestana::before{display:none}
+html body.mv.mv #panel .fila{flex-wrap:wrap}
+html body.mv.mv #panel :is(.fila>*,img,canvas,select,input,textarea){max-width:100%;min-width:0}
+html body.mv.mv :is(#panel,#inferior) :is(button,select,input:not([type=checkbox]):not([type=radio])){min-height:42px;font-size:16px}
+html body.mv.mv :is(#panel,#inferior) :is(p.nota,small.pista):not([id]){display:none!important}
+html body.mv.mv #mvHoja .g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#mvHoja .g button{min-width:0;min-height:64px;padding:4px;border:0;border-radius:10px;background:#252b36;color:#fff;font:700 11px system-ui,sans-serif}
+#mvHoja i{display:block;font-style:normal;font-size:24px}
+html body.mv.mv dialog[open]{max-width:calc(100vw - 8px)!important;max-height:calc(100dvh - 8px)!important;box-sizing:border-box}
+html body.mv.mv :is(#aviso,#socAvisos){top:calc(var(--t) + 6px)}
+html body.mv.mv #rgHud{top:calc(var(--t) + 4px);left:50%;max-width:calc(100vw - 12px)}
+html body.mv.mv #rgMando{bottom:calc(var(--d) + 4px);left:50%;max-width:calc(100vw - 8px);z-index:33}
+@media (orientation:landscape){
+html body.mv.mv{--t:calc(34px + env(safe-area-inset-top,0px));--d:env(safe-area-inset-bottom,0px);--r:calc(76px + env(safe-area-inset-right,0px));--w:min(46vw,400px);--h:calc(100dvh - var(--t) - var(--d))}
+html body.mv.mv #mvArriba{right:var(--r);padding-left:max(10px,env(safe-area-inset-left,0px))}
+html body.mv.mv #mvArriba button{height:28px}
+html body.mv.mv #mvBarra{display:flex;flex-direction:column;top:0;left:auto;width:var(--r);height:auto;padding:4px calc(4px + env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) 4px}
+html body.mv.mv #mvBarra button{flex:1 1 0;font-size:10px}
+html body.mv.mv #mvBarra #mvAccion{flex-grow:1.4;font-size:12px}
+html body.mv.mv #mvBarra i{font-size:18px}
+html body.mv.mv #visor{right:var(--r)!important;bottom:var(--d)!important}
+html body.mv.mv.mv-h #visor{right:calc(var(--r) + var(--w))!important;bottom:var(--d)!important}
+html body.mv.mv :is(#ataques,#inferior,#panel,#mvHoja){left:auto!important;right:var(--r)!important;width:var(--w)!important}
+html body.mv.mv.mv-h #mvCab{left:auto;right:var(--r);width:var(--w);top:var(--t);bottom:auto}
+html body.mv.mv.mv-full :is(#ataques,#inferior,#panel,#mvHoja){left:0!important;width:auto!important}
+html body.mv.mv.mv-full #mvCab{left:0;width:auto}
+html body.mv.mv :is(#rgHud,#rgMando){left:calc((100vw - var(--r)) / 2);max-width:calc(100vw - var(--r) - 8px)}
+html body.mv.mv #rgMando{bottom:4px}
+html body.mv.mv.mv-h :is(#rgHud,#rgMando){left:calc((100vw - var(--r) - var(--w)) / 2);max-width:calc(100vw - var(--r) - var(--w) - 8px)}
+}
+</style>
+<script id="mv-ui">
+(() => {
+  if (typeof ES_VISTA_JUG !== "undefined" && ES_VISTA_JUG) return;
+  const K = "tableroUIMovil", B = document.body;
+  const quiere = () => { try { return localStorage.getItem(K) !== "0"; } catch (e) { return true; } };
+  window.mvUiActiva = () => quiere() && B.classList.contains("movil") && !B.classList.contains("vista-jug");
+  const crear = (id, html = "") => { const n = document.createElement("div"); n.id = id; n.innerHTML = html; B.appendChild(n); return n; };
+  const btn = (v, ic, t) => `<button type="button" data-v="${v}"><i>${ic}</i>${t}</button>`;
+  const arriba = crear("mvArriba", `<i></i><b></b><span><u></u></span><button type="button" aria-label="Ver todo el mapa">⤢</button>`);
+  const barra = crear("mvBarra", btn("ataques", "⚔️", "Ataques") + btn("pokemon", "📊", "Ficha") + `<button type="button" id="mvAccion"></button>` + btn("turnos", "⏱️", "Turnos") + btn("menu", "☰", "Menú"));
+  const cab = crear("mvCab", `<b></b><button type="button" data-c="info" aria-label="Detalles">ⓘ</button><button type="button" data-c="full" aria-label="Ampliar">⤢</button><button type="button" data-c="x" aria-label="Cerrar">✕</button>`);
+  const hoja = crear("mvHoja");
+  const tab = n => document.querySelector(`#pestanas button[data-p="${n}"]`);
+  const FIJAS = ["ataques", "turnos", "menu"];
+  let vista = null, activa = false, reloj = 0, firma = "";
+
+  function abrir(v) {
+    vista = v;
+    B.classList.remove("mv-info", "mv-full");
+    B.classList.toggle("mv-h", !!v);
+    if (!v) delete B.dataset.mv;
+    else {
+      B.dataset.mv = FIJAS.includes(v) ? v : "panel";
+      if (B.dataset.mv === "panel") { abrirPestana(v); $("panel").scrollTop = 0; B.classList.toggle("mv-full", !matchMedia("(orientation:landscape)").matches); }
+      cab.querySelector("b").textContent = { ataques: "Ataques", turnos: "Turnos", menu: "Menú", pokemon: "Ficha" }[v] || tab(v)?.textContent || "";
+      cab.querySelector("[data-c=info]").hidden = v !== "ataques";
+      if (v === "menu") menu();
+      if (v === "ataques") hoja.textContent = $("ataques").hidden ? "Elige una ficha." : "";
+      if (v === "turnos") { turnoSeguido = null; seguirTurno(); }
+    }
+    barra.querySelectorAll("[data-v]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.v === v)));
+    requestAnimationFrame(() => {
+      document.querySelector("#tablero .token.sel")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      pintarBarraApuntar();
+    });
+  }
+
+  function menu() {
+    const g = document.createElement("div"); g.className = "g";
+    const carta = (ic, t, fn) => {
+      const b = document.createElement("button"); b.type = "button";
+      b.innerHTML = "<i></i><span></span>"; b.firstChild.textContent = ic; b.lastChild.textContent = t; b.onclick = fn; g.appendChild(b);
+    };
+    document.querySelectorAll("#pestanas button[data-p]").forEach(p => { if (!p.hidden && p.dataset.p !== "pokemon") carta(p.dataset.ic, p.textContent, () => abrir(p.dataset.p)); });
+    document.querySelectorAll("#filaSalir button").forEach(x => {
+      if (x.hidden || x.disabled) return;
+      const m = x.textContent.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u);
+      carta(m ? m[1] : "🚪", m ? m[2] : x.textContent, () => { abrir(null); x.click(); });
+    });
+    [["btnPantallaCompletaApp", "⛶", "Pantalla completa"], ["infoBtn", "ℹ️", "Información"], ["edDBtn", "✏️", "Editar datos"], ["btnVisJug", "👁️", "Jugadores"]].forEach(([id, ic, t]) => {
+      const x = $(id); if (x && !x.hidden) carta(ic, t, () => { abrir(null); x.click(); });
+    });
+    carta("🖥️", "Interfaz clásica", () => elegir(false));
+    hoja.replaceChildren(g);
+  }
+
+  function actualizar() {
+    const t = buscar(estado.turnoId) || buscar(estado.sel);
+    const ini = $("btnIni"), fin = $("btnTurno"), empezar = !enCombate() && !enExploracion() && !ini.hidden;
+    const d = [t ? t.nombre : "", t ? colorEq(t) : "#6b7280", t && t.vidaMax ? Math.max(0, Math.min(100, t.vida / t.vidaMax * 100)) : 0,
+      empezar ? "Iniciar" : fin.textContent, !empezar && fin.disabled];
+    if (String(d) === firma) return;
+    firma = String(d);
+    arriba.querySelector("b").textContent = d[0];
+    arriba.querySelector("i").style.background = d[1];
+    arriba.querySelector("u").style.width = d[2] + "%";
+    const a = $("mvAccion"); a.textContent = d[3]; a.disabled = d[4];
+  }
+
+  barra.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "mvAccion") { $(!enCombate() && !enExploracion() && !$("btnIni").hidden ? "btnIni" : "btnTurno").click(); return setTimeout(actualizar, 50); }
+    abrir(vista === b.dataset.v ? null : b.dataset.v);
+  };
+  arriba.onclick = e => { if (e.target.closest("button")) $("zoomFit").click(); };
+  cab.onclick = e => {
+    const c = e.target.closest("button")?.dataset.c;
+    if (c === "x") abrir(null);
+    else if (c) B.classList.toggle("mv-" + c);
+  };
+  // Al apuntar o colocar algo, la hoja se quita para ver el mapa
+  const alMapa = e => {
+    if (!activa || !e.target.closest("button[data-acc],button.aq,.usar,.dp-mode-card:not(#btnModoCoop)")) return;
+    setTimeout(() => {
+      if ($("ataques").querySelector(".aq-card.pend :is(select,input)")) return;
+      pintarBarraApuntar();
+      const colocar = $("cambioColocacion"), apuntar = $("barraApuntar");
+      if (preparandoAtaque || estado.areas.length && estado.areas[0].att === estado.sel || estado.confUsr && estado.confUsr.att === estado.sel || colocar && !colocar.hidden || apuntar && !apuntar.hidden || e.target.closest(".dp-mode-card")) abrir(null);
+    }, 120);
+  };
+  $("ataques").addEventListener("click", alMapa);
+  $("panel").addEventListener("click", alMapa);
+  document.addEventListener("click", e => { if (activa && e.target.closest('#elegirModo [data-modo="coop"]')) setTimeout(() => abrir("modos"), 50); });
+
+  function aplicar() {
+    const si = mvUiActiva();
+    if (si === activa) return;
+    activa = si;
+    B.classList.toggle("mv", si);
+    const vieja = $("layout-tablet"); if (vieja) vieja.disabled = si;
+    if (si) { firma = ""; actualizar(); reloj = setInterval(actualizar, 500); }
+    else { clearInterval(reloj); abrir(null); }
+    aplicarModoControles();
+    if (si) B.classList.remove("mapa-amplio");
+    requestAnimationFrame(() => { aplicarGeometria(); dibujar(); });
+  }
+  function elegir(si) {
+    try { localStorage.setItem(K, si ? "1" : "0"); } catch (e) {}
+    const c = $("ajUIMovil"); if (c) c.checked = si;
+    aplicar();
+  }
+  const ajuste = $("ajLimiteTurno")?.closest(".fila");
+  if (ajuste && B.classList.contains("movil")) {
+    const f = document.createElement("div"); f.className = "fila";
+    f.innerHTML = `<label style="flex:1"><input type="checkbox" id="ajUIMovil"> 📱 Interfaz de móvil</label>`;
+    ajuste.before(f);
+    $("ajUIMovil").checked = quiere();
+    $("ajUIMovil").onchange = e => elegir(e.target.checked);
+  }
+  addEventListener("resize", aplicar);
+  // Al girar el móvil se recoloca el panel abierto
+  matchMedia("(orientation:landscape)").addEventListener("change", e => { if (activa) B.classList.toggle("mv-full", B.dataset.mv === "panel" && !e.matches); });
+  aplicar();
+})();
+</script>
 </body>
 </html>
