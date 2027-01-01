@@ -4554,7 +4554,7 @@ body.sin-anim #pestanas button{transition:none}
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajSonido"> Sonido de los avisos</label></div>
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajSinAnim"> 🚫 Modo sin animaciones (quita todos los movimientos; va más ligero)</label></div>
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajAnim"> Animaciones de golpe y números flotantes</label></div>
-    <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajLimiteTurno"> ⏳ Roguelike: pasar el turno solo a los 2 minutos</label></div>
+    <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajLimiteTurno"> ⏳ Pasar el turno solo al cabo de 1 minuto</label></div>
 <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajAutoKO"> Quitar del tablero a las criaturas debilitadas</label></div>
     <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajEquilibrio"> Equilibrar alcance y área de los ataques según su potencia</label></div>
     <div class="fila"><label for="ajFps" style="flex:1">Fotogramas por segundo</label><select id="ajFps"><option value="30">30 (recomendado)</option><option value="60">60</option></select></div>
@@ -4740,7 +4740,7 @@ window.alert = texto => { uiCuadro("aviso", texto); };
 window.pantalla = (() => {
   const ANCHO = 1696, ALTO = 917, mqPC = matchMedia("(min-width:1025px)");
   // Tablet táctil (no móvil ni PC): usa su propia distribución a tamaño real, sin encoger la de PC
-  const esTablet = () => matchMedia("(pointer:coarse)").matches && Math.min(screen.width, screen.height) >= 600 && Math.min(screen.width, screen.height) <= 1100 && innerWidth >= 700;
+  const esTablet = () => matchMedia("(pointer:coarse)").matches && Math.min(screen.width, screen.height) >= 600 && Math.min(screen.width, screen.height) <= 1100 && innerWidth >= 600;
   const escritorio = { get matches() { return mqPC.matches && !esTablet(); } };
   let usuario = 1, z = 1, zr = 1;   // zr = cuánto aplica este navegador el zoom a getBoundingClientRect (z, o 1 en Safari antiguo)
   try { usuario = +localStorage.getItem("zoomPantalla") || 1; } catch (e) {}
@@ -11071,7 +11071,7 @@ const AJ_BASE = {   // valores de fábrica de los ajustes; AJ = estos + lo que e
   spritesPokemon: false,
   modoCombate: "dados",
   autoKO:    true,      // quitar del tablero a las criaturas debilitadas
-  limiteTurno: true,    // roguelike: el turno pasa solo a los 2 minutos
+  limiteTurno: true,    // el turno pasa solo al cabo de 1 minuto
   equilibrio: true,     // alcance y área de los ataques equilibrados según su potencia (ver 01.1)
 };
 const AJ = Object.assign({}, AJ_BASE);
@@ -18441,6 +18441,7 @@ function teñirIniciativa(t) {                             // el recuadro toma l
 }
 let turnoSeguido = null, seguirReloj = 0;
 function seguirTurno() {                                    // la lista baja sola hasta el turno actual (se ve también el anterior)
+  if (window.tbUiActiva?.() && document.body.dataset.tb !== "turnos") return;   // tablet con la lista cerrada: medirla obligaría a recolocar toda la página
   const lista = $("orden"), turno = lista.querySelector(".ini.activo[role]");
   if (!turno) { turnoSeguido = null; return; }
   if (turnoSeguido === estado.turnoId) return;              // mismo turno: no se mueve, por si se está mirando más abajo
@@ -20438,7 +20439,7 @@ function dpRogueRecord(piso = 0) {                         // nivel más alto al
 // Coloca los menús del roguelike en la columna de iniciativa para que no tapen el mapa ni los ataques.
 // Si esa columna está oculta (algunas vistas), flotan como antes.
 function dpRogueColocar(el) {
-  const col = $("inferior"), destino = col && col.getClientRects().length ? col : document.body;
+  const col = $("inferior"), destino = col && col.getClientRects().length && !window.tbUiActiva?.() ? col : document.body;
   if (el.parentNode !== destino) destino.appendChild(el);
 }
 function dpRogueContador() {
@@ -22089,6 +22090,7 @@ addEventListener("keydown", e => {
 //#region 18.2 Pestañas del panel
 const PEST_SOLO_ANFITRION = ["criaturas", "tablero", "guardado", "jugadores", "master"];   // el jugador (invitado) no las ve
 const modoControlesActivo = () => {
+  if (window.tbUiActiva?.()) return false;   // la interfaz de tablet sustituye al modo de botones
   try { return localStorage.getItem("tableroControlesMovil") === "1"; }
   catch (_) { return false; }
 };
@@ -22553,7 +22555,7 @@ function aplicarAjustes(redibujar) {
   $("ajEfectos").checked = AJ.verEfectos !== false;
   $("ajMapaAmplio").checked = AJ.mapaAmplio === true;
   const cambiaMapa = document.body.classList.contains("mapa-amplio") !== (AJ.mapaAmplio === true);
-  document.body.classList.toggle("mapa-amplio", AJ.mapaAmplio === true);
+  document.body.classList.toggle("mapa-amplio", AJ.mapaAmplio === true && !window.tbUiActiva?.());
   if (cambiaMapa) requestAnimationFrame(() => dispatchEvent(new Event("resize")));
   $("ajZonaMov").checked = AJ.zonaMov !== false; $("ajBarras").checked = AJ.barras !== false; $("ajEstados").checked = AJ.estados !== false;
   $("ajSpritesPokemon").checked = AJ.spritesPokemon === true;
@@ -33601,8 +33603,8 @@ function dpVigilarTurno() {
   } else dpProgramarTurnoCPU();                                                  // la CPU tenía el turno y nadie la despertó
 }
 if (!location.hash.startsWith("#vista")) setInterval(dpVigilarTurno, 1000);
-// Límite de turno del roguelike: a los 2 minutos se suelta lo que lo tenga bloqueado y se pasa (Ajustes permite quitarlo).
-const DP_LIMITE_TURNO = 120000, DP_AVISO_TURNO = 30000;
+// Límite de turno en todos los combates: al cabo de 1 minuto se suelta lo que lo tenga bloqueado y se pasa (Ajustes permite quitarlo).
+const DP_LIMITE_TURNO = 60000, DP_AVISO_TURNO = 15000;
 let dpLimiteClave = "", dpLimiteGastado = 0, dpLimiteAntes = 0, dpLimiteAvisado = false;
 function dpForzarPasoTurno() {
   clearTimeout(pasoT); pasoT = 0;
@@ -33615,7 +33617,7 @@ function dpForzarPasoTurno() {
   zonaAtaque = null; zonaCentro = null; zonaLinea = null;
   $("btnTurno").classList.remove("cargando");
   const t = buscar(estado.turnoId);
-  log(`⏳ Se agotaron los 2 minutos${t ? ` de ${esc(t.nombre)}` : ""}: el turno pasa solo.`, true);
+  log(`⏳ Se agotó el minuto${t ? ` de ${esc(t.nombre)}` : ""}: el turno pasa solo.`, true);
   try { siguienteTurno(true); }
   catch (e) {                                        // si un efecto de fin de turno falla, se salta y se avanza igual
     console.error("Paso de turno forzado", e);
@@ -33627,13 +33629,13 @@ function dpLimiteDeTurno() {
   const ahora = Date.now(), paso = Math.min(5000, ahora - dpLimiteAntes);
   dpLimiteAntes = ahora;
   const game = typeof estado !== "undefined" && estado && estado.dpGame;
-  if (AJ.limiteTurno === false || !game || game.mode !== "rogue" || game.result || game.awaitingReward || game.rogueOver || game.selectingMoveReward || !enCombate()) { dpLimiteClave = ""; return pintarRelojTurno(); }
+  if (AJ.limiteTurno === false || (game && (game.result || game.awaitingReward || game.rogueOver || game.selectingMoveReward)) || !enCombate()) { dpLimiteClave = ""; return pintarRelojTurno(); }
   if (document.hidden && !redActivo()) return;       // jugando solo, con la pestaña oculta el reloj se para
   const t = buscar(estado.turnoId);
-  const clave = [game.id, game.floor, estado.tabAct, estado.ronda || 1, estado.turnoId, t && t.turnosJugados || 1, !!(t && t.deidadExtra)].join("|");
+  const clave = [game && game.id, game && game.floor, estado.tabAct, estado.ronda || 1, estado.turnoId, t && t.turnosJugados || 1, !!(t && t.deidadExtra)].join("|");
   if (clave !== dpLimiteClave) { dpLimiteClave = clave; dpLimiteGastado = 0; dpLimiteAvisado = false; return pintarRelojTurno(); }
   dpLimiteGastado += paso;
-  if (!dpLimiteAvisado && dpLimiteGastado >= DP_LIMITE_TURNO - DP_AVISO_TURNO) { dpLimiteAvisado = true; avisoLocal("⏳ Quedan 30 segundos de turno."); }
+  if (!dpLimiteAvisado && dpLimiteGastado >= DP_LIMITE_TURNO - DP_AVISO_TURNO) { dpLimiteAvisado = true; avisoLocal("⏳ Quedan 15 segundos de turno."); }
   if (dpLimiteGastado >= DP_LIMITE_TURNO && !esInv()) { dpLimiteGastado = 0; dpLimiteAvisado = false; dpForzarPasoTurno(); }
   pintarRelojTurno();
 }
@@ -42016,5 +42018,341 @@ body.ligero *, body.ligero *::before, body.ligero *::after { backdrop-filter: no
 body.ligero #tablero *, body.ligero #tablero *::before, body.ligero #tablero *::after { animation-iteration-count: 1 !important; }
 </style>
 <script>if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("ligero");</script>
+<!-- #region INTERFAZ DE TABLET · interfaz propia (horizontal y vertical): mapa a pantalla completa, barra táctil y una sola hoja abierta a la vez -->
+<style id="tb-css">
+#tbArriba,#tbBarra,#tbCab,#tbFondo,#tbMas,#tbVacio{display:none}
+html body.tb-ui.tb-ui{
+  --tb-top:calc(64px + env(safe-area-inset-top,0px));
+  --tb-dock:calc(86px + env(safe-area-inset-bottom,0px));
+  --tb-riel:calc(108px + env(safe-area-inset-right,0px));
+  --tb-cab:56px;
+  --tb-rh:0px;--tb-rm:0px;
+  position:static;display:block;overflow:hidden;width:auto!important;height:100dvh!important;min-width:0;min-height:0;margin:0;padding:0;background:#101319;
+  -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+@media (orientation:portrait){html body.tb-ui.tb-ui{--tb-hoja:min(56dvh,760px)}}
+@media (orientation:landscape){html body.tb-ui.tb-ui{--tb-hoja:clamp(340px,37vw,470px)}}
+
+/* ---------- lo que sobra de la interfaz de ordenador ---------- */
+html body.tb-ui.tb-ui :is(#zoomCtl,#padMovil,#infoBtn,#edDBtn,#btnMapa,#btnCerrarPanelMovil,#pestanas,#filaSalir,#movilMenuInicio,#movilMenuMas,#movilMenuCabecera,#relojTurno,#leyendaMarcas,#btnTurno){display:none!important}
+html body.tb-ui.tb-ui :is(#zona,#colTab){display:contents!important}
+
+/* ---------- mapa ---------- */
+html body.tb-ui.tb-ui #visor{position:fixed!important;z-index:1;top:calc(var(--tb-top) + var(--tb-rh))!important;left:0!important;right:0!important;bottom:calc(var(--tb-dock) + var(--tb-rm))!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;contain:layout paint}
+@media (orientation:portrait){html body.tb-ui.tb-ui[data-tb] #visor{bottom:calc(var(--tb-dock) + var(--tb-hoja) + var(--tb-rm))!important}}
+@media (orientation:landscape){
+  html body.tb-ui.tb-ui #visor{bottom:var(--tb-rm)!important;right:var(--tb-riel)!important}
+  html body.tb-ui.tb-ui[data-tb] #visor{right:calc(var(--tb-riel) + var(--tb-hoja))!important}
+}
+
+/* ---------- roguelike: marcador sobre el mapa y «Mando» debajo, sin taparlo ---------- */
+html body.tb-ui.tb-ui.modo-rogue{--tb-rh:36px;--tb-rm:64px}
+html body.tb-ui.tb-ui #rgHud{top:calc(var(--tb-top) + 5px);left:50%;max-width:calc(100vw - 16px)}
+html body.tb-ui.tb-ui #rgMando{bottom:calc(var(--tb-dock) + 6px);left:50%;flex-wrap:nowrap;max-width:calc(100vw - 8px);z-index:33}
+html body.tb-ui.tb-ui #rgMando button{min-height:46px}
+@media (orientation:portrait){html body.tb-ui.tb-ui[data-tb] #rgMando{bottom:calc(var(--tb-dock) + var(--tb-hoja) + 6px)}}
+@media (orientation:landscape){
+  html body.tb-ui.tb-ui #rgHud{left:calc((100vw - var(--tb-riel)) / 2);max-width:calc(100vw - var(--tb-riel) - 16px)}
+  html body.tb-ui.tb-ui #rgMando{bottom:6px;left:calc((100vw - var(--tb-riel)) / 2);max-width:calc(100vw - var(--tb-riel) - 8px)}
+  html body.tb-ui.tb-ui[data-tb] #rgHud{left:calc((100vw - var(--tb-riel) - var(--tb-hoja)) / 2);max-width:calc(100vw - var(--tb-riel) - var(--tb-hoja) - 16px)}
+  html body.tb-ui.tb-ui[data-tb] #rgMando{left:calc((100vw - var(--tb-riel) - var(--tb-hoja)) / 2);max-width:calc(100vw - var(--tb-riel) - var(--tb-hoja) - 8px)}
+}
+html body.tb-ui.tb-ui #rgDbgBar{top:calc(var(--tb-top) + 44px);bottom:auto;max-width:300px}
+
+/* ---------- barra de arriba ---------- */
+body.tb-ui #tbArriba{display:flex;position:fixed;z-index:34;top:0;left:0;right:0;height:var(--tb-top);box-sizing:border-box;align-items:center;gap:8px;padding:env(safe-area-inset-top,0px) calc(8px + env(safe-area-inset-right,0px)) 0 calc(8px + env(safe-area-inset-left,0px));background:#181c24;border-bottom:1px solid #2d3441;color:#fff}
+#tbTurno{flex:1 1 0;min-width:0;max-width:440px;display:grid!important;grid-template-columns:14px minmax(0,1fr) auto;grid-template-rows:auto 6px;column-gap:10px;row-gap:4px;align-items:center;height:52px;padding:4px 12px;text-align:left;border:1px solid #333b49;border-radius:14px;background:#222834;color:#fff}
+#tbTurno i{grid-row:1/3;width:14px;height:36px;border-radius:7px;background:#6b7280}
+#tbTurno b{font:700 16px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tbTurno small{font:600 12px system-ui,sans-serif;color:#aab2c0;white-space:nowrap}
+#tbTurno span{grid-column:2/4;height:6px;border-radius:3px;background:#0b0d11;overflow:hidden}
+#tbTurno span u{display:block;height:100%;background:#4ade80}
+#tbReloj{flex:none;min-width:58px;text-align:center;font:800 20px system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#a5d8ff}
+#tbReloj.apura{color:#f87171}
+#tbVistas{flex:none;display:flex;gap:6px;margin-left:auto}
+#tbVistas button{width:50px;height:50px;min-height:50px;padding:0;border:1px solid #333b49;border-radius:14px;background:#222834;color:#fff;font-size:20px}
+#tbVistas button[aria-pressed=true]{background:var(--laton);color:#181b1f}
+
+/* ---------- barra principal: abajo en vertical, columna a la derecha en horizontal ---------- */
+body.tb-ui #tbBarra{display:flex;position:fixed;z-index:38;box-sizing:border-box;gap:6px;background:#181c24;color:#fff}
+#tbBarra button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:0;margin:0;padding:4px 2px;border:1px solid transparent;border-radius:16px;background:transparent;color:#c8cfdb;font:700 12px system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#tbBarra button i{font-style:normal;font-size:26px;line-height:1}
+#tbBarra button:active{background:#2c3442}
+#tbBarra button[aria-pressed=true]{background:#2f3848;border-color:var(--laton);color:#fff}
+#tbBarra button[hidden]{display:none}
+#tbBarra #tbAccion{background:var(--laton);color:#181b1f;font-size:14px;line-height:1.15;text-align:center}
+#tbBarra #tbAccion:disabled{background:#2a303c;color:#737c8c}
+#tbBarra #tbAccion.listo{background:#4ade80}
+@media (orientation:portrait){
+  body.tb-ui #tbBarra{left:0;right:0;bottom:0;height:var(--tb-dock);padding:7px 8px calc(7px + env(safe-area-inset-bottom,0px));border-top:1px solid #2d3441}
+  #tbBarra button{flex:1 1 0}
+  #tbBarra #tbAccion{flex:1.9 1 0}
+}
+@media (orientation:landscape){
+  body.tb-ui #tbBarra{flex-direction:column;top:var(--tb-top);bottom:0;right:0;width:var(--tb-riel);padding:8px calc(8px + env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) 8px;border-left:1px solid #2d3441}
+  #tbBarra button{flex:1 1 0;max-height:84px}
+  #tbBarra #tbAccion{flex:0 0 104px;max-height:104px;margin-top:auto}
+}
+
+/* ---------- hoja: fondo, cabecera y hueco del contenido ---------- */
+body.tb-ui[data-tb] #tbFondo{display:block;position:fixed;z-index:35;background:#1a1e27}
+body.tb-ui[data-tb] #tbCab{display:flex;position:fixed;z-index:37;box-sizing:border-box;height:var(--tb-cab);align-items:center;gap:8px;padding:4px 10px;background:#1a1e27;border-bottom:1px solid #2d3441;color:#fff}
+#tbCab h2{flex:1;margin:0;font:700 19px Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tbCab button{flex:none;width:46px;height:46px;min-height:46px;padding:0;border:1px solid #333b49;border-radius:12px;background:#222834;color:#fff;font-size:18px}
+#tbCab button[hidden]{display:none}
+html body.tb-ui.tb-ui :is(#ataques,#inferior,#panel){display:none!important}
+html body.tb-ui.tb-ui[data-tb=ataques] #ataques:not([hidden]),html body.tb-ui.tb-ui[data-tb=turnos] #inferior,html body.tb-ui.tb-ui[data-tb=panel] #panel{display:block!important}
+@media (orientation:portrait){
+  body.tb-ui[data-tb] #tbFondo{left:0;right:0;bottom:var(--tb-dock);height:var(--tb-hoja);border-top:2px solid var(--laton)}
+  body.tb-ui[data-tb] #tbCab{left:0;right:0;bottom:calc(var(--tb-dock) + var(--tb-hoja) - var(--tb-cab) - 2px)}
+  html body.tb-ui.tb-ui :is(#ataques,#inferior,#panel,#tbMas,#tbVacio){position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:var(--tb-dock)!important;height:calc(var(--tb-hoja) - var(--tb-cab))!important}
+  body.tb-ui.tb-grande[data-tb] #tbFondo{height:auto;top:var(--tb-top)}
+  body.tb-ui.tb-grande[data-tb] #tbCab{bottom:auto;top:var(--tb-top)}
+  html body.tb-ui.tb-ui.tb-grande :is(#ataques,#inferior,#panel,#tbMas,#tbVacio){top:calc(var(--tb-top) + var(--tb-cab))!important;height:auto!important}
+}
+@media (orientation:landscape){
+  body.tb-ui[data-tb] #tbFondo{top:var(--tb-top);bottom:0;right:var(--tb-riel);width:var(--tb-hoja);border-left:2px solid var(--laton)}
+  body.tb-ui[data-tb] #tbCab{top:var(--tb-top);right:var(--tb-riel);width:var(--tb-hoja)}
+  html body.tb-ui.tb-ui :is(#ataques,#inferior,#panel,#tbMas,#tbVacio){position:fixed!important;left:auto!important;top:calc(var(--tb-top) + var(--tb-cab))!important;bottom:0!important;right:var(--tb-riel)!important;width:var(--tb-hoja)!important;height:auto!important}
+  body.tb-ui.tb-grande[data-tb] :is(#tbFondo,#tbCab){left:0;width:auto}
+  html body.tb-ui.tb-ui.tb-grande :is(#ataques,#inferior,#panel,#tbMas,#tbVacio){left:0!important;width:auto!important}
+}
+html body.tb-ui.tb-ui :is(#ataques,#inferior,#panel,#tbMas,#tbVacio){z-index:36;box-sizing:border-box;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#1a1e27!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;touch-action:pan-y;contain:layout paint}
+html body.tb-ui.tb-ui :is(#ataques,#inferior,#panel){padding:10px 10px 24px!important}
+
+/* ---------- ataques ---------- */
+html body.tb-ui.tb-ui #ataques .aq-lista{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))!important;grid-auto-flow:row!important;grid-auto-columns:auto!important;gap:10px;height:auto!important;max-height:none!important;overflow:visible!important}
+html body.tb-ui.tb-ui #ataques .aq-card{flex:none!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible;content-visibility:visible!important}
+html body.tb-ui.tb-ui #ataques .aq-card .aq{height:auto!important;min-height:96px}
+html body.tb-ui.tb-ui #ataques .aq-ef{display:-webkit-box!important;flex:none!important;-webkit-box-orient:vertical;-webkit-line-clamp:3!important;overflow:hidden!important}
+html body.tb-ui.tb-ui #ataques .aq-tags{flex-wrap:wrap;white-space:normal}
+html body.tb-ui.tb-ui #ataques select,html body.tb-ui.tb-ui #ataques button{min-height:46px;font-size:16px}
+body.tb-ui[data-tb=ataques] #tbVacio,body.tb-ui[data-tb=mas] #tbMas{display:block}
+#tbVacio{padding:32px 24px;text-align:center;color:#aab2c0;font:15px system-ui,sans-serif}
+body.tb-ui[data-tb=ataques] #ataques:not([hidden]){z-index:36}
+html body.tb-ui.tb-ui #tbVacio{z-index:35}
+
+/* ---------- turnos y dados ---------- */
+html body.tb-ui.tb-ui #inferior .caja{display:block;width:auto!important;height:auto!important;min-height:0!important;max-height:none!important;margin:0 0 10px!important;position:static!important}
+html body.tb-ui.tb-ui #orden{display:block!important;height:auto!important;max-height:none!important;overflow:visible!important}
+html body.tb-ui.tb-ui #inferior button,html body.tb-ui.tb-ui #inferior input{min-height:50px;font-size:16px}
+html body.tb-ui.tb-ui #inferior .dados-rapidos{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+html body.tb-ui.tb-ui #inferior .dados-rapidos button{min-width:0}
+@media (orientation:portrait){
+  html body.tb-ui.tb-ui[data-tb=turnos] #inferior{display:grid!important;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px;align-content:start;align-items:start}
+}
+
+/* ---------- panel (ficha, equipo, registro y el resto) ---------- */
+html body.tb-ui.tb-ui #panel{container-type:normal}
+html body.tb-ui.tb-ui #panel .pestana:not([hidden]) .caja{display:block;width:100%!important;box-sizing:border-box}
+html body.tb-ui.tb-ui #panel .pestana:not([hidden]){display:block!important;columns:auto!important;width:auto!important;min-width:0;height:auto!important;max-height:none!important;overflow:visible!important}
+html body.tb-ui.tb-ui #panel :is(button,select){min-height:46px}
+html body.tb-ui.tb-ui #panel :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px;min-height:46px}
+html body.tb-ui.tb-ui #panel #registro{height:auto!important;max-height:none!important}
+
+/* ---------- «Más» ---------- */
+html body.tb-ui.tb-ui #tbMas{padding:12px!important}
+#tbMas .tb-rej{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+#tbMas button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:92px;padding:8px;border:1px solid #333b49;border-radius:16px;background:#222834;color:#fff;font:700 13px system-ui,sans-serif;text-align:center}
+#tbMas button i{font-style:normal;font-size:30px;line-height:1}
+#tbMas button:active{background:#2f3848}
+
+/* ---------- avisos y barra de apuntar ---------- */
+html body.tb-ui.tb-ui #aviso,html body.tb-ui.tb-ui #socAvisos{top:calc(var(--tb-top) + 8px)}
+@media (orientation:landscape){html body.tb-ui.tb-ui[data-tb] :is(#aviso,#avisoHab,#cambioColocacion,#socAvisos){left:calc((100vw - var(--tb-riel) - var(--tb-hoja)) / 2);max-width:calc(100vw - var(--tb-riel) - var(--tb-hoja) - 16px)}}
+html body.tb-ui.tb-ui #avisoHab{top:calc(var(--tb-top) + 62px)}
+html body.tb-ui.tb-ui #cambioColocacion{top:calc(var(--tb-top) + 110px)}
+html body.tb-ui.tb-ui #barraApuntar button{min-height:52px;padding:0 18px;font-size:16px}
+html body.tb-ui.tb-ui #contadorFps{top:auto!important;left:6px!important;bottom:calc(var(--tb-dock) + 4px)!important;opacity:.7}
+@media (orientation:portrait){html body.tb-ui.tb-ui[data-tb] #contadorFps{display:none}}
+@media (orientation:landscape){html body.tb-ui.tb-ui #contadorFps{bottom:6px!important}}
+</style>
+<script id="tb-ui">
+(() => {
+  if (typeof ES_VISTA_JUG !== "undefined" && ES_VISTA_JUG) return;
+  const CLAVE = "tableroUITablet";
+  const quiere = () => { try { return localStorage.getItem(CLAVE) !== "0"; } catch (e) { return true; } };
+  window.tbUiActiva = () => quiere() && document.body.classList.contains("tablet") && !document.body.classList.contains("vista-jug");
+  const crear = (tag, id, html = "") => { const n = document.createElement(tag); n.id = id; n.innerHTML = html; document.body.appendChild(n); return n; };
+
+  const arriba = crear("header", "tbArriba", `<button type="button" id="tbTurno" aria-label="Ver turnos"><i></i><b></b><small></small><span><u></u></span></button>
+    <output id="tbReloj" aria-label="Tiempo de turno"></output>
+    <div id="tbVistas"><button type="button" data-clic="zoomMenos" aria-label="Alejar">−</button><button type="button" data-clic="zoomFit" aria-label="Ver todo el mapa">⤢</button><button type="button" data-clic="zoomMas" aria-label="Acercar">+</button><button type="button" data-clic="btn3d" aria-label="Vista 3D">3D</button><button type="button" data-clic="btnPantallaCompletaApp" aria-label="Pantalla completa">⛶</button></div>`);
+  const barra = crear("nav", "tbBarra", [["ataques", "⚔️", "Ataques"], ["pokemon", "📊", "Ficha"], ["pokemons", "🎒", "Equipo"], ["turnos", "⏱️", "Turnos"], ["registro", "📜", "Registro"], ["mas", "☰", "Más"]]
+    .map(([k, ic, t]) => `<button type="button" data-tbv="${k}" aria-pressed="false"><i aria-hidden="true">${ic}</i>${t}</button>`).join("") + `<button type="button" id="tbAccion"></button>`);
+  crear("div", "tbFondo");
+  const cab = crear("div", "tbCab", `<button type="button" id="tbAtras" aria-label="Volver">‹</button><h2></h2><button type="button" id="tbAmpliar" aria-label="Ampliar">⤢</button><button type="button" id="tbCerrar" aria-label="Cerrar">✕</button>`);
+  const vacio = crear("div", "tbVacio", "Toca una ficha del mapa para ver sus ataques.");
+  const mas = crear("div", "tbMas");
+  const q = s => arriba.querySelector(s);
+
+  let vista = null;   // null · ataques · turnos · mas · o el nombre de una pestaña del panel
+  const pestanaBtn = n => document.querySelector(`#pestanas button[data-p="${n}"]`);
+  const TITULOS = { ataques: "Ataques", turnos: "Turnos y dados", mas: "Más", pokemon: "Ficha" };
+
+  function abrir(v) {
+    vista = v;
+    const b = document.body;
+    if (!v) { delete b.dataset.tb; b.classList.remove("tb-grande"); }
+    else {
+      b.dataset.tb = v === "ataques" || v === "turnos" || v === "mas" ? v : "panel";
+      if (b.dataset.tb === "panel") { abrirPestana(v); $("panel").scrollTop = 0; }
+      if (v === "mas") pintarMas();
+      cab.querySelector("h2").textContent = TITULOS[v] || pestanaBtn(v)?.textContent || "";
+      cab.querySelector("#tbAtras").hidden = ["ataques", "turnos", "mas", "pokemon", "pokemons", "registro"].includes(v);
+    }
+    barra.querySelectorAll("[data-tbv]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.tbv === v || x.dataset.tbv === "mas" && !!v && b.dataset.tb === "panel" && !["pokemon", "pokemons", "registro"].includes(v))));
+    actualizar();
+    requestAnimationFrame(() => {                               // el mapa ha cambiado de tamaño: la ficha elegida sigue a la vista
+      if (v) document.querySelector("#tablero .token.sel")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      pintarBarraApuntar();
+      if (v === "turnos") { turnoSeguido = null; seguirTurno(); }
+    });
+  }
+
+  function pintarMas() {
+    const cartas = [], carta = (ic, texto, fn) => cartas.push({ ic, texto, fn });
+    document.querySelectorAll("#pestanas button[data-p]").forEach(p => {
+      if (!p.hidden && !["pokemon", "pokemons", "registro"].includes(p.dataset.p)) carta(p.dataset.ic, p.textContent, () => abrir(p.dataset.p));
+    });
+    document.querySelectorAll("#filaSalir button").forEach(x => {
+      if (x.hidden || x.disabled) return;
+      const m = x.textContent.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u);
+      carta(m ? m[1] : "🚪", m ? m[2] : x.textContent, () => { abrir(null); x.click(); });
+    });
+    [["infoBtn", "ℹ️", "Información"], ["edDBtn", "✏️", "Editar datos"], ["btnVisJug", "👁️", "Mostrar a jugadores"]].forEach(([id, ic, t]) => {
+      const x = $(id);
+      if (x && !x.hidden) carta(ic, t, () => { abrir(null); x.click(); });
+    });
+    const leyenda = $("leyendaMarcas");
+    if (leyenda) carta("✱", "Leyenda de marcas", () => alert("✱ Tipo distinto al original\n✚ Ataque repartido a más Pokémon\n★ Ataque propio del tablero"));
+    carta("🖥️", "Interfaz clásica", () => elegir(false));
+    const rej = document.createElement("div"); rej.className = "tb-rej";
+    cartas.forEach(c => {
+      const b = document.createElement("button"); b.type = "button";
+      b.innerHTML = `<i aria-hidden="true">${c.ic}</i><span></span>`; b.lastChild.textContent = c.texto; b.onclick = c.fn;
+      rej.appendChild(b);
+    });
+    mas.replaceChildren(rej);
+  }
+
+  let firma = "", enAventura = false;
+  function actualizar() {
+    if (!activa) return;
+    const aventura = document.body.classList.contains("modo-rogue");
+    if (aventura !== enAventura) { enAventura = aventura; if (aventura) requestAnimationFrame(() => dpRogueEncajar()); }   // el marcador y «Mando» quitan sitio: se vuelve a encajar el mapa
+    const t = buscar(estado.turnoId) || buscar(estado.sel), combate = enCombate(), explora = enExploracion();
+    const ini = $("btnIni"), fin = $("btnTurno"), empezar = !combate && !explora && !ini.hidden;
+    const pct = t && t.vidaMax ? Math.max(0, Math.min(100, Math.round(t.vida / t.vidaMax * 100))) : 0;
+    const seg = dpLimiteClave ? Math.max(0, Math.ceil((DP_LIMITE_TURNO - dpLimiteGastado) / 1000)) : null;
+    const d = {
+      nombre: t ? t.nombre : "Sin selección",
+      sub: explora ? "Exploración" : combate ? `Ronda ${estado.ronda || 1}` : "Sin combate",
+      color: t ? colorEq(t) : "#6b7280", pct,
+      reloj: seg == null ? "" : `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}`,
+      accion: empezar ? "Iniciar turnos" : fin.textContent,
+      no: !empezar && fin.disabled, listo: !empezar && fin.classList.contains("listo"),
+      sinAtk: $("ataques").hidden,
+      ocultas: ["pokemons", "registro", "pokemon"].filter(n => pestanaBtn(n)?.hidden).join()
+    };
+    const nueva = JSON.stringify(d);
+    vacio.textContent = explora ? "No hay ataques durante la exploración." : "Toca una ficha del mapa para ver sus ataques.";
+    if (nueva === firma) return;                                // sin cambios no se toca la página
+    firma = nueva;
+    q("#tbTurno b").textContent = d.nombre; q("#tbTurno small").textContent = d.sub;
+    q("#tbTurno i").style.background = d.color; q("#tbTurno u").style.width = d.pct + "%";
+    q("#tbReloj").textContent = d.reloj; q("#tbReloj").classList.toggle("apura", seg != null && seg * 1000 <= DP_AVISO_TURNO);
+    const a = barra.querySelector("#tbAccion");
+    a.textContent = d.accion; a.disabled = d.no; a.classList.toggle("listo", d.listo);
+    barra.querySelectorAll("[data-tbv]").forEach(x => { x.hidden = !!pestanaBtn(x.dataset.tbv)?.hidden; });
+  }
+
+  // Tras usar algo que se apunta o se coloca en el mapa, la hoja se quita sola
+  function cerrarSiVaAlMapa() {
+    setTimeout(() => {
+      if (!vista || $("ataques").querySelector(".aq-card.pend :is(select,input)")) return;
+      const apuntar = $("barraApuntar"), colocar = $("cambioColocacion");
+      pintarBarraApuntar();
+      if (preparandoAtaque || estado.areas.length && estado.areas[0].att === estado.sel || estado.confUsr && estado.confUsr.att === estado.sel || colocar && !colocar.hidden || apuntar && !$("barraApuntar").hidden) abrir(null);
+    }, 120);
+  }
+  $("ataques").addEventListener("click", e => { if (activa && e.target.closest("button")) cerrarSiVaAlMapa(); });
+  $("panel").addEventListener("click", e => { if (activa && e.target.closest("button[data-acc],button.aq")) cerrarSiVaAlMapa(); });
+
+  barra.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "tbAccion") {
+      if (!enCombate() && !enExploracion() && !$("btnIni").hidden) $("btnIni").click(); else $("btnTurno").click();
+      return setTimeout(actualizar, 50);
+    }
+    const v = b.dataset.tbv;
+    abrir(vista === v ? null : v);
+  });
+  arriba.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "tbTurno") return abrir(vista === "turnos" ? null : "turnos");
+    const o = $(b.dataset.clic);
+    o?.click();
+    if (b.dataset.clic === "btn3d") b.setAttribute("aria-pressed", o.getAttribute("aria-pressed"));
+  });
+  cab.addEventListener("click", e => {
+    const id = e.target.closest("button")?.id;
+    if (id === "tbCerrar") abrir(null);
+    else if (id === "tbAtras") abrir("mas");
+    else if (id === "tbAmpliar") document.body.classList.toggle("tb-grande");
+  });
+  // Al entrar en un modo de juego desde su panel, la hoja se quita
+  $("panel").addEventListener("click", e => { if (activa && e.target.closest(".dp-mode-card:not(#btnModoCoop)")) abrir(null); });
+  // «Partida cooperativa» elegida al empezar: su panel tiene que quedar a la vista
+  document.addEventListener("click", e => { if (activa && e.target.closest('#elegirModo [data-modo="coop"]')) setTimeout(() => abrir("modos"), 50); });
+
+  // Casillas grandes para el dedo: si el mapa no llena la pantalla, se acerca (hasta un 170 %). ⤢ vuelve a enseñarlo entero
+  function llenar() {
+    const v = $("visor");
+    if (!activa || vista || estado.dpGame || !v.clientWidth) return;
+    const lado = GEO_W / COLS_DEF, z = Math.min(1.7, Math.max(v.clientWidth / (COLUMNAS * lado), v.clientHeight / (FILAS * lado)));
+    if (z > ZOOM_VISTA + .02) setZoom(Math.ceil(z * 100) / 100, null, null, false);
+  }
+
+  let activa = false, reloj = 0, apaisada = null;
+  function aplicar() {
+    const si = tbUiActiva();
+    if (si === activa) return;
+    activa = si;
+    document.body.classList.toggle("tb-ui", si);
+    const clasica = $("layout-tablet"); if (clasica) clasica.disabled = si;   // la adaptación de la pantalla de ordenador se apaga
+    if (si) { firma = ""; reloj = setInterval(actualizar, 400); }
+    else { clearInterval(reloj); abrir(null); }
+    aplicarModoControles();
+    document.body.classList.toggle("mapa-amplio", !si && AJ.mapaAmplio === true);
+    actualizar();
+    requestAnimationFrame(() => { aplicarGeometria(); dibujar(); llenar(); });
+  }
+  function elegir(si) {
+    try { localStorage.setItem(CLAVE, si ? "1" : "0"); } catch (e) {}
+    const c = $("ajUITablet"); if (c) c.checked = si;
+    aplicar();
+  }
+
+  // Ajuste para volver a esta interfaz (o dejarla); solo aparece en tablets
+  const ajuste = $("ajLimiteTurno")?.closest(".fila");
+  if (ajuste) {
+    const fila = document.createElement("div"); fila.className = "fila"; fila.id = "filaUITablet";
+    fila.innerHTML = `<label style="flex:1"><input type="checkbox" id="ajUITablet"> 📱 Interfaz de tablet</label>`;
+    ajuste.before(fila);
+    $("ajUITablet").checked = quiere();
+    $("ajUITablet").onchange = e => elegir(e.target.checked);
+  }
+  const alGirar = () => {
+    const f = $("filaUITablet"); if (f) f.hidden = !document.body.classList.contains("tablet");
+    aplicar();
+    const ahora = innerWidth > innerHeight;
+    if (apaisada !== null && ahora !== apaisada) { document.body.classList.remove("tb-grande"); requestAnimationFrame(() => activa && (estado.dpGame ? dpRogueEncajar() : llenar())); }
+    apaisada = ahora;
+  };
+  addEventListener("resize", alGirar);
+  alGirar();
+})();
+</script>
+<!-- #endregion -->
 </body>
 </html>
