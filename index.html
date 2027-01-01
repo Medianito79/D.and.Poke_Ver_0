@@ -12945,8 +12945,8 @@ function rgEspecial(game, mapa, vertical) {
   const libre = c => !ocupadaPorCriatura(...c.split(",").map(Number)) && !(estado.terrenos || {})[c] && !(estado.paredes || []).includes(c);
   const m = Math.max(3, dpFondoSalida(L));
   if (RG_VIENTOS[tema]) {                                           // parapetos de roca simétricos
-    for (let u = m + 1; u < L / 2 - 1; u += 3) for (let v = 1 + (u % 2) * 2; v < A - 1; v += 4)
-      [k(u, v), k(L - 1 - u, A - 1 - v)].forEach(c => { if (libre(c)) { limpiar(c); paredes.add(c); } });
+    for (let u = m + 1; u < L / 2 - 1; u += 3) for (let v = 1 + (u % 2) * 2; v < A / 2; v += 4)
+      [k(u, v), k(L - 1 - u, v), k(u, A - 1 - v), k(L - 1 - u, A - 1 - v)].forEach(c => { if (libre(c)) { limpiar(c); paredes.add(c); } });
   } else if (tema === "mina") {
     game.rieles = [Math.round(A * .2), A - 1 - Math.round(A * .2)].map(v =>
       Array.from({ length: L - 2 * m }, (_, i) => { const c = k(m + i, v); limpiar(c); return c.split(",").map(Number); }));
@@ -16188,8 +16188,9 @@ function resolverAtaque(att, m, objetivos, nota) {           // envoltorio: efec
   }
   if (desviado) log(`🧲 ${habPre(iman)}: atrae <b>${esc(m.n)}</b> (tipo ${esc(m.el)}) hacia sí.`, true);
   objetivos = filtrarObjetivos(att, m, objetivos, E);
+  romperMuros(att, m, [], objetivos);
   objetivos = objetivos.filter(t => {
-    if (t.id === att.id || !barreraBloqueaAtaque(att, t)) return true;
+    if (t.id === att.id || !barreraBloqueaAtaque(att, t, m)) return true;
     log(`🧱 ${esc(t.nombre)} está protegido por una barrera: el ataque de ${esc(att.nombre)} no puede atravesarla.`, true);
     return false;
   });
@@ -17115,7 +17116,7 @@ function resolverBase(att, m, objetivos, nota) {
         const zona = new Set(celdasArea({ ...base, att: att.id, x: Math.floor(c.x) + 0.5, y: Math.floor(c.y) + 0.5 }));
         for (let i = 0; i < origen.anc * origen.anc; i++)   // las casillas de quien origina siempre cuentan
           zona.add((Math.round(origen.x) + i % origen.anc) + "," + (Math.round(origen.y) + Math.floor(i / origen.anc)));
-        const alcanzados = filtrarObjetivos(att, m, enCasillas(att, zona), E).filter(t => !barreraBloqueaAtaque(att, t));
+        const alcanzados = filtrarObjetivos(att, m, enCasillas(att, zona), E).filter(t => !barreraBloqueaAtaque(att, t, m));
         destelloCasillas(zona);
         log(`⛓ El hipercrítico repite <b>${esc(m.n)}</b> sobre ${esc(origen.nombre)}: alcanza a ${alcanzados.length} criatura(s).`, true);
         alcanzados.forEach(t => { if (t.vida > 0) golpear(t); });
@@ -17126,7 +17127,7 @@ function resolverBase(att, m, objetivos, nota) {
       let extra = enCasillas(att, set);
       if (m.ar === "X") forzar = true;                  // la + pega otro crítico, también a quien ya recibió la X
       else extra = extra.filter(t => !objetivos.some(o => o.id === t.id));
-      if (m.ar !== "Linea") extra = filtrarObjetivos(att, m, extra, E).filter(t => !barreraBloqueaAtaque(att, t));   // la línea lo atraviesa todo
+      if (m.ar !== "Linea") extra = filtrarObjetivos(att, m, extra, E).filter(t => !barreraBloqueaAtaque(att, t, m));   // la línea lo atraviesa todo
       else extra = extra.filter(t => !noAlcanza(t, E));                                       // salvo a quien está escondido
       log(`🌈 El área del hipercrítico alcanza a ${extra.length} criatura(s) más.`, true);
       extra.forEach(golpear);
@@ -18905,14 +18906,32 @@ function expirarBarreras(t) {
 }
 // Desde altura se dispara por encima: no estorban las paredes y barreras de casillas más bajas que el atacante (nivel).
 const nivelTiro = att => att ? altitudHuella(att, att.x, att.y) : -Infinity;
-function segmentoCruzaBarrera(a, b, nivel = -Infinity) {
+// Muros según el movimiento. 2 = los atraviesa (tipo Fantasma y sonido); 1 = los rompe; 0 = le frenan.
+const RE_ROMPE_MUROS = /terremoto|magnitud|demolicion|golpe roca|martillo|avalancha|hiperrayo|meteor|cabezazo|explosion|autodestruccion|fisura|taladradora|gigaimpacto|giga impacto|excavar|pulverizar/;
+const pasoMuros = m => { if (!m) return 0; const n = sinTilde(m.n);
+  if (m.d > 0 && HACEN_DANO.includes(m.c) && RE_ROMPE_MUROS.test(n)) return 1;
+  return RE_SONIDO.test(n) || m.el === "Fantasma" && m.d > 0 ? 2 : 0; };
+function romperMuros(att, m, celdas, objetivos = []) {   // los de la zona y los que haya en medio hasta cada objetivo
+  if (pasoMuros(m) !== 1 || !(estado.paredes || []).length) return;
+  const zona = new Set(celdas), o = centro(att), nivel = nivelTiro(att);
+  const enMedio = (k, b) => { const [x, y] = k.split(",").map(Number); if (altitudCelda(x, y) < nivel) return false;
+    for (let i = 0; i <= 200; i++) { const px = o.x + (b.x - o.x) * i / 200, py = o.y + (b.y - o.y) * i / 200; if (px >= x && px <= x + 1 && py >= y && py <= y + 1) return true; }
+    return false; };
+  const metas = objetivos.filter(t => t.id !== att.id).map(t => centro(t));
+  const rotos = estado.paredes.filter(k => zona.has(k) || metas.some(b => enMedio(k, b)));
+  if (!rotos.length) return;
+  estado.paredes = estado.paredes.filter(k => !rotos.includes(k));
+  log(`💥 <b>${esc(m.n)}</b> rompe ${rotos.length} casilla(s) de muro.`, true);
+}
+function segmentoCruzaBarrera(a, b, nivel = -Infinity, paso = 0) {
+  if (paso === 2) return false;
   const dx = b.x - a.x, dy = b.y - a.y;
   const cruzaIntervalo = (origen, delta, min, max) => {
     if (Math.abs(delta) < 1e-9) return origen >= min && origen <= max ? [-Infinity, Infinity] : null;
     const t1 = (min - origen) / delta, t2 = (max - origen) / delta;
     return [Math.min(t1, t2), Math.max(t1, t2)];
   };
-  for (const z of barrerasActivas()) for (const celda of z.celdas) {
+  for (const z of barrerasActivas()) if (!(paso === 1 && z.id === "paredes-tablero")) for (const celda of z.celdas) {
     const [x, y] = celda.split(",").map(Number);
     if (altitudCelda(x, y) < nivel) continue;
     const ix = cruzaIntervalo(a.x, dx, x, x + 1), iy = cruzaIntervalo(a.y, dy, y, y + 1);
@@ -18920,8 +18939,8 @@ function segmentoCruzaBarrera(a, b, nivel = -Infinity) {
   }
   return false;
 }
-function barreraBloqueaAtaque(att, t) {
-  return habAct(att) !== "allanamiento" && segmentoCruzaBarrera(centro(att), centro(t), nivelTiro(att));
+function barreraBloqueaAtaque(att, t, m) {
+  return habAct(att) !== "allanamiento" && segmentoCruzaBarrera(centro(att), centro(t), nivelTiro(att), pasoMuros(m));
 }
 const esTele = tp => /^tele\d$/.test(tp || "");
 function teleDestino(t, x, y) {                        // si la ficha pisa un teletransporte con pareja: dónde aparece (esquina superior izquierda)
@@ -19520,7 +19539,7 @@ function puntoEnArea(a, px, py) {                     // ¿está este punto dent
   return false;
 }
 function celdasForma(a) {                             // casillas que toca la forma (se guarda el resultado mientras no cambie)
-  const nivel = nivelTiro(buscar(a.att)), k = [nivel, JSON.stringify(estado.altitudes || {}), a.tipo, a.modo, a.tam, a.x, a.y, a.ang, a.inicioX, a.inicioY, a.finX, a.finY, barrerasActivas().map(z => z.celdas.join(",")).join(";")].join("|"), c = cacheCeldas.get(a);
+  const nivel = nivelTiro(buscar(a.att)), k = [nivel, JSON.stringify(estado.altitudes || {}), a.mi, a.tipo, a.modo, a.tam, a.x, a.y, a.ang, a.inicioX, a.inicioY, a.finX, a.finY, barrerasActivas().map(z => z.celdas.join(",")).join(";")].join("|"), c = cacheCeldas.get(a);
   if (c && c.k === k) return c.set;
   const kt = `${k}|${COLUMNAS}x${FILAS}`, ya = celdasTarea.get(kt);      // memoria de usar y tirar: se vacía al terminar la tarea
   if (ya) { cacheCeldas.set(a, { k, set: ya }); return ya; }
@@ -19550,7 +19569,7 @@ function celdasForma(a) {                             // casillas que toca la fo
       if (P.some(u => P.some(v => puntoEnArea(a, cx + u, cy + v)))) set.add(cx + "," + cy);
   if (barrerasActivas().length) {                      // los muros y barreras frenan la zona: no llega a las casillas que quedan detrás
     const origen = { x: a.x, y: a.y };
-    for (const c2 of [...set]) { const [cx, cy] = c2.split(",").map(Number); if (segmentoCruzaBarrera(origen, { x: cx + 0.5, y: cy + 0.5 }, nivel)) set.delete(c2); }
+    for (const c2 of [...set]) { const [cx, cy] = c2.split(",").map(Number); if (segmentoCruzaBarrera(origen, { x: cx + 0.5, y: cy + 0.5 }, nivel, pasoMuros(MOV[a.mi]))) set.delete(c2); }
   }
   cacheCeldas.set(a, { k, set });
   return set;
@@ -19575,7 +19594,7 @@ const enAlcance = (att, a, cx, cy) => {
     esTele = !!(att && a && MOV[a.mi] && MOV[a.mi].n === "Teletransporte"),
     dentro = !a.alc || !att ? !ocultaPorAltura(att, cx, cy)
       : saltoUpB || esTele ? distPies(att, { x: cx, y: cy, anc: 1 }) / 5 <= a.alc : enDistancia(att, a.alc, cx, cy);
-  return dentro && (!att || ((saltoUpB || esTele || !segmentoCruzaBarrera(centro(att), { x: cx + 0.5, y: cy + 0.5 }, nivelTiro(att))) && !ocultoPorNiebla(att, cx, cy)));
+  return dentro && (!att || ((saltoUpB || esTele || !segmentoCruzaBarrera(centro(att), { x: cx + 0.5, y: cy + 0.5 }, nivelTiro(att), pasoMuros(a && MOV[a.mi]))) && !ocultoPorNiebla(att, cx, cy)));
 };   // alcance, paredes y niebla para apuntar
 
 function aplicarArea(id) {
@@ -19602,7 +19621,7 @@ function aplicarArea(id) {
     const pasos = a.maxTam <= 1 ? Math.max(Math.abs(fx - sx), Math.abs(fy - sy)) : Math.abs(fx - sx) + Math.abs(fy - sy);
     if (!pasos || pasos > a.maxTam) return log(`La línea debe medir entre 1 y ${a.maxTam * 5} pies.`, true);
     if (!enAlcance(att, a, sx, sy) || !enAlcance(att, a, fx, fy) ||
-        segmentoCruzaBarrera({ x: sx + 0.5, y: sy + 0.5 }, { x: fx + 0.5, y: fy + 0.5 }, nivelTiro(att))) {
+        segmentoCruzaBarrera({ x: sx + 0.5, y: sy + 0.5 }, { x: fx + 0.5, y: fy + 0.5 }, nivelTiro(att), pasoMuros(m))) {
       return log("No se puede trazar esa línea: queda fuera de alcance o una barrera bloquea el recorrido.", true);
     }
   }
@@ -19629,7 +19648,9 @@ function aplicarArea(id) {
     ? { x1: a.inicioX + 0.5, y1: a.inicioY + 0.5, x2: a.finX + 0.5, y2: a.finY + 0.5 }
     : null;
   zonaForma = { ...a };
+  const pisadas = zonaAtaque.slice();
   prepararAtaque(att, m, dentro, (q, o) => {
+    romperMuros(q, m, pisadas);
     a.fase ? resolverFase(q, m, o) : resolver(q, m, o);
     if (!o.length) log(a.filtro === "aliado" ? "No había ningún aliado en esa casilla." : "No había nadie dentro de la zona.");
     dibujar();
@@ -21186,14 +21207,14 @@ function puedeAlcanzar(att, i, f, t) {
   if (f.modo === "tramo")                            // línea recta, solo horizontal o vertical
     return celdasToken(att).some(u => casillas.some(c => {
       return trazoValido(c.x - u.x, c.y - u.y, f.maxTam) && enAlcance(att, base, u.x, u.y) && enAlcance(att, base, c.x, c.y)
-        && !segmentoCruzaBarrera({ x: u.x + 0.5, y: u.y + 0.5 }, { x: c.x + 0.5, y: c.y + 0.5 }, nivelTiro(att));
+        && !segmentoCruzaBarrera({ x: u.x + 0.5, y: u.y + 0.5 }, { x: c.x + 0.5, y: c.y + 0.5 }, nivelTiro(att), pasoMuros(MOV[i]));
     }));
   if (f.tipo === "circulo")                          // círculo alrededor del usuario
     return celdasToken({ x: 0, y: 0, anc: att.anc }).some(o => { const a = { ...base, oi: o.x, oj: o.y }; return coge({ ...a, ...origenZona(a, att) }); });
   const o = centro(att);                             // cono o línea que sale del usuario hacia donde se toque
   for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) {
     if (Math.max(Math.abs(x + 0.5 - o.x), Math.abs(y + 0.5 - o.y)) > f.tam + att.anc) continue;
-    if (segmentoCruzaBarrera(o, { x: x + 0.5, y: y + 0.5 }, nivelTiro(att))) continue;
+    if (segmentoCruzaBarrera(o, { x: x + 0.5, y: y + 0.5 }, nivelTiro(att), pasoMuros(MOV[i]))) continue;
     const a = { ...base, ang: Math.atan2(y + 0.5 - o.y, x + 0.5 - o.x) * 180 / Math.PI };
     if (coge({ ...a, ...origenZona(a, att) })) return true;
   }
@@ -21236,7 +21257,7 @@ function filaMov(i, att, donde) {
   const uso = estadoUso(att, i);
   return `<div class="mv${claseTera(att, MOV[i])}${uso.clase}" style="--tp:${COLOR[m.el] || "#666"}"${m.e ? ` title="${esc(textoEfecto(m, att))}"` : ""}>
     <b class="mv-n">${esc(m.n)}</b>${uso.html}
-    <div class="mv-meta"><span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}<span>${esc(tiposMov(m) || "—")}</span><span>${esc(alcance || "—")}</span>${textoCrit(att, m)}</div>
+    <div class="mv-meta"><span class="cat ${cat[0]}">${cat[1]}</span>${catsMovHtml(MOV[i])}<span>${esc(tiposMov(m) || "—")}</span><span>${esc(alcance || "—")}</span>${textoCrit(att, m)}${["", "<span>💥 Rompe muros</span>", "<span>👻 Atraviesa muros</span>"][pasoMuros(m)]}</div>
     ${sinEfecto(m.e) ? "" : `<div class="mv-ef">${esc(textoEfecto(m, att))}</div>`}
     <div class="mv-der">${der}${accionesMov(att, i, donde).html || `<button class="usar" data-i="${i}">Usar</button>`}</div></div>`;
 }
@@ -21449,7 +21470,7 @@ function apuntarA(a, cx, cy) {
       if (x < 0 || y < 0 || x >= COLUMNAS || y >= FILAS || usuario.some(u => u.x === x && u.y === y)) continue;
       const d = Math.hypot(x - cx, y - cy) + n / 1000;       // a igualdad, la línea más corta
       if (mejor && d >= mejor.d) continue;
-      if (!enAlcance(att, a, c.x, c.y) || !enAlcance(att, a, x, y) || segmentoCruzaBarrera({ x: c.x + 0.5, y: c.y + 0.5 }, { x: x + 0.5, y: y + 0.5 }, nivelTiro(att))) continue;
+      if (!enAlcance(att, a, c.x, c.y) || !enAlcance(att, a, x, y) || segmentoCruzaBarrera({ x: c.x + 0.5, y: c.y + 0.5 }, { x: x + 0.5, y: y + 0.5 }, nivelTiro(att), pasoMuros(MOV[a.mi]))) continue;
       mejor = { d, n, sx: c.x, sy: c.y, x, y };
     }
     if (!mejor) return "No hay ninguna línea posible: está fuera de alcance o detrás de una pared.";
@@ -21477,7 +21498,7 @@ function apuntarA(a, cx, cy) {
   }
   const origen = centro(att), meta = { x: cx + 0.5, y: cy + 0.5 };   // línea o cono que salen del usuario: dirección
   if (Math.hypot(meta.x - origen.x, meta.y - origen.y) < 0.25) return "Toca una casilla distinta a la del usuario.";
-  if (segmentoCruzaBarrera(origen, meta, nivelTiro(att))) return "No puedes apuntar a través de una pared. Elige una casilla visible.";
+  if (segmentoCruzaBarrera(origen, meta, nivelTiro(att), pasoMuros(MOV[a.mi]))) return "No puedes apuntar a través de una pared. Elige una casilla visible.";
   a.ang = Math.atan2(meta.y - origen.y, meta.x - origen.x) * 180 / Math.PI;
   Object.assign(a, origenZona(a, att));
   return "";
@@ -28776,9 +28797,9 @@ function dpRogueMon(ci, level, debil = false, maxMoves = 6, floor = 1, rival = f
   return mon;
 }
 function dpRogueMapSize(floor, vertical = false) {
-  // Empieza en 13 × 11 y gana 1 de ancho y 1 de alto cada 10 niveles (máx. +10).
+  // Empieza en 15 × 13 y gana 1 de ancho y 1 de alto cada 10 niveles (máx. +10).
   const sube = Math.floor((Math.max(1, Math.floor(Number(floor) || 1)) - 1) / 10), extra = dpRogueN() - 2;   // más Pokémon, más sitio
-  const largo = Math.min(MAPA_MAX, 13 + 2 * extra + Math.min(10, sube)), ancho = Math.min(MAPA_MAX, 11 + extra + Math.min(10, sube));
+  const largo = Math.min(MAPA_MAX, 15 + 2 * extra + Math.min(10, sube)), ancho = Math.min(MAPA_MAX, 13 + extra + Math.min(10, sube));
   return vertical ? { cols: ancho, filas: largo } : { cols: largo, filas: ancho };
 }
 // Ajusta el zoom para que el mapa de la aventura llene la ventana, por pequeño que sea.
@@ -29071,31 +29092,47 @@ function dpRogueDisenar(game, mapa, vertical, arena) {
   const paredes = new Set(mapa.paredes), T = mapa.terrenos;
   const focos = new Set(rgCeldas(RG_MEC[tema][2], vertical));   // muros y huecos no tapan la mecánica
   for (let u = dpFondoSalida(L); u < L / 2; u++) for (let v0 = 0; v0 < A; v0++) {
-    const v = giro > 0 ? v0 : A - 1 - v0, e = Math.round(v - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u);
+    const vm = Math.min(v0, A - 1 - v0), v = giro > 0 ? vm : A - 1 - vm, e = Math.round(v - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u);
     const r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A, Math.floor((L - 1) / 2) - margenD));
     if (!r || !perfila(d, e, h, Math.floor((L - 1) / 2) - margenD)) continue;
-    [[u, v0, 0], [L - 1 - u, A - 1 - v0, 1]].forEach(([p, q, otro]) => {
+    [[u, v0], [L - 1 - u, v0]].forEach(([p, q]) => {
       const x = vertical ? q : p, y = vertical ? p : q, c = `${x},${y}`;
       let k = r[0];
       if (ocupadaPorCriatura(x, y) || T[c] || paredes.has(c) || (estado.terrenos || {})[c] || estado.paredes.includes(c) || estado.altitudes[c]) return;
       if (suave && "LEtP".includes(k)) k = "R";   // primeros niveles sin casillas dañinas
       if ((k === "X" || k === "O") && focos.has(c)) return;
       if (k === "X") paredes.add(c);
-      else if (k === "^" || k === "=") { mapa.altitudes[c] = 1; if (k === "=" || (u + v0) % 3 === 0) T[c] = "rampa"; }
+      else if (k === "^" || k === "=") { mapa.altitudes[c] = 1; if (k === "=" || (u + vm) % 3 === 0) T[c] = "rampa"; }
       else if (k === "<" || k === ">") {
-        const adelante = (k === ">") === ((giro > 0) !== !!otro);
+        const adelante = (k === ">") === (v0 < A / 2);
         T[c] = "corriente" + (vertical ? (adelante ? "E" : "O") : (adelante ? "S" : "N"));
       } else T[c] = DP_CODIGOS[k];
     });
   }
+  const muro = ["cielo", "ultraespacio", "abismo", "galeon"].includes(tema) ? "O" : "X";
   if (!arena) dpRogueDetallar(mapa, paredes, focos, vertical, suave, tema, muro);
-  conectarMapa({ terrenos: T, paredes, altitudes: mapa.altitudes }, ocupadaPorCriatura);
+  const W = COLUMNAS, H = FILAS, espejos = (x, y) => [[x, y], [W - 1 - x, y], [x, H - 1 - y], [W - 1 - x, H - 1 - y]];
+  conectarMapa({ terrenos: T, paredes, altitudes: mapa.altitudes }, ocupadaPorCriatura, espejos);
+  dpRogueEnsanchar(T, paredes, espejos);
   mapa.paredes = [...paredes];
+}
+// Ningún paso de una sola casilla: si una queda apretada entre dos muros (o muro y borde), se quita el muro.
+function dpRogueEnsanchar(T, paredes, espejos) {
+  const dentro = (x, y) => x >= 0 && y >= 0 && x < COLUMNAS && y < FILAS;
+  const cerrada = (x, y) => { const c = `${x},${y}`; return !dentro(x, y) || paredes.has(c) || T[c] === "hueco" || estado.paredes.includes(c); };
+  const quitar = (x, y) => { const c = `${x},${y}`; if (!dentro(x, y) || !(paredes.has(c) || T[c] === "hueco") || estado.paredes.includes(c)) return false;
+    espejos(x, y).forEach(([a, b]) => { const k = `${a},${b}`; paredes.delete(k); if (T[k] === "hueco") delete T[k]; }); return true; };
+  for (let cambia = true; cambia;) {
+    cambia = false;
+    for (let x = 0; x < COLUMNAS; x++) for (let y = 0; y < FILAS; y++) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      if (!cerrada(x, y) && cerrada(x - dx, y - dy) && cerrada(x + dx, y + dy) && (quitar(x - dx, y - dy) || quitar(x + dx, y + dy))) cambia = true;
+    }
+  }
 }
 // El terreno ganado al ampliarse se llena con coberturas y matorrales sueltos, iguales para los dos bandos.
 function dpRogueDetallar(mapa, paredes, focos, vertical, suave, tema, muro) {
   const L = vertical ? FILAS : COLUMNAS, A = vertical ? COLUMNAS : FILAS, T = mapa.terrenos;
-  const parejas = Math.round((L * A - 13 * 11) / 40), desde = dpFondoSalida(L), hasta = Math.floor(L / 2);
+  const parejas = Math.round((L * A - 15 * 13) / 40), desde = dpFondoSalida(L), hasta = Math.floor(L / 2);
   if (parejas <= 0 || hasta <= desde) return;
   const xy = (u, v) => vertical ? [v, u] : [u, v];
   const libre = (u, v) => { const [x, y] = xy(u, v), c = `${x},${y}`;
@@ -29105,12 +29142,12 @@ function dpRogueDetallar(mapa, paredes, focos, vertical, suave, tema, muro) {
   let mata = DP_CODIGOS[DP_PALETAS[tema][1]];
   if (suave && ["lava", "electrica", "trampaOculta", "veneno"].includes(mata)) mata = "arena";
   for (let hechas = 0, n = 0; hechas < parejas && n < parejas * 30; n++) {
-    const u = desde + dpRand(hasta - desde), v = dpRand(A);
+    const u = desde + dpRand(hasta - desde), v = dpRand(Math.ceil(A / 2));
     if (!despejado(u, v)) continue;
-    const largo = hechas % 2, dv = v < A / 2 ? 1 : -1;
+    const largo = hechas % 2, dv = 1;
     const forma = largo ? [[u, v], [u, v + dv], [u + 1, v]] : [[u, v], [u, v + dv]];
     if (!forma.every(([p, q]) => p < hasta && libre(p, q))) continue;
-    forma.forEach(([p, q]) => [[p, q], [L - 1 - p, A - 1 - q]].forEach(([a, b]) => {
+    forma.forEach(([p, q]) => [[p, q], [L - 1 - p, q], [p, A - 1 - q], [L - 1 - p, A - 1 - q]].forEach(([a, b]) => {
       if (!libre(a, b)) return;
       const c = xy(a, b).join(",");
       if (largo && mata) T[c] = mata; else if (muro === "X") paredes.add(c); else T[c] = "hueco";
@@ -33558,7 +33595,7 @@ function dpCpuObjetivoValido(att, move, target) {
     if ((d === "insonoriar" || d === "insonorizar" || conHabDef(target, "insonorizar")) && RE_SONIDO.test(nombre)) return false;
     if (d === "funda" && /polvo|espora|somnifero|paralizador/.test(nombre)) return false;
   }
-  if (barreraBloqueaAtaque(att, target)) return false;
+  if (barreraBloqueaAtaque(att, target, move)) return false;
   if (tiene(target, "sumergido") && !E.alcanzaSumergido) return false;
   if (tiene(target, "excavando") && !E.alcanzaExcavando) return false;
   if (tiene(target, "desaparecido") && !(E.ignoraDesaparecido && MOVS_AEREOS.has(target.est.desaparecido.mov))) return false;
@@ -33592,7 +33629,7 @@ function dpCpuObjetivos(att, move) {
   if (!form || !["Area", "Circulo", "X", "Linea", "Cono"].includes(mode)) return null;
   const candidates = [];
   if (mode === "Linea") {
-    const propias = celdasToken(att), base = { alc: form.alc };
+    const propias = celdasToken(att), base = { alc: form.alc, mi: MOV.indexOf(move) };
     const rumbos = [[1, 0], [-1, 0], [0, 1], [0, -1], ...(form.maxTam <= 1 ? [[1, 1], [1, -1], [-1, 1], [-1, -1]] : [])];
     for (const [dx, dy] of rumbos) for (const u of propias) {
       if (propias.some(c => c.x === u.x + dx && c.y === u.y + dy)) continue;   // solo desde el borde que mira hacia allí
@@ -33601,7 +33638,7 @@ function dpCpuObjetivos(att, move) {
       while (pasos < form.maxTam) {
         const x = u.x + dx * (pasos + 1), y = u.y + dy * (pasos + 1);
         if (x < 0 || y < 0 || x >= COLUMNAS || y >= FILAS || !enAlcance(att, base, x, y) ||
-            segmentoCruzaBarrera(desde, { x: x + 0.5, y: y + 0.5 }, nivelTiro(att))) break;
+            segmentoCruzaBarrera(desde, { x: x + 0.5, y: y + 0.5 }, nivelTiro(att), pasoMuros(move))) break;
         pasos++;
       }
       if (!pasos) continue;
@@ -34587,10 +34624,10 @@ function dpRogueMiniMapa(tema, n, arena) {
     if (v !== medio && v !== medio - 1 && RG_FORMAS[m[0]](d, v, e, A)) casillas.set(`${u},${v}`, codigo(m[1]));
   }
   for (let u = dpFondoSalida(L); u < L / 2; u++) for (let v = 0; v < A; v++) {
-    const e = Math.round(v - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u), r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A, Math.floor((L - 1) / 2) - dpFondoSalida(L)));
+    const e = Math.round(Math.min(v, A - 1 - v) - (A - 1) / 2 + .01), d = Math.floor((L - 1) / 2 - u), r = reglas.find(([, f]) => f(d, Math.abs(e), e, v, h, A, Math.floor((L - 1) / 2) - dpFondoSalida(L)));
     if (!r) continue;
     const k = r[0] === ">" ? "<" : r[0];
-    [`${u},${v}`, `${L - 1 - u},${A - 1 - v}`].forEach(c => { if (!casillas.has(c) && !((k === "X" || k === "O") && focos.has(c))) casillas.set(c, k); });
+    [`${u},${v}`, `${L - 1 - u},${v}`].forEach(c => { if (!casillas.has(c) && !((k === "X" || k === "O") && focos.has(c))) casillas.set(c, k); });
   }
   const trazos = {};
   casillas.forEach((k, c) => { if (!DP_GUIA_CASILLAS[k]) return; const [x, y] = c.split(",").map(Number); trazos[k] = (trazos[k] || "") + `M${x + .05} ${y + .05}h.9v.9h-.9z`; });
