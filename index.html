@@ -22815,7 +22815,8 @@ function puntero(tipo, el, c, pulsado) {
 }
 function bucleMandos() {
   if (location.hash.startsWith("#vista")) return;
-  requestAnimationFrame(bucleMandos);
+  if (document.body.classList.contains("movil") && ![...(navigator.getGamepads?.() || [])].some(Boolean)) setTimeout(bucleMandos, 1000);
+  else requestAnimationFrame(bucleMandos);
   const activo = ajRed.modo === "mismo" && !red.rol;
   if (activo) { const firma = estado.jugadores.map(j => j.id + j.nombre).join(); if (firma !== firmaJug) { firmaJug = firma; pintarMandos(); } }
   const pads = leerMandos();
@@ -36037,6 +36038,7 @@ body.mst-colocando #tablero,body.mst-colocando #tablero *{cursor:crosshair!impor
 <div id="contadorFps" aria-hidden="true" style="position:fixed;left:calc(6px + env(safe-area-inset-left,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));z-index:2147483647;pointer-events:none;padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.65);color:#a7e4b7;font:600 11px/1.4 monospace;font-variant-numeric:tabular-nums">-- FPS · -- ms</div>
 <script>
 (() => {                                                    // FPS y milisegundos por fotograma, actualizados dos veces por segundo
+  if (document.body.classList.contains("movil")) { document.getElementById("contadorFps").style.display = "none"; return; }   // en móvil no se mide: evita un bucle por fotograma
   const caja = document.getElementById("contadorFps"); let desde = performance.now(), n = 0, lentos = 0, sobrados = 0, caidas = 0;
   requestAnimationFrame(function medir(ahora) {
     n++;
@@ -42537,10 +42539,24 @@ html body.mv.mv dialog .dp-head :is(p,small){display:none}
   $("panel").addEventListener("click", alMapa);
   document.addEventListener("click", e => { if (activa && e.target.closest('#elegirModo [data-modo="coop"]')) setTimeout(() => abrir("modos"), 50); });
 
+  // Las reglas «body:has(…)» obligan a recalcular toda la página: se apartan en móvil y vuelven con la interfaz clásica
+  let quitadas = [];
+  function podar(si) {
+    if (!si) { quitadas.reverse().forEach(([l, t, i]) => l.insertRule(t, i)); quitadas = []; return; }
+    const ver = l => {
+      for (let i = l.cssRules.length - 1; i >= 0; i--) {
+        const r = l.cssRules[i];
+        if (/^(html )?(body|dialog)[^ ]*:has\(|\.token:has\(/.test(r.selectorText || "")) { quitadas.push([l, r.cssText, i]); l.deleteRule(i); }
+        else if (!r.selectorText && r.cssRules) ver(r);
+      }
+    };
+    [...document.styleSheets].forEach(h => { try { ver(h); } catch (e) {} });
+  }
   function aplicar() {
     const si = mvUiActiva();
     if (si === activa) return;
     activa = si;
+    podar(si);
     B.classList.toggle("mv", si);
     const vieja = $("layout-tablet"); if (vieja) vieja.disabled = si;
     if (si) { firma = ""; actualizar(); reloj = setInterval(actualizar, 500); }
