@@ -1038,6 +1038,13 @@ button.rc-add:hover{background:linear-gradient(#f0cc62,#d1a63c);border-color:#f0
 #efectosMapa .lista-efectos{position:absolute;z-index:8;top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
 #efectosMapa .lista-efectos div{display:flex;gap:6px;align-items:center;padding:3px 10px;border:2px solid;border-radius:14px;background:#14171cd9;color:#fff;font-size:12px}
 #efectosMapa small{opacity:.75}
+#efectosMapa .columna-efectos{position:absolute;z-index:8;top:8px;left:8px;right:8px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#efectosMapa .columna-efectos .lista-efectos{position:static;align-self:stretch}
+#efectosMapa .lista-efectos:empty{display:none}
+#relojTurno{display:flex;gap:6px;align-items:center;padding:3px 10px;border:2px solid #a5d8ff;border-radius:14px;background:#14171cd9;color:#fff;font-size:12px}
+#relojTurno[hidden]{display:none}
+#relojTurno b{font-variant-numeric:tabular-nums;font-size:14px}
+#relojTurno.apura{border-color:#ef4444;color:#fecaca}
 
 /* #endregion */
 /* #region ANIMACIONES · fallo/esquiva, barra de vida, modo sin animaciones */
@@ -4547,7 +4554,7 @@ body.sin-anim #pestanas button{transition:none}
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajSonido"> Sonido de los avisos</label></div>
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajSinAnim"> 🚫 Modo sin animaciones (quita todos los movimientos; va más ligero)</label></div>
     <div class="fila"><label style="flex:1"><input type="checkbox" id="ajAnim"> Animaciones de golpe y números flotantes</label></div>
-    <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajLimiteTurno"> ⏳ Roguelike: pasar el turno solo a los 3 minutos</label></div>
+    <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajLimiteTurno"> ⏳ Roguelike: pasar el turno solo a los 2 minutos</label></div>
 <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajAutoKO"> Quitar del tablero a las criaturas debilitadas</label></div>
     <div class="fila" data-solo-anfitrion><label style="flex:1"><input type="checkbox" id="ajEquilibrio"> Equilibrar alcance y área de los ataques según su potencia</label></div>
     <div class="fila"><label for="ajFps" style="flex:1">Fotogramas por segundo</label><select id="ajFps"><option value="30">30 (recomendado)</option><option value="60">60</option></select></div>
@@ -11064,7 +11071,7 @@ const AJ_BASE = {   // valores de fábrica de los ajustes; AJ = estos + lo que e
   spritesPokemon: false,
   modoCombate: "dados",
   autoKO:    true,      // quitar del tablero a las criaturas debilitadas
-  limiteTurno: true,    // roguelike: el turno pasa solo a los 3 minutos
+  limiteTurno: true,    // roguelike: el turno pasa solo a los 2 minutos
   equilibrio: true,     // alcance y área de los ataques equilibrados según su potencia (ver 01.1)
 };
 const AJ = Object.assign({}, AJ_BASE);
@@ -12101,7 +12108,11 @@ function montarEfectosMapa() {
   if (!lienzo) {
     lienzo = document.createElement("canvas"); lienzo.setAttribute("aria-hidden", "true");
     chapas = document.createElement("div"); chapas.className = "lista-efectos";
-    capa.append(lienzo, chapas);
+    const reloj = document.createElement("div"); reloj.id = "relojTurno"; reloj.hidden = true;
+    reloj.innerHTML = "<span>⏳</span><b></b><small>de turno</small>";
+    const columna = document.createElement("div"); columna.className = "columna-efectos";
+    columna.append(chapas, reloj);
+    capa.append(lienzo, columna);
   }
   chapas.innerHTML = lista.map(e => `<div style="border-color:${e.velo || "#aaa"}"><span>${e.icono}</span><b>${esc(e.nombre)}</b><small>${esc(e.detalle)}</small></div>`).join("");
   fxPoner(lienzo, lista.map(e => e.fx).filter(Boolean), visor.clientWidth, visor.clientHeight);
@@ -33588,8 +33599,8 @@ function dpVigilarTurno() {
   } else dpProgramarTurnoCPU();                                                  // la CPU tenía el turno y nadie la despertó
 }
 if (!location.hash.startsWith("#vista")) setInterval(dpVigilarTurno, 1000);
-// Límite de turno del roguelike: a los 3 minutos se suelta lo que lo tenga bloqueado y se pasa (Ajustes permite quitarlo).
-const DP_LIMITE_TURNO = 180000, DP_AVISO_TURNO = 30000;
+// Límite de turno del roguelike: a los 2 minutos se suelta lo que lo tenga bloqueado y se pasa (Ajustes permite quitarlo).
+const DP_LIMITE_TURNO = 120000, DP_AVISO_TURNO = 30000;
 let dpLimiteClave = "", dpLimiteGastado = 0, dpLimiteAntes = 0, dpLimiteAvisado = false;
 function dpForzarPasoTurno() {
   clearTimeout(pasoT); pasoT = 0;
@@ -33602,7 +33613,7 @@ function dpForzarPasoTurno() {
   zonaAtaque = null; zonaCentro = null; zonaLinea = null;
   $("btnTurno").classList.remove("cargando");
   const t = buscar(estado.turnoId);
-  log(`⏳ Se agotaron los 3 minutos${t ? ` de ${esc(t.nombre)}` : ""}: el turno pasa solo.`, true);
+  log(`⏳ Se agotaron los 2 minutos${t ? ` de ${esc(t.nombre)}` : ""}: el turno pasa solo.`, true);
   try { siguienteTurno(true); }
   catch (e) {                                        // si un efecto de fin de turno falla, se salta y se avanza igual
     console.error("Paso de turno forzado", e);
@@ -33614,14 +33625,25 @@ function dpLimiteDeTurno() {
   const ahora = Date.now(), paso = Math.min(5000, ahora - dpLimiteAntes);
   dpLimiteAntes = ahora;
   const game = typeof estado !== "undefined" && estado && estado.dpGame;
-  if (AJ.limiteTurno === false || !game || game.mode !== "rogue" || game.result || game.awaitingReward || game.rogueOver || game.selectingMoveReward || !enCombate() || esInv()) { dpLimiteClave = ""; return; }
+  if (AJ.limiteTurno === false || !game || game.mode !== "rogue" || game.result || game.awaitingReward || game.rogueOver || game.selectingMoveReward || !enCombate()) { dpLimiteClave = ""; return pintarRelojTurno(); }
   if (document.hidden && !redActivo()) return;       // jugando solo, con la pestaña oculta el reloj se para
   const t = buscar(estado.turnoId);
   const clave = [game.id, game.floor, estado.tabAct, estado.ronda || 1, estado.turnoId, t && t.turnosJugados || 1, !!(t && t.deidadExtra)].join("|");
-  if (clave !== dpLimiteClave) { dpLimiteClave = clave; dpLimiteGastado = 0; dpLimiteAvisado = false; return; }
+  if (clave !== dpLimiteClave) { dpLimiteClave = clave; dpLimiteGastado = 0; dpLimiteAvisado = false; return pintarRelojTurno(); }
   dpLimiteGastado += paso;
   if (!dpLimiteAvisado && dpLimiteGastado >= DP_LIMITE_TURNO - DP_AVISO_TURNO) { dpLimiteAvisado = true; avisoLocal("⏳ Quedan 30 segundos de turno."); }
-  if (dpLimiteGastado >= DP_LIMITE_TURNO) { dpLimiteGastado = 0; dpLimiteAvisado = false; dpForzarPasoTurno(); }
+  if (dpLimiteGastado >= DP_LIMITE_TURNO && !esInv()) { dpLimiteGastado = 0; dpLimiteAvisado = false; dpForzarPasoTurno(); }
+  pintarRelojTurno();
+}
+// Cuenta atrás del turno, debajo de las chapas de clima y campos (arriba a la izquierda del mapa).
+function pintarRelojTurno() {
+  const caja = $("relojTurno");
+  if (!caja) return;
+  caja.hidden = !dpLimiteClave;
+  if (caja.hidden) return;
+  const s = Math.max(0, Math.ceil((DP_LIMITE_TURNO - dpLimiteGastado) / 1000));
+  caja.classList.toggle("apura", s * 1000 <= DP_AVISO_TURNO);
+  caja.querySelector("b").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 if (!location.hash.startsWith("#vista")) setInterval(dpLimiteDeTurno, 1000);
 function dpCpuEnRango(att, move, candidates) {
