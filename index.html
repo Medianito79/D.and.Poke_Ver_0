@@ -34727,7 +34727,8 @@ document.addEventListener("click", e => { if (e.target.closest("[data-rg-guia]")
 dibujar();   // primer dibujado, ya con todo declarado
 
 // Pantalla de elección de modo (Escape = Tablero). No sale en ventanas de vista o enlaces de invitación.
-if (!location.hash) {
+// Si se recarga en una pantalla entre niveles (tienda, premios...), no se tapa con este menú.
+if (!location.hash && !(estado.dpGame?.mode === "rogue" && estado.dpGame.awaitingReward)) {
   const d = $("elegirModo");
   d.onclick = e => {
     const b = e.target.closest("button[data-modo]"); if (!b) return;
