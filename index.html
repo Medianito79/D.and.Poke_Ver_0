@@ -15263,7 +15263,7 @@ function filtrarObjetivos(att, m, obj, E) {            // protecciones, Buceo y 
   const gastadas = new Set();                   // protecciones que paran este ataque: se rompen al terminar
   let lista = obj.filter(t => {
     if (t.id === att.id || t.vida <= 0) return true;
-    if (ocultoPorNiebla(att, Math.floor(t.x + t.anc / 2), Math.floor(t.y + t.anc / 2))) {
+    if (criaturaOcultaPorNiebla(att, t)) {
       log(`🌫️ ${esc(t.nombre)} queda oculto por la niebla a más de 15 pies y no puede ser objetivo.`, true); return false;
     }
     if (mismoBando(t, att)) return true;
@@ -16752,12 +16752,13 @@ function animarCambioFase(icono, color, titulo, texto, ms) {
 const CAMPOS_FASE = ["f", "ci", "nombre", "tipos", "capas", "sigCapa", "accMax", "turnosRonda", "jefe", "ancJefe", "antesJefe", "mvCopias", "mega", "ponyMode", "habTemp"];
 function reiniciarFasesToken(t) {
   if (!t.preFase && !Object.keys(t.fasesDisparadas || {}).length) return;
+  const parte = t.vidaMax ? t.vida / t.vidaMax : 1;        // reiniciar las fases no cura ni revive
   if (t.preFase) {
     const ini = JSON.parse(t.preFase);
     CAMPOS_FASE.forEach(k => { if (k in ini) t[k] = ini[k]; else delete t[k]; });
   }
   delete t.preFase; t.fasesDisparadas = {}; t.fasesResultados = {};
-  recalcular(t); t.vida = t.vidaMax;
+  recalcular(t); t.vida = parte > 0 ? Math.max(1, Math.round(t.vidaMax * parte)) : 0;
   (t.capas || []).forEach(c => { c.val = c.max; });
 }
 const esperarGolpe = () => new Promise(fin => {   // a que termine la preparación y el ataque llegue
@@ -19534,14 +19535,15 @@ function atraviesaTerreno(tipo, a, b) {
   return Object.entries(estado.terrenos || {}).some(([k, tp]) => {
     if (tp !== tipo) return false;
     const [x, y] = k.split(",").map(Number), ix = intervalo(a.x, b.x - a.x, x), iy = intervalo(a.y, b.y - a.y, y);
-    return ix && iy && Math.max(ix[0], iy[0], 0) <= Math.min(ix[1], iy[1], 1);
+    return ix && iy && Math.max(ix[0], iy[0], 0) < Math.min(ix[1], iy[1], 1) - 1e-9;   // rozar una esquina no cuenta
   });
 }
-const ocultoPorNiebla = (att, x, y) => {
-  if (!att) return false;
-  const fin = { x: x + 0.5, y: y + 0.5 }, distancia = distPies(att, { x, y, anc: 1 }) / 5;
-  return distancia > 3 && atraviesaTerreno("niebla", centro(att), fin);
+const ocultoPorNiebla = (att, x, y) => {                  // casilla oculta: a más de 15 pies y con niebla en medio desde TODAS las casillas del que mira
+  if (!att || distPies(att, { x, y, anc: 1 }) <= 15) return false;
+  const fin = { x: x + 0.5, y: y + 0.5 };
+  return celdasToken(att).every(c => atraviesaTerreno("niebla", { x: c.x + 0.5, y: c.y + 0.5 }, fin));
 };
+const criaturaOcultaPorNiebla = (att, t) => celdasToken(t).every(c => ocultoPorNiebla(att, c.x, c.y));   // una criatura grande se ve si asoma cualquiera de sus casillas
 function celdasArea(a) {                              // la forma, sin el interior de una cota superior si se ataca desde abajo
   const att = buscar(a.att);
   return new Set([...celdasForma(a)].filter(k => !ocultaPorAltura(att, ...k.split(",").map(Number))));
@@ -20486,7 +20488,7 @@ function dibujar() {
   const exploradores = esInv() ? estado.tokens.filter(t => t.vida > 0 && puedeActuar(t)) : [];
   estado.tokens.forEach(t => {
     if (esEnemigoVisto(t) && exploradores.length &&
-        !exploradores.some(o => !ocultoPorNiebla(o, Math.floor(t.x + t.anc / 2), Math.floor(t.y + t.anc / 2)))) return;
+        !exploradores.some(o => !criaturaOcultaPorNiebla(o, t))) return;
     const pct = Math.round(t.vida / t.vidaMax * 100), w = t.anc * CASILLA, el = document.createElement("div");
     el.className = "token" + (t.f.teraOn && t.f.tera ? " tera" : "") + (t.mega ? " mega" : "") + (t.jefe ? " jefe" : "") + (t.oculto ? " oculto" : "") + (t.id === estado.sel ? " sel" : "") + (t.id === estado.turnoId ? " activo" : "") + (t.vida === 0 ? " muerto" : "") + (habFlash[t.id] > Date.now() ? " hab-on" : "");
     el.dataset.id = t.id;
@@ -33553,7 +33555,7 @@ function dpProgramarReemplazoCPU(id, gameId) {
     if (!game || game.id !== gameId || game.result || !saliente || saliente.vida > 0) return;
     const mon = (game.reserveCpu || []).shift();
     if (!mon) return dpComprobarResultado();
-    const entrante = crearToken(mon.ci, saliente.bando, dpBoardPlan(mon), saliente.id, true);
+    const entrante = crearToken(mon.ci, saliente.bando, { ...dpBoardPlan(mon), vida: mon.vida }, saliente.id, true);   // si ya había salido, conserva su vida
     if (!entrante) { game.reserveCpu.unshift(mon); return dpComprobarResultado(); }
     log(`🤖 La CPU envía a ${esc(entrante.nombre)} desde sus reservas.`, true);
     dpComprobarResultado(); guardar();
